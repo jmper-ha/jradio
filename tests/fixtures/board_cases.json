@@ -529,6 +529,16 @@
       "bad_lines": 0
     },
     {
+      "name": "S/PDIF on GPIO 0, which the divider would hold low at reset",
+      "csv": "spdif_out,0",
+      "errors": [
+        "spdif_on_boot_pin spdif_out 0"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
       "name": "no DAC, Bluetooth with the module playing a phone itself",
       "csv": "dac,none\nspdif_out,38\nbluetooth,jradio_bt\nuart1_tx,13\nuart1_rx,14",
       "errors": [

@@ -739,7 +739,8 @@ function test_every_label_the_page_needs_is_in_the_dictionary() {
   }
 
   for (const code of ['pin_conflict', 'pin_missing', 'pin_not_on_header', 'pin_psram', 'pin_console', 'pin_usb',
-                      'usb_pin_fixed', 'bus_unwired', 'bad_value', 'sleep_not_rtc', 'ir_not_rtc', 'spi_not_iomux']) {
+                      'usb_pin_fixed', 'bus_unwired', 'bad_value', 'sleep_not_rtc', 'ir_not_rtc', 'spi_not_iomux',
+                      'spdif_on_boot_pin']) {
     assert.notStrictEqual(t(`hw.err.${code}`), `hw.err.${code}`, `report ${code}`);
   }
   for (const code of ['pin_psram', 'pin_console', 'pin_usb', 'pin_strapping', 'pin_jtag']) {

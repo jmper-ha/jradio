@@ -160,6 +160,10 @@ typedef enum {
     BOARD_ISSUE_BT_NEEDS_DIN,
     // No DAC, and Bluetooth with no line into the S3: a phone would play nowhere.
     BOARD_ISSUE_BT_NEEDS_DIN_NO_DAC,
+    /* S/PDIF on GPIO 0: the coaxial divider ties it to ground, the chip
+     * reads that at reset as "download mode" and never starts - a user's
+     * radio, 2026-11-24. */
+    BOARD_ISSUE_SPDIF_ON_BOOT_PIN,
     // Warnings: the board works, but not the way its builder expects.
     BOARD_ISSUE_SLEEP_NOT_RTC,
     BOARD_ISSUE_IR_NOT_RTC,

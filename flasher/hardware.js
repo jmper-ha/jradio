@@ -376,6 +376,11 @@
       flash(t(`hw.note.${note.code}`), true);
       return;
     }
+    const refusal = hw.fieldPinRefusal(picking, gpio);
+    if (refusal) {
+      flash(t(`hw.err.${refusal}`), true);
+      return;
+    }
     setValue(picking, gpio);
     picking = null;
     sync();

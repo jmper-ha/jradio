@@ -79,6 +79,10 @@ _Static_assert(LEDC_TIMER_13_BIT == 13,
 #if defined(PERIPHERAL_POWER_GPIO) && !defined(PERIPHERAL_POWER_ON_LEVEL)
 #error "PERIPHERAL_POWER_GPIO also needs PERIPHERAL_POWER_ON_LEVEL: which level feeds the board"
 #endif
+// The same rule board_config.c reports for a board.csv: see BOARD_ISSUE_SPDIF_ON_BOOT_PIN.
+#if defined(AUDIO_SPDIF_GPIO) && (AUDIO_SPDIF_GPIO == 0)
+#error "AUDIO_SPDIF_GPIO 0: the coaxial divider holds it low at reset, which is download mode - pick another pin"
+#endif
 /* The wiring: out of the `board` partition when it holds one the rules
  * accept, out of board_options.h otherwise - see board_config_load(). Read
  * at every use rather than copied, since it never changes after boot. */

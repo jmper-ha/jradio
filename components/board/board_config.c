@@ -581,6 +581,13 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
     if (config->dac == DAC_NONE && config->spdif_out < 0) {
         add_issue(report, false, BOARD_ISSUE_PIN_MISSING, "spdif_out", NULL, -1);
     }
+    /* The divider to an RCA socket holds the pin near ground through some
+     * hundred ohms, and GPIO 0 low at reset is the ROM's download mode: the
+     * radio stopped starting for a user who chose it. The other strapping
+     * pins read low as their default and boot as usual. */
+    if (config->spdif_out == 0) {
+        add_issue(report, false, BOARD_ISSUE_SPDIF_ON_BOOT_PIN, "spdif_out", NULL, 0);
+    }
     // The SSM3582 plays nothing until it is set up over I2C.
     if (config->dac == DAC_SSM3582 && config->dac_i2c == 0U) {
         check_bus(config, report, DEV_DAC, k_i2c0, 2U);
@@ -682,6 +689,7 @@ const char *board_config_issue_name(board_issue_code_t code)
     case BOARD_ISSUE_DAC_ADDRESS_TAKEN: return "dac_address_taken";
     case BOARD_ISSUE_BT_NEEDS_DIN: return "bt_needs_din";
     case BOARD_ISSUE_BT_NEEDS_DIN_NO_DAC: return "bt_needs_din_no_dac";
+    case BOARD_ISSUE_SPDIF_ON_BOOT_PIN: return "spdif_on_boot_pin";
     case BOARD_ISSUE_SLEEP_NOT_RTC: return "sleep_not_rtc";
     case BOARD_ISSUE_IR_NOT_RTC: return "ir_not_rtc";
     case BOARD_ISSUE_SPI_NOT_IOMUX: return "spi_not_iomux";

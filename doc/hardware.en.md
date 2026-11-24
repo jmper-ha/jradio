@@ -219,7 +219,10 @@ speakers stay silent. The configurator will not accept such a board.
 ### S/PDIF out
 
 A digital output to a receiver or an external DAC, over one wire: coaxial or
-optical. No extra chip: the S3 makes the signal itself, on any free pin.
+optical. No extra chip: the S3 makes the signal itself, on a free pin - but
+not GPIO 0. The coaxial divider pulls the pin to ground, and GPIO 0 at ground
+at power-on puts the S3 into download mode: the radio does not start. The
+configurator will not take that pin.
 
 ```c
 #define AUDIO_SPDIF_GPIO 1

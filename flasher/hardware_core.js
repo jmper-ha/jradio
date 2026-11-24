@@ -364,6 +364,16 @@
     return null;
   }
 
+  /* A pin one field cannot take although others may. The divider to an RCA
+     socket holds the S/PDIF pin near ground through some hundred ohms, and
+     GPIO 0 low at reset is the ROM's download mode: the radio stopped
+     starting for a user who chose it. The other strapping pins read low as
+     their default and boot as usual. */
+  function fieldPinRefusal(key, gpio) {
+    if (key === 'spdif_out' && gpio === 0) return 'spdif_on_boot_pin';
+    return null;
+  }
+
   /* A device is on the board when its enabling key is not "none" - a type for
      the chips, the defining pin for the rest. The buses, the display, the
      encoder, the DAC and the buttons are always there. */
@@ -548,6 +558,8 @@
     if (values.dac === 'none' && isNone(values.spdif_out)) {
       errors.push({code: 'pin_missing', key: 'spdif_out'});
     }
+    const spdifRefusal = fieldPinRefusal('spdif_out', pinValue(values.spdif_out));
+    if (spdifRefusal) errors.push({code: spdifRefusal, key: 'spdif_out', gpio: 0});
 
     /* One input line, one source of what comes down it. */
     if (deviceEnabled(values, 'adc') && deviceEnabled(values, 'fm') && !isNone(values.fm_i2s)) {
@@ -917,7 +929,7 @@
   return {
     NONE, RESET, UNSET, FORMAT, FIELDS, FIELD_BY_KEY, DEVICES, BUSES, HEADER, MODULES, DISPLAYS,
     RTC_GPIO_MAX, USB_PINS,
-    defaults, headerPins, headerGpios, pinNote, deviceEnabled, deviceOffered, setDeviceEnabled, changeValue, valueOf,
+    defaults, headerPins, headerGpios, pinNote, fieldPinRefusal, deviceEnabled, deviceOffered, setDeviceEnabled, changeValue, valueOf,
     busOf, busUsed, signals, pinMap, validate, toCsv, parseCsv, toHeader, parseHeader, isNone, pinValue,
   };
 });

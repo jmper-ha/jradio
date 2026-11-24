@@ -100,7 +100,9 @@
  * one mark at a time, and the timer wins. */
 #define UI_STRIP_SLEEP_ICON_PX UI_STRIP_WEATHER_ICON_PX
 #define UI_STRIP_SLEEP_ICON_X (UI_STRIP_CLOCK_X + UI_STRIP_CLOCK_W + 2)
+#ifndef UI_STRIP_SLEEP_ICON_Y
 #define UI_STRIP_SLEEP_ICON_Y ((UI_STRIP_H - UI_STRIP_SLEEP_ICON_PX) / 2)
+#endif
 #define UI_STRIP_SLEEP_TEXT_X (UI_STRIP_SLEEP_ICON_X + UI_STRIP_SLEEP_ICON_PX + 2)
 /* Twice the body size: three tabular digits and a pixel over. It was three
  * halves - two digits, the weather's sizing - until a timer set to 120 minutes
@@ -879,14 +881,22 @@ _Static_assert(UI_SRC_BUFFER_GRAPH_Y + UI_SRC_BUFFER_GRAPH_H <= TFT_HEIGHT,
 #define UI_SRC_LEVEL_LINE_H UI_FONT_LEVEL_12_LINE_H
 #endif
 #define UI_SRC_LEVEL_W 52
-#define UI_SRC_LEVEL_X (UI_SRC_VOLUME_TEXT_X + 26 - UI_SRC_LEVEL_W)
+/* Where the volume figure ends: a shape that right-aligns it names the edge
+ * (UI_SRC_VOLUME_TEXT_RIGHT); the rest leave it left-aligned at its x with
+ * room for three digits. */
+#ifdef UI_SRC_VOLUME_TEXT_RIGHT
+#define UI_SRC_VOLUME_END UI_SRC_VOLUME_TEXT_RIGHT
+#else
+#define UI_SRC_VOLUME_END (UI_SRC_VOLUME_TEXT_X + 26)
+#endif
+#define UI_SRC_LEVEL_X (UI_SRC_VOLUME_END - UI_SRC_LEVEL_W)
 #define UI_SRC_LEVEL_Y (UI_SRC_FOOT_Y - UI_SRC_LEVEL_LINE_H)
 _Static_assert(UI_SRC_LEVEL_Y > UI_SRC_RULE_BOTTOM,
                "the levelling's reading runs over the meter's lower rule");
 _Static_assert(UI_SRC_LEVEL_X + UI_SRC_LEVEL_W <= TFT_WIDTH,
                "the levelling's reading runs off the panel");
 /* Three digits of volume, and the right margin every other block keeps. */
-_Static_assert(UI_SRC_VOLUME_TEXT_X + 26 <= TFT_WIDTH,
+_Static_assert(UI_SRC_VOLUME_END <= TFT_WIDTH,
                "the player's volume reading runs off the panel");
 _Static_assert(UI_SRC_FOOT_Y + UI_SRC_LINE_H <= TFT_HEIGHT,
                "the player's footer runs off the bottom of the panel");

@@ -6163,6 +6163,10 @@ static void ui_create_source_screen(void)
 
     s_source_volume = lv_label_create(s_source_screen);
     lv_obj_set_pos(s_source_volume, UI_SRC_VOLUME_TEXT_X, UI_SRC_VOLUME_TEXT_Y);
+#ifdef UI_SRC_VOLUME_TEXT_RIGHT
+    lv_obj_set_width(s_source_volume, UI_SRC_VOLUME_TEXT_RIGHT - UI_SRC_VOLUME_TEXT_X);
+    lv_obj_set_style_text_align(s_source_volume, LV_TEXT_ALIGN_RIGHT, 0);
+#endif
     ui_paint(s_source_volume, UI_PAINT_TEXT, UI_ROLE_SECONDARY, 0);
     lv_label_set_text(s_source_volume, "");
     /* Right-aligned on the volume figure's right edge, in the strip between

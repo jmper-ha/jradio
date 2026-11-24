@@ -74,24 +74,36 @@
 #define UI_SRC_TEXT_X 182
 #define UI_SRC_TEXT_W 288
 #define UI_SRC_ROW_TITLE UI_SRC_ART_Y
-#define UI_SRC_ROW_TRACK 76
-#define UI_SRC_ROW_ARTIST 116
+/* The track and the performer a few pixels up from 76 and 116, and the
+ * readings with them, so the row of sources can sit with its bottom on the
+ * cover's (Ден, 2026-11-24). */
+#define UI_SRC_ROW_TRACK 72
+#define UI_SRC_ROW_ARTIST 110
 /* One line across the text column, under the performer. It clears the bottom
  * of the tile here, where on the 320x240 panel it sat beside it - either is
  * allowed, and the assertion in ui_layout.h checks both ways. */
 #define UI_SRC_STREAM_X UI_SRC_TEXT_X
 #define UI_SRC_STREAM_W UI_SRC_TEXT_W
 #define UI_SRC_STREAM_H UI_SRC_LINE_H
-#define UI_SRC_STREAM_Y 148
-#define UI_SRC_RULE_TOP 202
+#define UI_SRC_STREAM_Y 142
+/* Eight pixels between each rule and the meter, from fourteen: the frame
+ * read as loose around it (Ден, 2026-11-24). The lower rule follows, see
+ * UI_SRC_RULE_BOTTOM. */
+#define UI_SRC_RULE_TOP 208
 #define UI_SRC_VU_Y 217
-/* The row of sources in the 30 px between the readings (to 172) and the rule:
- * 36x24 frames round 16 px marks, centred in the gap, on a pitch of 42 - seven
- * of them are the column's 288 exactly. Wider than tall, like a row of lamps;
- * square ones bunched up at the left of the column (Ден, 2026-11-22). */
+/* L and R with their capitals' middle on their row's: the 18 px face puts a
+ * capital 6 to 19 px down its 24 px line, so the middle is 12.5 px in, and a
+ * row of 10 px blocks has its own 5 px in - the label 7.5 px above the row.
+ * The default of 3 left both letters four pixels low. */
+#define UI_SRC_VU_MARK_L_DY (-8)
+#define UI_SRC_VU_MARK_R_DY (UI_SRC_VU_PITCH - 8)
+/* The row of sources under the readings (to 166), its bottom on the cover's
+ * at 196 (Ден, 2026-11-24): 36x24 frames round 16 px marks on a pitch of 42 -
+ * seven of them are the column's 288 exactly. Wider than tall, like a row of
+ * lamps; square ones bunched up at the left of the column (Ден, 2026-11-22). */
 #define UI_SRC_SOURCE_ROW 1
 #define UI_SRC_SOURCE_X UI_SRC_TEXT_X
-#define UI_SRC_SOURCE_Y 175
+#define UI_SRC_SOURCE_Y (UI_SRC_ART_Y + UI_SRC_ART_SIZE - 24)
 #define UI_SRC_SOURCE_W 36
 #define UI_SRC_SOURCE_H 24
 #define UI_SRC_SOURCE_PITCH 42
@@ -103,14 +115,32 @@
  * of them. */
 #define UI_SRC_FOOT_Y 288
 #define UI_SRC_LIKE_X 200
-#define UI_SRC_VOLUME_ICON_X 280
+/* The volume 22 px right of where it stood, towards the figure now that the
+ * figure ends on the right margin: "100" in the 18 px face starts at 436, the
+ * bar ends at 428 (Ден, 2026-11-24). */
+#define UI_SRC_VOLUME_ICON_X 302
 /* The Bluetooth rune while the sound goes to a speaker, left of the
  * speaker icon, in the gap after the like mark. */
-#define UI_SRC_BT_ICON_X 262
-#define UI_SRC_VOLUME_BAR_X 306
+#define UI_SRC_BT_ICON_X 284
+#define UI_SRC_VOLUME_BAR_X 328
 #define UI_SRC_VOLUME_BAR_W 100
 #define UI_SRC_VOLUME_TEXT_X 420
-
+/* The figure - and the levelling's reading over it - right-aligned on the
+ * right margin, where the Wi-Fi reading in the strip ends, so 100 lines up
+ * with 10 rather than running two digits further out. */
+#define UI_SRC_VOLUME_TEXT_RIGHT (TFT_WIDTH - UI_CONTENT_X)
+/* The buffer reading on the volume bar's axis: the strip's middle (2 px under
+ * the row and 20 tall) and the bar's (5 under, 8 tall) were three pixels
+ * apart, the figure's capitals with them. */
+#define UI_SRC_BUFFER_Y (UI_SRC_FOOT_Y - 3)
+/* And its left edge under the meter's first blocks rather than under the L
+ * and R marks (Ден, 2026-11-24). */
+#define UI_SRC_BUFFER_X UI_SRC_VU_X
+/* The sleep timer's crescent and the alarm's bell on the clock's digits
+ * rather than on the strip: the digits stand 6 to 19 px into a label 5 px
+ * down, 17.5 in the middle, and a 20 px mark centred in the 31 px strip had
+ * its middle at 15. */
+#define UI_STRIP_SLEEP_ICON_Y 8
 /* How the player screen is arranged, asked as two plain questions so ui.c
  * never has to know which panel it was built for. Both are no here, as on the
  * other landscape shape: the readings run as one line across the text column,

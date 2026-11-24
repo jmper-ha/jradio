@@ -764,6 +764,31 @@ sendEvent(second, {
                    {field: 'volume', value: 99});
   assert.equal(elements['#volume-input'].value, '99');
 
+  /* Where the device says, its word decides: a media server's track that
+     takes a Range gets the handle, and a file the device cannot jump in -
+     however it came to be one - does not. */
+  sendEvent(second, {
+    type: 'player.update', revision: 800, active_source: 'dlna',
+    player: {state: 'playing', mode: 'DLNA', artist: 'KISS', title: 'Deuce',
+             context: 'Alive!', codec: 'MP3', bitrate_kbps: 320, sample_rate_hz: 44100,
+             error: ''},
+  });
+  progressReply = {
+    elapsed_seconds: 30, total_seconds: 226, seekable: true,
+    cover: {present: true, generation: 4, width: 96, height: 96},
+  };
+  assert.ok(firePendingTimer());
+  await settle();
+  assert.equal(elements['#progress-seek'].disabled, false);
+  progressReply = {
+    elapsed_seconds: 31, total_seconds: 226, seekable: false,
+    cover: {present: true, generation: 4, width: 96, height: 96},
+  };
+  assert.ok(firePendingTimer());
+  await settle();
+  assert.equal(elements['#track-progress'].hidden, false);
+  assert.equal(elements['#progress-seek'].disabled, true);
+
   // No network: the two sources that stream from the internet stay on the
   // strip and stop being pressable, the same answer the device's own screen
   // gives. Removing them would reshuffle the strip every time the Wi-Fi drops.

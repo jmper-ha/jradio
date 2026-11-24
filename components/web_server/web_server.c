@@ -2026,7 +2026,11 @@ static esp_err_t web_server_progress_get(httpd_req_t *request)
         web_json_format(&writer, "%u", (unsigned)elapsed);
         web_json_literal(&writer, ",\"total_seconds\":");
         web_json_format(&writer, "%u", (unsigned)total);
-        web_json_literal(&writer, ",");
+        /* Asked of the device rather than worked out by the page from the
+         * source: a media server's track can be jumped or not depending on
+         * the server and the format, which the page cannot see. */
+        web_json_literal(&writer, player_control_track_seekable() ? ",\"seekable\":true,"
+                                                                  : ",\"seekable\":false,");
     }
     if (buffered) {
         web_json_literal(&writer, "\"buffer_percent\":");

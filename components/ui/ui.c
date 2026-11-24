@@ -6686,11 +6686,8 @@ static void ui_apply_seek_visual(bool seeking)
  * became known - there is no scale to aim along. */
 static bool ui_seek_available(void)
 {
-    if (!audio_source_is_files(ui_player_state_source(&s_player_ui))) return false;
     if (ui_player_state_playback(&s_player_ui) != PLAYER_PLAYBACK_PLAYING) return false;
-    uint32_t elapsed = 0U;
-    uint32_t total = 0U;
-    return player_control_track_progress(&elapsed, &total) && total > 0U;
+    return player_control_track_seekable();
 }
 
 /* Opens the mode. Playback is deliberately left running: an earlier version
@@ -8844,7 +8841,8 @@ static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
         }
     }
     if (ui_seek_is_active(&s_player_seek) &&
-        (!audio_source_is_files(snapshot->active_source) ||
+        ((!audio_source_is_files(snapshot->active_source) &&
+          snapshot->active_source != AUDIO_SOURCE_DLNA) ||
          snapshot->playback_state == PLAYER_PLAYBACK_STOPPED ||
          snapshot->playback_state == PLAYER_PLAYBACK_ERROR)) {
         ui_end_seek();

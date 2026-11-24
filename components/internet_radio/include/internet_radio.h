@@ -68,6 +68,14 @@ bool internet_radio_start_track_chain(const char *display_name,
  * playing is not a chain: a station has no next track, only a next station. */
 bool internet_radio_skip_track(void);
 
+/* Whether the chain's current track can be jumped in: playing, its length in
+ * bytes known, and a format that picks up at any byte (MP3, ADTS AAC). */
+bool internet_radio_track_seekable(void);
+/* Jumps to `seconds` into the current track, `total_seconds` long - the
+ * source knows the length, the radio only the bytes. The jump is made by the
+ * decode task; false when the track cannot be jumped in. */
+bool internet_radio_seek_track(uint32_t seconds, uint32_t total_seconds);
+
 /* The listener's nudge for the station playing, in whole decibels, held to
  * AUDIO_LEVEL_NUDGE_LIMIT_DB and kept with what the levelling measured for
  * it. False when no station is playing: a chain's tracks each have their own

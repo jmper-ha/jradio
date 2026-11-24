@@ -138,6 +138,8 @@ static void test_it_reads_the_album_this_server_sent(void)
                   "http://192.168.1.50:32469/proxy/9d919a35316c1254594c/icon.jpg") == 0);
     /* 3:46, off the resource rather than the item. */
     assert(entries[0].duration_ms == 226000U);
+    // DLNA.ORG_OP=01: a Range, not a time.
+    assert(entries[0].byte_seek);
 
     assert(strcmp(entries[1].title, "Strutter") == 0);
     assert(entries[1].duration_ms == 207000U);
@@ -437,8 +439,37 @@ static void test_a_short_read_does_not_become_a_listing(void)
     assert(dlna_didl_parse(NULL, 10U, entries, 4U, NULL) == 0U);
 }
 
+static void test_byte_seek_from_the_op_flags(void)
+{
+    static const struct {
+        const char *protocol_info;
+        bool byte_seek;
+    } cases[] = {
+        {"http-get:*:audio/mpeg:DLNA.ORG_PN=MP3;DLNA.ORG_OP=01;DLNA.ORG_CI=0", true},
+        {"http-get:*:audio/mpeg:DLNA.ORG_OP=11", true},
+        {"http-get:*:audio/mpeg:DLNA.ORG_OP=10", false},
+        {"http-get:*:audio/mpeg:DLNA.ORG_PN=MP3;DLNA.ORG_OP=00", false},
+        // No promise either way: the Range is tried, see protocol_byte_seek().
+        {"http-get:*:audio/mpeg:*", true},
+        {"http-get:*:audio/mpeg:DLNA.ORG_PN=MP3", true},
+    };
+    for (size_t index = 0U; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        char didl[512];
+        snprintf(didl, sizeof(didl),
+                 "<DIDL-Lite><item id=\"t\"><dc:title>T</dc:title>"
+                 "<upnp:class>object.item.audioItem.musicTrack</upnp:class>"
+                 "<res protocolInfo=\"%s\">http://h/t.mp3</res></item></DIDL-Lite>",
+                 cases[index].protocol_info);
+        dlna_entry_t entry;
+        assert(dlna_didl_parse(didl, strlen(didl), &entry, 1U, NULL) == 1U);
+        assert(entry.playable);
+        assert(entry.byte_seek == cases[index].byte_seek);
+    }
+}
+
 int main(void)
 {
+    test_byte_seek_from_the_op_flags();
     test_it_asks_for_what_this_server_answered();
     test_it_reads_the_album_this_server_sent();
     test_the_order_is_the_servers();

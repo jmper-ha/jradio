@@ -253,6 +253,14 @@ player_operation_t player_control_decide(const player_snapshot_t *state,
         // is stopped or failed has no decoder to move. Paused counts because
         // the file is still open at a position: the jump is held until
         // playback resumes.
+        /* A media server's track is a file too, reopened at a byte - but only
+         * while it plays: paused, its connection is closed and the resume
+         * goes back to the byte it stopped on. Whether this server and this
+         * format can do it at all is the executor's to find out. */
+        if (state->active_source == AUDIO_SOURCE_DLNA) {
+            return state->playback_state == PLAYER_PLAYBACK_PLAYING ? PLAYER_OPERATION_SEEK
+                                                                    : PLAYER_OPERATION_INVALID;
+        }
         if (!audio_source_is_files(state->active_source)) return PLAYER_OPERATION_INVALID;
         return state->playback_state == PLAYER_PLAYBACK_PLAYING ||
                        state->playback_state == PLAYER_PLAYBACK_PAUSED

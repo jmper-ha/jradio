@@ -150,6 +150,8 @@
   const progress = {
     timer: null, wanted: false, source: '', coverUrl: '',
     elapsed: null, total: null,
+    // The device's word on whether this track can be jumped; null unsaid.
+    seekable: null,
     /* True from the moment the handle is touched until the device answers the
        jump. While it is set the poll leaves the handle alone, or the position
        would be dragged back out from under the pointer once a second. */
@@ -848,11 +850,15 @@
       progressRail.classList.remove('is-seekable');
       return;
     }
-    /* Only a file can be jumped: a stream has no position to move to, and the
-       device refuses the command for anything else. Offering the handle there
-       would be a control that can only be told no. */
-    const seekable = state.connected &&
-      (state.activeSource === 'usb' || state.activeSource === 'sd') &&
+    /* Only what the device says can be jumped: a stream has no position to
+       move to, and a media server's track only when its server takes a Range.
+       Offering the handle elsewhere would be a control that can only be told
+       no. A device older than the page sends no answer, and there it was the
+       two drives alone. */
+    const canJump = progress.seekable !== null
+      ? progress.seekable
+      : state.activeSource === 'usb' || state.activeSource === 'sd';
+    const seekable = state.connected && canJump &&
       (state.player.state === 'playing' || state.player.state === 'paused');
     progressSeek.disabled = !seekable;
     progressRail.classList.toggle('is-seekable', seekable);
@@ -918,6 +924,7 @@
   function clearProgress() {
     progress.elapsed = null;
     progress.total = null;
+    progress.seekable = null;
     progress.seeking = false;
     progress.seekRequest = '';
     renderProgress();
@@ -930,6 +937,7 @@
       ? value.elapsed_seconds : null;
     progress.total = Number.isSafeInteger(value.total_seconds)
       ? value.total_seconds : null;
+    progress.seekable = typeof value.seekable === 'boolean' ? value.seekable : null;
     renderProgress();
     renderCover(value.cover);
     applySleep(value.sleep);

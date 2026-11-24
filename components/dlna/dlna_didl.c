@@ -88,6 +88,33 @@ static bool protocol_mime(const char *protocol_info, char *out, size_t out_size)
     return true;
 }
 
+/* Whether the server will answer a Range for the resource: DLNA.ORG_OP in the
+ * fourth field is two digits, time seek and byte seek, and the second is the
+ * one this player can use. Plex 1.42 here writes OP=01 and answers a Range
+ * with 206 and Content-Range; it ignores TimeSeekRange - both measured
+ * 2026-11-23.
+ *
+ * A protocolInfo with no OP at all is taken as yes: the flag is a promise
+ * DLNA asks for and many servers never write, while the Range itself is
+ * plain HTTP that a file server answers anyway. One that does not gets the
+ * track from the start, which radio_direct_resume_track() already handles.
+ * An explicit 0 is believed. */
+static bool protocol_byte_seek(const char *protocol_info)
+{
+    const char *fourth = protocol_info;
+    for (unsigned int field = 0U; field < 3U && fourth != NULL; ++field) {
+        fourth = strchr(fourth, ':');
+        if (fourth != NULL) ++fourth;
+    }
+    if (fourth == NULL) return true;
+    static const char op[] = "DLNA.ORG_OP=";
+    const char *flags = strstr(fourth, op);
+    if (flags == NULL) return true;
+    flags += sizeof(op) - 1U;
+    if (flags[0] != '0' && flags[0] != '1') return true;
+    return flags[1] == '1';
+}
+
 /* Picks the resource to play out of an item.
  *
  * An item can carry several: a server may offer the original file and a
@@ -120,6 +147,7 @@ static bool select_resource(const char *body, size_t length, dlna_entry_t *entry
         if (entry->url[0] == '\0') continue;
 
         entry->format = format;
+        entry->byte_seek = protocol_byte_seek(protocol_info);
         /* The duration hangs off the resource, not the item, because two
          * resources of one item can differ in length. */
         char duration[24];

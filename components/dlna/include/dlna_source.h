@@ -152,6 +152,8 @@ bool dlna_source_start_saved(void);
 size_t dlna_source_playing_index(void);
 /* The length the server gave for the track last started, 0 when it gave none. */
 uint32_t dlna_source_playing_seconds(void);
+/* Whether the server takes a Range into the track last started. */
+bool dlna_source_playing_byte_seek(void);
 /* Moves to the next or previous playable row without waiting for the current
  * track to end. */
 bool dlna_source_skip(bool forward);

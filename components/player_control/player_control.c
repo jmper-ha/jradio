@@ -2243,6 +2243,14 @@ static void player_control_task(void *arg)
             // a jump is only a jump. Asked for on a paused file - which only
             // the web UI can arrange - the request waits and lands on the pass
             // that resumes it.
+            if (snapshot.active_source == AUDIO_SOURCE_DLNA) {
+                if (!dlna_source_playing_byte_seek() ||
+                    !internet_radio_seek_track(command.position_seconds,
+                                               dlna_source_playing_seconds())) {
+                    ESP_LOGW(TAG, "this track cannot be jumped in");
+                }
+                break;
+            }
             (void)file_player_seek(command.position_seconds);
             break;
         case PLAYER_OPERATION_NEXT_TRACK:
@@ -2946,6 +2954,19 @@ bool player_control_track_progress(uint32_t *elapsed_seconds, uint32_t *total_se
     *elapsed_seconds = status.elapsed_seconds;
     *total_seconds = status.total_seconds;
     return true;
+}
+
+bool player_control_track_seekable(void)
+{
+    const audio_source_t source =
+        (audio_source_t)atomic_load_explicit(&s_active_source, memory_order_acquire);
+    uint32_t elapsed = 0U;
+    uint32_t total = 0U;
+    if (!player_control_track_progress(&elapsed, &total) || total == 0U) return false;
+    if (source == AUDIO_SOURCE_DLNA) {
+        return dlna_source_playing_byte_seek() && internet_radio_track_seekable();
+    }
+    return audio_source_is_files(source);
 }
 
 bool player_control_track_tags(audio_tags_t *tags)

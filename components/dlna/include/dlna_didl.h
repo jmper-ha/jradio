@@ -64,6 +64,9 @@ typedef struct {
     char url[DLNA_URL_MAX];
     char art_url[DLNA_URL_MAX];
     uint32_t duration_ms;
+    /* Whether the server takes a Range into the file - DLNA.ORG_OP's second
+     * digit - so a jump can reopen it at a byte. See protocol_byte_seek(). */
+    bool byte_seek;
     /* Meaningful only when `playable`. */
     radio_stream_format_t format;
     /* An item this build can decode, with a URL to fetch it from. False for a

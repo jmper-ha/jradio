@@ -342,6 +342,16 @@ typedef struct {
      * that is the coordinate a Range is in. */
     size_t track_offset;
     size_t range_offset;
+    /* The current track's whole length in bytes, from the answer that opened
+     * it - 0 when the server did not say. A jump scales its target by it.
+     * Under s_status_lock, with the jump waiting below. */
+    size_t track_total_bytes;
+    /* A jump asked for and not yet made: to `seek_seconds` of a track
+     * `seek_total_seconds` long. Taken by the decode task between passes,
+     * as a skip is. */
+    bool seek_pending;
+    uint32_t seek_seconds;
+    uint32_t seek_total_seconds;
     // Whether the last open answered 206 rather than 200 - that is, whether
     // the Range was honoured and what is buffered is still the continuation.
     bool range_granted;
@@ -389,6 +399,8 @@ static bool radio_direct_reconnect(internet_radio_context_t *radio);
 static bool radio_show_reconnecting(internet_radio_context_t *radio);
 static bool radio_direct_advance(internet_radio_context_t *radio);
 static bool radio_direct_resume_track(internet_radio_context_t *radio);
+static bool radio_direct_seek(internet_radio_context_t *radio, uint32_t seconds,
+                              uint32_t total_seconds);
 static bool radio_stream_is_open(const internet_radio_context_t *radio);
 /* Defined below, past the HLS layer they dispatch to. */
 static esp_err_t radio_stream_open(internet_radio_context_t *radio, const char *url);
@@ -1105,6 +1117,36 @@ static void radio_direct_task(void *arg)
             next_report = xTaskGetTickCount() + pdMS_TO_TICKS(RADIO_STARVATION_REPORT_MS);
         }
 
+        if (radio->track_chain && !track_ended) {
+            taskENTER_CRITICAL(&s_status_lock);
+            const bool seek = radio->seek_pending;
+            const uint32_t seek_seconds = radio->seek_seconds;
+            const uint32_t seek_total = radio->seek_total_seconds;
+            radio->seek_pending = false;
+            taskEXIT_CRITICAL(&s_status_lock);
+            if (seek) {
+                /* What is held is the old place in the track, and the decoder
+                 * is mid-frame in it: both go, whether the reopen worked or
+                 * not. MP3 and ADTS find their next frame on their own -
+                 * internet_radio_track_seekable() lets nothing else here. */
+                if (!radio_direct_seek(radio, seek_seconds, seek_total)) {
+                    ESP_LOGW(TAG, "the track did not reopen at the jump; moving on");
+                    track_ended = true;
+                }
+                radio_decoder_reset(radio->decoder);
+                available = 0U;
+                compressed_offset = 0U;
+                pcm_pending = 0U;
+                pcm_delivered = 0U;
+                backlog_spent = false;
+                decode_error_retries = 0U;
+                decoder_reset_tried = false;
+                decoder_synced = false;
+                last_pcm_tick = xTaskGetTickCount();
+                last_rx_tick = xTaskGetTickCount();
+                continue;
+            }
+        }
         if (radio->track_chain &&
             atomic_exchange_explicit(&radio->skip_requested, false, memory_order_acq_rel)) {
             /* A skip has to be immediate, and the backlog is a second of the
@@ -2127,6 +2169,7 @@ static void radio_stream_reset_status(internet_radio_context_t *radio)
     radio->output_sample_rate = 0U;
     taskENTER_CRITICAL(&s_status_lock);
     radio->track_pcm_bytes = 0U;
+    radio->track_total_bytes = 0U;
     radio->status.bitrate_kbps = 0U;
     radio->status.sample_rate_hz = 0U;
     snprintf(radio->status.codec, sizeof(radio->status.codec), "%s",
@@ -2164,6 +2207,17 @@ static esp_err_t radio_http_open(internet_radio_context_t *radio, const char *ur
     radio_stream_reset_status(radio);
     const esp_err_t err = radio_http_connect(radio, url);
     if (err != ESP_OK) return err;
+
+    /* A 206 says how much is left from the Range on, a 200 the whole file:
+     * either way the start plus the body is the track. Chunked bodies give
+     * -1, and a track that long cannot be jumped in. */
+    if (radio->track_chain) {
+        const int64_t length = esp_http_client_get_content_length(radio->http);
+        const size_t start = radio->range_granted ? radio->range_offset : 0U;
+        taskENTER_CRITICAL(&s_status_lock);
+        radio->track_total_bytes = length > 0 ? start + (size_t)length : 0U;
+        taskEXIT_CRITICAL(&s_status_lock);
+    }
 
     /* Headers are in; from here the client only reads the body, so the long
      * connect timeout has to go - see RADIO_HTTP_STREAM_TIMEOUT_MS. */
@@ -2987,8 +3041,48 @@ static bool radio_direct_resume_track(internet_radio_context_t *radio)
     return true;
 }
 
+/* Jumps within the track: reopens it at the byte that far into it, the way a
+ * resume after a pause does. The byte is the time's share of the file, which
+ * for a constant bitrate is the time to within the tag at its head - an
+ * ID3v2 picture moves the landing by its own length at most.
+ *
+ * False when the track would not reopen; the caller then treats it as one
+ * that dropped and would not come back. */
+static bool radio_direct_seek(internet_radio_context_t *radio, uint32_t seconds,
+                              uint32_t total_seconds)
+{
+    taskENTER_CRITICAL(&s_status_lock);
+    const size_t total_bytes = radio->track_total_bytes;
+    taskEXIT_CRITICAL(&s_status_lock);
+    if (total_bytes == 0U || total_seconds == 0U) return true;
+    // Somewhere before the end, or the reopen would ask for nothing at all.
+    if (seconds >= total_seconds) seconds = total_seconds - 1U;
+    const size_t offset = (size_t)(((uint64_t)total_bytes * seconds) / total_seconds);
+    radio_reopen_drop(radio);
+    radio_stream_close(radio);
+    radio->track_offset = offset;
+    if (!radio_direct_resume_track(radio)) return false;
+    /* The position counts from the PCM that went out, so it is set to the
+     * time jumped to - or to the start, when the server ignored the Range
+     * and is sending the track over. */
+    const uint64_t pcm_bytes =
+        radio->range_granted ? (uint64_t)seconds * radio->output_sample_rate *
+                                   AUDIO_CHANNEL_COUNT * (AUDIO_BITS_PER_SAMPLE / 8U)
+                             : 0U;
+    taskENTER_CRITICAL(&s_status_lock);
+    radio->track_pcm_bytes = pcm_bytes;
+    taskEXIT_CRITICAL(&s_status_lock);
+    ESP_LOGI(TAG, "jumped to %u s of %u: byte %u of %u", (unsigned int)seconds,
+             (unsigned int)total_seconds, (unsigned int)offset, (unsigned int)total_bytes);
+    return true;
+}
+
 static bool radio_direct_advance(internet_radio_context_t *radio)
 {
+    // A jump asked for in the track that ended is not one for the next.
+    taskENTER_CRITICAL(&s_status_lock);
+    radio->seek_pending = false;
+    taskEXIT_CRITICAL(&s_status_lock);
     if (radio->track_source == NULL) return false;
 
     for (unsigned int attempt = 0U; attempt < RADIO_HTTP_CONNECT_RETRIES; ++attempt) {
@@ -3434,6 +3528,9 @@ static bool radio_start_stream(const char *url, const char *name, size_t station
     radio_level_begin(url, track_chain);
     s_radio.track_chain = track_chain;
     atomic_store_explicit(&s_radio.skip_requested, false, memory_order_release);
+    taskENTER_CRITICAL(&s_status_lock);
+    s_radio.seek_pending = false;
+    taskEXIT_CRITICAL(&s_status_lock);
     s_radio.stream_format = stream_format;
     if (s_radio.stream_url != NULL) {
         snprintf(s_radio.stream_url, STATION_CATALOG_URL_MAX_LEN + 1U, "%s", url);
@@ -3543,6 +3640,37 @@ bool internet_radio_skip_track(void)
         return false;
     }
     atomic_store_explicit(&s_radio.skip_requested, true, memory_order_release);
+    return true;
+}
+
+bool internet_radio_track_seekable(void)
+{
+    if (!s_radio.initialized || !s_radio.track_chain || s_radio.track_reopen == NULL) {
+        return false;
+    }
+    /* Formats that pick up at any byte: the decoder is reset at the landing
+     * and finds the next frame by its sync word. FLAC and Ogg need their
+     * headers first, which a byte in the middle does not have. */
+    if (s_radio.stream_format != RADIO_STREAM_FORMAT_MP3 &&
+        s_radio.stream_format != RADIO_STREAM_FORMAT_AAC) {
+        return false;
+    }
+    taskENTER_CRITICAL(&s_status_lock);
+    const internet_radio_state_t state = s_radio.status.state;
+    const size_t total_bytes = s_radio.track_total_bytes;
+    taskEXIT_CRITICAL(&s_status_lock);
+    // Paused, the stream is closed and the resume has its own byte to go to.
+    return state == INTERNET_RADIO_STATE_PLAYING && total_bytes > 0U;
+}
+
+bool internet_radio_seek_track(uint32_t seconds, uint32_t total_seconds)
+{
+    if (total_seconds == 0U || !internet_radio_track_seekable()) return false;
+    taskENTER_CRITICAL(&s_status_lock);
+    s_radio.seek_pending = true;
+    s_radio.seek_seconds = seconds;
+    s_radio.seek_total_seconds = total_seconds;
+    taskEXIT_CRITICAL(&s_status_lock);
     return true;
 }
 

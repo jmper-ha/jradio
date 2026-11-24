@@ -92,6 +92,11 @@ bool player_control_input_fill(uint8_t *percent);
  * would push a frame a second for something only the local screen shows. */
 bool player_control_track_progress(uint32_t *elapsed_seconds, uint32_t *total_seconds);
 
+/* Whether the playing track can be jumped in: a file with a known length, or
+ * a media server's track whose server takes a Range and whose format picks
+ * up at any byte. What the panel and the page offer the scrubber on. */
+bool player_control_track_seekable(void);
+
 /* What the file player does when the last track of a folder has played: go
  * round to the first one (true) or stop (false, the default). The setting is
  * the UI task's; it hands the value over at boot and whenever it may have

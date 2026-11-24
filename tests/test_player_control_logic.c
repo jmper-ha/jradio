@@ -278,6 +278,16 @@ static void test_seek_belongs_to_a_file_that_is_running(void)
     player_snapshot_t radio = {.wifi_connected = true, .active_source = AUDIO_SOURCE_INTERNET_RADIO,
                                .playback_state = PLAYER_PLAYBACK_PLAYING};
     assert(player_control_decide(&radio, &command) == PLAYER_OPERATION_INVALID);
+
+    /* A media server's track is reopened at a byte, which only a playing
+     * track has a connection for: paused, the resume owns the byte. */
+    player_snapshot_t dlna = {.wifi_connected = true, .active_source = AUDIO_SOURCE_DLNA,
+                              .playback_state = PLAYER_PLAYBACK_PLAYING};
+    assert(player_control_decide(&dlna, &command) == PLAYER_OPERATION_SEEK);
+    dlna.playback_state = PLAYER_PLAYBACK_PAUSED;
+    assert(player_control_decide(&dlna, &command) == PLAYER_OPERATION_INVALID);
+    dlna.playback_state = PLAYER_PLAYBACK_STOPPED;
+    assert(player_control_decide(&dlna, &command) == PLAYER_OPERATION_INVALID);
 }
 
 static void test_choosing_the_playing_file_again_does_not_restart_it(void)

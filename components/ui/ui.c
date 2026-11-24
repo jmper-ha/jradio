@@ -9623,6 +9623,14 @@ typedef enum {
 #define UI_TOUCH_AIM_Y_PX 12
 // A number moved sideways: the width of the panel covers a brightness end to end.
 #define UI_TOUCH_VALUE_STEP_PX 16
+/* The scrubber's: fine enough that the bar moves with the finger rather than
+ * in jumps of a value step - see ui_touch_drag_player(). */
+#define UI_TOUCH_SEEK_STEP_PX 4
+/* How long after a scrubbing finger leaves the jump is made: long enough to
+ * put the finger back and adjust, short enough to read as the release doing
+ * it. A tap to confirm on top of the drag was one touch too many (Ден,
+ * 2026-11-24). */
+#define UI_TOUCH_SEEK_COMMIT_MS 600U
 /* The settings' arrows, wider than they are drawn and two rows tall each: a
  * finger aimed at one 20 px mark lands anywhere over 44 px. Repeating no faster
  * than the list can be redrawn, or a release would leave steps still to come. */
@@ -9907,6 +9915,12 @@ static bool ui_touch_player_in_mode(void)
     return ui_seek_is_active(&s_player_seek) || ui_fm_tune_is_active(&s_fm_tune);
 }
 
+/* Where a drag in the scrubber began: the target when the finger came down,
+ * and how far it has gone since. Armed again on every press. */
+static bool s_seek_drag_armed;
+static uint32_t s_seek_drag_from;
+static int s_seek_drag_px;
+
 static void ui_touch_drag_player(const ui_touch_event_t *event)
 {
     const int steps = event->steps;
@@ -9916,7 +9930,20 @@ static void ui_touch_drag_player(const ui_touch_event_t *event)
     }
     const bool sideways = event->axis == UI_TOUCH_AXIS_HORIZONTAL;
     if (ui_touch_player_in_mode()) {
-        if (sideways) {
+        if (sideways && ui_seek_is_active(&s_player_seek)) {
+            /* The bar under the finger rather than a click per step: the
+             * encoder's step is a sixtieth of the track, which drawn by a
+             * finger left the bar halfway when the finger reached the edge. */
+            if (!s_seek_drag_armed) {
+                s_seek_drag_armed = true;
+                s_seek_drag_from = ui_seek_target(&s_player_seek);
+                s_seek_drag_px = 0;
+            }
+            s_seek_drag_px += steps * UI_TOUCH_SEEK_STEP_PX;
+            if (ui_seek_drag(&s_player_seek, s_seek_drag_from, s_seek_drag_px, UI_SRC_BODY_W)) {
+                ui_update_footer();
+            }
+        } else if (sideways) {
             ui_touch_turn(steps, BOARD_INPUT_ACTION_ENCODER_RIGHT, BOARD_INPUT_ACTION_ENCODER_LEFT);
         } else if (steps < 0 && ui_touch_player_drag(s_touch.start_x, s_touch.start_y, event->axis,
                                                      TFT_WIDTH, TFT_HEIGHT) ==
@@ -10213,10 +10240,32 @@ static void ui_touch_long(ui_touch_target_t target)
     }
 }
 
+/* A scrub released and waiting out UI_TOUCH_SEEK_COMMIT_MS, and the edge
+ * that starts it. */
+static bool s_seek_release_pending;
+static uint32_t s_seek_release_ms;
+static bool s_touch_was_down;
+
 static void ui_touch_poll(void)
 {
     board_touch_point_t point = {0, 0};
     const bool down = board_touch_read(&point);
+    {
+        const uint32_t now = ui_tick_get_ms();
+        if (down) {
+            s_seek_release_pending = false;
+        } else if (s_touch_was_down && s_seek_drag_armed && ui_seek_is_active(&s_player_seek)) {
+            s_seek_release_pending = true;
+            s_seek_release_ms = now;
+        }
+        s_touch_was_down = down;
+        if (s_seek_release_pending &&
+            (uint32_t)(now - s_seek_release_ms) >= UI_TOUCH_SEEK_COMMIT_MS) {
+            s_seek_release_pending = false;
+            // Not if the mode closed meanwhile - a key, or the track ended.
+            if (ui_seek_is_active(&s_player_seek)) ui_commit_seek();
+        }
+    }
     // Unsigned: an unguarded touch at the very top would come out at the bottom.
     point.y = point.y > UI_TOUCH_AIM_Y_PX ? (uint16_t)(point.y - UI_TOUCH_AIM_Y_PX) : 0U;
     const ui_touch_target_t target = ui_touch_target();
@@ -10232,7 +10281,9 @@ static void ui_touch_poll(void)
     }
     const bool sideways = ui_touch_gesture_axis(&s_touch) == UI_TOUCH_AXIS_HORIZONTAL;
     const int player_step_px =
-        sideways ? (ui_touch_player_in_mode() ? UI_TOUCH_VALUE_STEP_PX : UI_TOUCH_SWIPE_PX)
+        sideways ? (ui_seek_is_active(&s_player_seek) ? UI_TOUCH_SEEK_STEP_PX
+                    : ui_touch_player_in_mode()       ? UI_TOUCH_VALUE_STEP_PX
+                                                      : UI_TOUCH_SWIPE_PX)
         : ui_touch_player_drag(s_touch.start_x, s_touch.start_y, UI_TOUCH_AXIS_VERTICAL, TFT_WIDTH,
                                TFT_HEIGHT) == UI_TOUCH_PLAYER_VOLUME
             ? UI_TOUCH_VOLUME_STEP_PX
@@ -10277,6 +10328,7 @@ static void ui_touch_poll(void)
     switch (event.kind) {
     case UI_TOUCH_EVENT_PRESSED:
         s_touch_quick_scrolled = false;
+        s_seek_drag_armed = false;
         /* A finger is somebody at the controls on any screen, and a press that
          * only brings a resting screen back goes no further - as a key's does,
          * which is the same two questions asked in ui_handle_input(). */

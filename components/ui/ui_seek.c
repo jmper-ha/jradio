@@ -53,6 +53,19 @@ bool ui_seek_move(ui_seek_t *seek, int direction)
     return seek->target_seconds != before;
 }
 
+bool ui_seek_drag(ui_seek_t *seek, uint32_t from_seconds, int moved_px, int span_px)
+{
+    if (seek == NULL || !seek->active || span_px <= 0) return false;
+    const int64_t moved =
+        ((int64_t)moved_px * (int64_t)seek->total_seconds) / (int64_t)span_px;
+    int64_t target = (int64_t)from_seconds + moved;
+    if (target < 0) target = 0;
+    if (target > (int64_t)seek->total_seconds) target = (int64_t)seek->total_seconds;
+    const uint32_t before = seek->target_seconds;
+    seek->target_seconds = (uint32_t)target;
+    return seek->target_seconds != before;
+}
+
 bool ui_seek_is_active(const ui_seek_t *seek)
 {
     return seek != NULL && seek->active;

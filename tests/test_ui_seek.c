@@ -113,6 +113,30 @@ static void test_the_model_tolerates_being_handed_nothing(void)
     assert(ui_seek_percent(NULL) == 0U);
 }
 
+static void test_a_finger_carries_the_bar_with_it(void)
+{
+    ui_seek_t seek;
+    ui_seek_reset(&seek);
+    assert(ui_seek_begin(&seek, 0U, 240U));
+    // Half the bar's width is half the track, whichever way.
+    assert(ui_seek_drag(&seek, 0U, 200, 400));
+    assert(ui_seek_target(&seek) == 120U);
+    assert(ui_seek_drag(&seek, 0U, 400, 400));
+    assert(ui_seek_target(&seek) == 240U);
+    // Further than the bar is the end, not past it.
+    assert(!ui_seek_drag(&seek, 0U, 470, 400));
+    assert(ui_seek_target(&seek) == 240U);
+    // Back from where the finger came down, and no further than the start.
+    assert(ui_seek_drag(&seek, 120U, -100, 400));
+    assert(ui_seek_target(&seek) == 60U);
+    assert(ui_seek_drag(&seek, 120U, -400, 400));
+    assert(ui_seek_target(&seek) == 0U);
+
+    ui_seek_reset(&seek);
+    assert(!ui_seek_drag(&seek, 0U, 100, 400));
+    assert(!ui_seek_drag(NULL, 0U, 100, 400));
+}
+
 int main(void)
 {
     test_the_mode_opens_at_the_position_playing_now();
@@ -121,6 +145,7 @@ int main(void)
     test_the_step_scales_with_the_track_but_stays_in_reach();
     test_the_knob_moves_the_target_and_stops_at_both_ends();
     test_nothing_moves_while_the_mode_is_closed();
+    test_a_finger_carries_the_bar_with_it();
     test_the_model_tolerates_being_handed_nothing();
     puts("ui_seek tests passed");
     return 0;

@@ -38,6 +38,13 @@ bool ui_seek_begin(ui_seek_t *seek, uint32_t elapsed_seconds, uint32_t total_sec
  * moved, so a turn against either end does not redraw the screen. */
 bool ui_seek_move(ui_seek_t *seek, int direction);
 
+/* A finger dragged `moved_px` along the bar, `span_px` wide, since it came
+ * down with the target at `from_seconds`: the target goes as far along the
+ * track as the finger went along the bar, so the bar follows the finger.
+ * Steps of a click each left the finger at the right edge with the bar
+ * halfway (Ден, 2026-11-24). True when the target moved. */
+bool ui_seek_drag(ui_seek_t *seek, uint32_t from_seconds, int moved_px, int span_px);
+
 bool ui_seek_is_active(const ui_seek_t *seek);
 uint32_t ui_seek_target(const ui_seek_t *seek);
 uint8_t ui_seek_percent(const ui_seek_t *seek);

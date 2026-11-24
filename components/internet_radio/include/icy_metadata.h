@@ -31,6 +31,16 @@ typedef struct {
 void icy_metadata_init(icy_metadata_t *parser, size_t interval,
                        icy_metadata_title_callback_t title_callback, void *title_context);
 
+/* Copies a string the stream sent - a title, the icy-name header - into
+ * `output` as UTF-8 and returns its length. ICY says nothing about the
+ * character set, so each server sends whatever its operator saved:
+ * online.olimpfm.ru sends its titles in UTF-8 and its icy-name in
+ * Windows-1251 on the same connection. Valid UTF-8 is kept as it is; anything
+ * else is read the way ID3v1 tags are, as Windows-1251 when it looks like
+ * Russian and as Latin-1 otherwise. Truncation stops on a character
+ * boundary. Always terminates when `capacity` is non-zero. */
+size_t icy_metadata_text_to_utf8(const char *input, char *output, size_t capacity);
+
 icy_metadata_result_t icy_metadata_feed(icy_metadata_t *parser, const uint8_t *input,
                                         size_t input_length, uint8_t *audio_output,
                                         size_t audio_capacity, size_t *audio_length);

@@ -191,6 +191,84 @@ static void test_an_empty_title_is_not_an_update(void)
     assert(strcmp(capture.title, "Artist - Other") == 0);
 }
 
+/* Bytes off the wire from online.olimpfm.ru:8000/olimp_mp3 on 2026-11-24: its
+ * titles are UTF-8 and its icy-name header Windows-1251, on one connection. */
+static void test_text_keeps_utf8_and_reads_cp1251(void)
+{
+    char out[64];
+    static const char utf8[] = "\xd0\x9d\xd0\xb0\xd0\xbf\xd0\xbe\xd0\xb8 "
+                               "\xd0\x9c\xd0\xb5\xd0\xbd\xd1\x8f";
+    assert(icy_metadata_text_to_utf8(utf8, out, sizeof(out)) == strlen(utf8));
+    assert(strcmp(out, utf8) == 0);
+
+    static const char cp1251[] = "\xd0\xe0\xe4\xe8\xee \xce\xeb\xe8\xec\xef";
+    (void)icy_metadata_text_to_utf8(cp1251, out, sizeof(out));
+    assert(strcmp(out, "Радио Олимп") == 0);
+
+    /* Too short to be Russian - Latin-1, as an ID3v1 tag would be read. */
+    (void)icy_metadata_text_to_utf8("Caf\xe9", out, sizeof(out));
+    assert(strcmp(out, "Café") == 0);
+
+    (void)icy_metadata_text_to_utf8("Plain ASCII", out, sizeof(out));
+    assert(strcmp(out, "Plain ASCII") == 0);
+
+    /* The station name is 32 bytes on the device: a cut keeps whole letters. */
+    char small[6];
+    (void)icy_metadata_text_to_utf8(cp1251, small, sizeof(small));
+    assert(strcmp(small, "Ра") == 0);
+    (void)icy_metadata_text_to_utf8(utf8, small, sizeof(small));
+    assert(strcmp(small, "На") == 0);
+}
+
+static void feed_title(icy_metadata_t *parser, const char *block)
+{
+    uint8_t input[1 + 1 + 16 * 16] = {0};
+    uint8_t audio[4];
+    size_t audio_length = 0;
+    const size_t length = strlen(block);
+    assert(length <= 16U * 16U);
+    input[0] = 0xAA;
+    input[1] = (uint8_t)((length + 15U) / 16U);
+    memcpy(&input[2], block, length);
+    assert(icy_metadata_feed(parser, input, 2U + (size_t)input[1] * 16U, audio, sizeof(audio),
+                             &audio_length) == ICY_METADATA_OK);
+}
+
+static void test_a_cp1251_title_reaches_the_screen_as_utf8(void)
+{
+    icy_metadata_t parser;
+    title_capture_t capture = {0};
+    icy_metadata_init(&parser, 1, capture_title, &capture);
+    feed_title(&parser, "StreamTitle='\xca\xe8\xed\xee - \xc3\xf0\xf3\xef\xef\xe0 "
+                        "\xea\xf0\xee\xe2\xe8';");
+    assert(capture.calls == 1);
+    assert(strcmp(capture.title, "Кино - Группа крови") == 0);
+}
+
+/* A title longer than the buffer is cut through a letter before it is read;
+ * the cut must not make the whole UTF-8 line look like Latin-1. */
+static void test_a_long_utf8_title_stays_utf8(void)
+{
+    icy_metadata_t parser;
+    title_capture_t capture = {0};
+    char block[16 * 16];
+    size_t used = (size_t)snprintf(block, sizeof(block), "StreamTitle='x");
+    while (used + 2U < 240U) {
+        block[used++] = '\xd0';
+        block[used++] = '\xaf';
+    }
+    block[used++] = '\'';
+    block[used++] = ';';
+    block[used] = '\0';
+    icy_metadata_init(&parser, 1, capture_title, &capture);
+    feed_title(&parser, block);
+    assert(capture.calls == 1);
+    assert(strncmp(capture.title, "x\xd0\xaf\xd0\xaf", 5) == 0);
+    for (size_t index = 1U; capture.title[index] != '\0'; index += 2U) {
+        assert(capture.title[index] == '\xd0' && capture.title[index + 1U] == '\xaf');
+    }
+}
+
 int main(void)
 {
     test_passthrough_without_metadata();
@@ -199,6 +277,9 @@ int main(void)
     test_an_apostrophe_belongs_to_the_song();
     test_an_empty_title_is_not_an_update();
     test_empty_metadata_keeps_audio_alignment();
+    test_text_keeps_utf8_and_reads_cp1251();
+    test_a_cp1251_title_reaches_the_screen_as_utf8();
+    test_a_long_utf8_title_stays_utf8();
     puts("icy_metadata tests passed");
     return 0;
 }

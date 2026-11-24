@@ -3,10 +3,65 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "audio_tags.h"
+
+/* Whether `text` reads as UTF-8. Overlong forms and surrogates fail it: a
+ * Windows-1251 string can pass a looser check and would then stay garbled,
+ * and so does a sequence the end cuts short: "Caf\xe9" is Latin-1, not a
+ * UTF-8 letter with its tail missing. */
+static bool icy_text_is_utf8(const uint8_t *text, size_t length)
+{
+    size_t index = 0U;
+    while (index < length) {
+        const uint8_t lead = text[index];
+        size_t width;
+        uint32_t code_point;
+        if (lead < 0x80U) {
+            ++index;
+            continue;
+        } else if (lead >= 0xC2U && lead <= 0xDFU) {
+            width = 2U;
+            code_point = lead & 0x1FU;
+        } else if (lead >= 0xE0U && lead <= 0xEFU) {
+            width = 3U;
+            code_point = lead & 0x0FU;
+        } else if (lead >= 0xF0U && lead <= 0xF4U) {
+            width = 4U;
+            code_point = lead & 0x07U;
+        } else {
+            return false;
+        }
+        for (size_t extra = 1U; extra < width; ++extra) {
+            if (index + extra == length) return false;
+            if ((text[index + extra] & 0xC0U) != 0x80U) return false;
+            code_point = (code_point << 6) | (text[index + extra] & 0x3FU);
+        }
+        if ((width == 3U && code_point < 0x800U) || (width == 4U && code_point < 0x10000U) ||
+            (code_point >= 0xD800U && code_point <= 0xDFFFU) || code_point > 0x10FFFFU) {
+            return false;
+        }
+        index += width;
+    }
+    return true;
+}
+
+size_t icy_metadata_text_to_utf8(const char *input, char *output, size_t capacity)
+{
+    if (output == NULL || capacity == 0U) return 0U;
+    output[0] = '\0';
+    if (input == NULL) return 0U;
+    const uint8_t *text = (const uint8_t *)input;
+    const size_t length = strlen(input);
+    return audio_tags_text_to_utf8(icy_text_is_utf8(text, length)
+                                       ? AUDIO_TAGS_ENCODING_UTF8
+                                       : AUDIO_TAGS_ENCODING_ISO8859_1,
+                                   text, length, output, capacity);
+}
+
 static void icy_metadata_publish_title(icy_metadata_t *parser)
 {
     static const char prefix[] = "StreamTitle='";
-    const char *value;
+    char *value;
     const char *end;
     size_t length;
     char title[ICY_METADATA_TITLE_MAX_LEN];
@@ -34,9 +89,20 @@ static void icy_metadata_publish_title(icy_metadata_t *parser)
     length = (size_t)(end - value);
     if (length >= sizeof(title)) {
         length = sizeof(title) - 1U;
+        /* Back to the start of a character, should the cut land inside a
+         * UTF-8 one: a broken last letter would fail the check below and
+         * read the whole line as Latin-1. In Windows-1251 the bytes stepped
+         * over are Ё and ё at most, and only at the very end. */
+        while (length > 0U && ((uint8_t)value[length] & 0xC0U) == 0x80U) {
+            --length;
+        }
     }
-    memcpy(title, value, length);
-    title[length] = '\0';
+    /* Cut in the block itself, which is the parser's own and is filled
+     * afresh for the next one, rather than in a second copy on the radio
+     * task's stack. A Windows-1251 title doubles in UTF-8; the conversion
+     * cuts it again, on a character. */
+    value[length] = '\0';
+    length = icy_metadata_text_to_utf8(value, title, sizeof(title));
     /* Trimmed of the line ends a broken server leaves in it, and dropped
      * when what is left is not a title at all: 101.ru sends
      * StreamTitle='{"status":1,"message":"Ok",...}\r\n0\r\n\r\n' - its

@@ -1770,8 +1770,13 @@ static esp_err_t radio_http_event(esp_http_client_event_t *event)
             radio->stream_format = format;
         }
     } else if (strcasecmp(event->header_key, "icy-name") == 0) {
+        // Converted outside the lock: a critical section is no place for a
+        // character-by-character loop. Windows-1251 here is common - see
+        // icy_metadata_text_to_utf8().
+        char station[sizeof(radio->status.station)];
+        (void)icy_metadata_text_to_utf8(event->header_value, station, sizeof(station));
         taskENTER_CRITICAL(&s_status_lock);
-        snprintf(radio->status.station, sizeof(radio->status.station), "%s", event->header_value);
+        memcpy(radio->status.station, station, sizeof(station));
         taskEXIT_CRITICAL(&s_status_lock);
     } else if (strcasecmp(event->header_key, "Location") == 0) {
         snprintf(radio->redirect_location, sizeof(radio->redirect_location), "%s",
@@ -3412,13 +3417,16 @@ static bool radio_start_stream(const char *url, const char *name, size_t station
                                bool track_chain)
 {
     const radio_stream_format_t stream_format = radio_stream_format_from_url(url);
+    // Cut on a letter: snprintf() cut a chain's long Russian name mid-letter
+    // and the screen drew the half as a stray glyph.
+    char station[sizeof(s_radio.status.station)];
+    (void)icy_metadata_text_to_utf8(name, station, sizeof(station));
     taskENTER_CRITICAL(&s_status_lock);
     const bool started = internet_radio_state_apply(&s_radio.status.state,
                                                      INTERNET_RADIO_EVENT_START);
     if (started) {
         s_radio.status.station_index = station_index;
-        snprintf(s_radio.status.station, sizeof(s_radio.status.station), "%.*s",
-                 (int)sizeof(s_radio.status.station) - 1, name);
+        memcpy(s_radio.status.station, station, sizeof(station));
         s_radio.status.title[0] = '\0';
     }
     taskEXIT_CRITICAL(&s_status_lock);

@@ -14,7 +14,10 @@
 typedef struct {
     internet_radio_state_t state;
     size_t station_index;
-    char station[32];
+    /* 64, as the snapshot's context it is copied into (PLAYER_NAME_MAX_LEN).
+     * At 32 the 31 bytes held a Windows-1251 icy-name whole but only half of
+     * it once read as UTF-8, two bytes a letter: "Радио Олимп, Челя". */
+    char station[64];
     char title[INTERNET_RADIO_TITLE_MAX_LEN];
     char codec[8];
     uint16_t bitrate_kbps;

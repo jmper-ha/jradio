@@ -61,6 +61,12 @@
  * rather than 10 and the bottom rule ends at 189 instead of 193. */
 #define UI_SRC_RULE_TOP 150
 #define UI_SRC_VU_Y 156
+/* L and R with their capitals' middle on their row's, as on the 480x320
+ * panel: the 14 px face puts a capital 5 to 15 px down its 19 px line, 10 in
+ * the middle, and a row of 10 px blocks has its own 5 px in. The default of 3
+ * left both letters two pixels low. */
+#define UI_SRC_VU_MARK_L_DY (-5)
+#define UI_SRC_VU_MARK_R_DY (UI_SRC_VU_PITCH - 5)
 /* The row of sources in the 23 px between the readings (to 127) and the rule:
  * 24x20 frames round 16 px marks on a pitch of 27, seven of them 186 of the
  * column's 192. Nearer square than the large panels' - there is no width
@@ -77,19 +83,34 @@
 /* The footer, left to right: the buffer or the time on the left margin, the
  * like mark in the gap neither reading reaches, then the volume.
  *
- * The volume sits twelve pixels further right than it used to, which is where
- * the mark came from: it is a control, so it belongs beside the other one
- * rather than pushed out to an edge on its own. The numbers still end clear of
- * the edge - the bar runs to 268 and three digits to about 295. */
+ * The volume sits beside the like mark: it is a control, so it belongs beside
+ * the other one rather than pushed out to an edge on its own. */
 #define UI_SRC_FOOT_Y 214
 #define UI_SRC_LIKE_X 150
-#define UI_SRC_VOLUME_ICON_X 190
+/* The volume 8 px right of where it stood, as on the 480x320 panel: the
+ * figure ends on the right margin now, "100" in the 14 px face starts at 284
+ * and the bar ends 8 px short of it, at 276 (Ден, 2026-11-26). */
+#define UI_SRC_VOLUME_ICON_X 198
 /* The Bluetooth rune while the sound goes to a speaker, left of the
  * speaker icon, in the gap after the like mark. */
-#define UI_SRC_BT_ICON_X 172
-#define UI_SRC_VOLUME_BAR_X 208
+#define UI_SRC_BT_ICON_X 180
+#define UI_SRC_VOLUME_BAR_X 216
 #define UI_SRC_VOLUME_BAR_W 60
-#define UI_SRC_VOLUME_TEXT_X 274
+#define UI_SRC_VOLUME_TEXT_X 276
+/* The figure - and the levelling's reading over it - right-aligned on the
+ * right margin, where the Wi-Fi reading in the strip ends, so 100 lines up
+ * with 10 rather than running a digit further out. */
+#define UI_SRC_VOLUME_TEXT_RIGHT (TFT_WIDTH - UI_CONTENT_X)
+/* The buffer reading on the volume figure's axis: its digits stood a pixel
+ * under the figure's, which is set a pixel up the row. */
+#define UI_SRC_BUFFER_Y (UI_SRC_FOOT_Y - 1)
+/* And its left edge under the meter's first blocks rather than under the L
+ * and R marks (as on the 480x320 panel). */
+#define UI_SRC_BUFFER_X UI_SRC_VU_X
+/* The sleep timer's crescent and the alarm's bell on the clock's digits: the
+ * digits stand 5 to 15 px into a label 5 px down, 15 in the middle, and a
+ * 16 px mark centred in the 26 px strip had its middle at 13. */
+#define UI_STRIP_SLEEP_ICON_Y 7
 
 /* How the player screen is arranged, asked as two plain questions so ui.c
  * never has to know which panel it was built for. Both are no here: the
@@ -113,9 +134,11 @@
 #define UI_SRC_FM_TEXT_Y (UI_SRC_ROW_ARTIST + UI_SRC_LINE_H)
 #define UI_SRC_FM_TEXT_W UI_SRC_TEXT_W
 #define UI_SRC_FM_MARKS_IN_FOOTER 1
-#define UI_SRC_FM_MARKS_X UI_SRC_BUFFER_X
+/* On the body's margin rather than the buffer's: the marks need the 153 px,
+ * and from under the meter they would run into the Bluetooth rune. */
+#define UI_SRC_FM_MARKS_X UI_SRC_BODY_X
 #define UI_SRC_FM_MARKS_Y UI_SRC_BUFFER_Y
-#define UI_SRC_FM_MARKS_W (UI_SRC_BT_ICON_X - UI_SRC_BUFFER_X - 4)
+#define UI_SRC_FM_MARKS_W (UI_SRC_BT_ICON_X - UI_SRC_BODY_X - 4)
 
 /* The faces this shape is laid out for. Every row pitch and every line height
  * below follows from them, so a panel that wants bigger text states it here

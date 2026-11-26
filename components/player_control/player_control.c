@@ -900,6 +900,13 @@ static bool player_bt_open(void)
 static void player_bt_close(void)
 {
     (void)bt_link_pairing(false);
+    /* Through the S3, its output goes quiet before the module is told to
+     * stop. The other way round the pipe went on reading the data line for
+     * as long as its stop takes, while the module wound down and let go of
+     * its pin - and played what it read: a buzz, "ЗЗЗыЗЗы", on leaving
+     * Bluetooth for another source or for sleep (forum, 2026-11-26). */
+    const bool through_s3 = board_bt_through_s3();
+    if (through_s3) player_bt_pipe_run(false);
     const esp_err_t err = bt_link_set_mode(JBT_MODE_OFF, PLAYER_BT_MODE_TIMEOUT_MS);
     if (err != ESP_OK) {
         /* Taking the bus back over a module still driving it would be two
@@ -908,11 +915,7 @@ static void player_bt_close(void)
          * the remaining case, a module that answers late. */
         ESP_LOGW(TAG, "bluetooth: module did not release the bus: %s", esp_err_to_name(err));
     }
-    if (board_bt_through_s3()) {
-        player_bt_pipe_run(false);
-    } else {
-        (void)board_audio_reclaim_bus();
-    }
+    if (!through_s3) (void)board_audio_reclaim_bus();
     album_art_clear();
 }
 

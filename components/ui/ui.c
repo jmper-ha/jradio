@@ -3366,8 +3366,17 @@ static void ui_update_fm_status(const player_snapshot_t *snapshot)
     if (ui_fm_tune_is_active(&s_fm_tune) && !s_fm_tune_following) {
         player_fm_frequency_text(ui_fm_tune_khz(&s_fm_tune), digits, sizeof(digits));
     } else {
+        /* The screen turns to FM on the press, before the player has, and
+         * until it does the context is the last source's - a station's name,
+         * whose letters the seven-segment face does not have: LVGL drew a
+         * white box for each of them where the frequency was about to come.
+         * Only a word the face can draw is taken; until then the row is
+         * blank. */
         size_t length = strcspn(snapshot->context, " ");
-        if (length >= sizeof(digits)) length = sizeof(digits) - 1U;
+        if (length >= sizeof(digits) ||
+            strspn(snapshot->context, "0123456789.") != length) {
+            length = 0U;
+        }
         memcpy(digits, snapshot->context, length);
         digits[length] = '\0';
     }
@@ -5937,6 +5946,8 @@ static void ui_create_source_screen(void)
     lv_obj_set_pos(s_source_fm_digits, UI_SRC_TEXT_X, UI_SRC_ROW_TITLE);
     lv_obj_set_size(s_source_fm_digits, UI_SRC_TEXT_W, UI_SRC_FM_DIGITS_PX);
     lv_obj_set_style_text_font(s_source_fm_digits, UI_FONT_FM_DIGITS, 0);
+    // Not LVGL's "Text": the face has no letters, and each would be a box.
+    lv_label_set_text(s_source_fm_digits, "");
     ui_paint(s_source_fm_digits, UI_PAINT_TEXT, UI_ROLE_TEXT, 0);
     lv_label_set_long_mode(s_source_fm_digits, LV_LABEL_LONG_CLIP);
     lv_obj_add_flag(s_source_fm_digits, LV_OBJ_FLAG_HIDDEN);

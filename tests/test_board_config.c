@@ -259,16 +259,21 @@ static void test_pull_ups_off_in_an_old_file_are_read_past(void)
     assert(strstr(written, "\nbuttons_pullups,1\n") != NULL);
 }
 
-/* One binary per panel serves the PCM5102 and the SSM3582 alike; a DAC
- * with its own format - the UDA1334A's stop - still wants its own build. */
+/* One binary per panel serves the PCM5102, the SSM3582 and the ES9038Q2M alike;
+ * a DAC with its own format - the UDA1334A's stop - still wants its own build. */
 static void test_which_dacs_a_binary_takes(void)
 {
     assert(board_config_dac_fits(DAC_PCM5102, DAC_PCM5102));
     assert(board_config_dac_fits(DAC_SSM3582, DAC_PCM5102));
     assert(board_config_dac_fits(DAC_PCM5102, DAC_SSM3582));
+    assert(board_config_dac_fits(DAC_ES9038Q2M, DAC_PCM5102));
+    assert(board_config_dac_fits(DAC_PCM5102, DAC_ES9038Q2M));
+    assert(board_config_dac_fits(DAC_ES9038Q2M, DAC_SSM3582));
+    assert(board_config_dac_fits(DAC_SSM3582, DAC_ES9038Q2M));
     assert(board_config_dac_fits(DAC_UDA1334A, DAC_UDA1334A));
     assert(!board_config_dac_fits(DAC_UDA1334A, DAC_PCM5102));
     assert(!board_config_dac_fits(DAC_SSM3582, DAC_UDA1334A));
+    assert(!board_config_dac_fits(DAC_ES9038Q2M, DAC_UDA1334A));
 }
 
 int main(void)

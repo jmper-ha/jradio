@@ -228,9 +228,9 @@ void board_config_parse_csv(const char *text, size_t length, board_config_t *con
 void board_config_validate(const board_config_t *config, board_config_report_t *report);
 
 /* Whether a file naming the DAC `wired` suits a binary built for `built`.
- * The I2S format is compiled for one DAC, but the SSM3582 takes the PCM5102's
- * - its wider slots are set at run time - so either binary serves either
- * chip, and the web flasher's one firmware per panel serves both. */
+ * The I2S format is compiled for one DAC, but the SSM3582 and the ES9038Q2M
+ * take the PCM5102's - their wider slots are set at run time - so one binary
+ * serves all three, and the web flasher's one firmware per panel serves them. */
 bool board_config_dac_fits(uint8_t wired, uint8_t built);
 
 /* A DISPLAY_* id as board.csv, the editor and the release files name it:

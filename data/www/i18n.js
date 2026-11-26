@@ -404,6 +404,7 @@
 
     'hw.opt.none': ['нет', 'none'],
     'hw.opt.pcm5102': ['PCM5102', 'PCM5102'],
+    'hw.opt.es9038q2m': ['ES9038Q2M (плата-декодер I2S)', 'ES9038Q2M (I2S decoder board)'],
     'hw.opt.dac.none': ['нет, только S/PDIF', 'none, S/PDIF only'],
     'hw.opt.ssm3582': ['SSM3582 (усилитель класса D)', 'SSM3582 (class-D amplifier)'],
     /* The SSM3582's gain, with the peak it swings: more than the supply is clipping. */

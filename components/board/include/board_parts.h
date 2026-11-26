@@ -99,6 +99,12 @@
  * the samples', as for the other DACs. Selected at run time from board.csv;
  * see board_ssm3582.c. */
 #define DAC_SSM3582 3
+/* ES9038Q2M I2S decoder board: four wires - DATA, FSCLK (LRCK), BCLK and GND.
+ * It clocks itself and needs no MCLK from the S3. As with the SSM3582 its slots
+ * are 32 bits wide (64 x Fs); unlike it there is no I2C setup. Picked at run
+ * time from board.csv. The chip's 32-bit and DSD modes stay the board's own -
+ * jRadio only sends 16-bit PCM in those slots. */
+#define DAC_ES9038Q2M 4
 
 #define FM_TUNER_NONE 0
 /* RDA5807 receiver: FM band, I2C control (components/fm_tuner). The M module

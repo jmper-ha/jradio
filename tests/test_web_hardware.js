@@ -305,6 +305,30 @@ function test_switching_a_device_off_and_on() {
   }
 }
 
+function test_the_es9038q2m_is_another_dac_choice() {
+  const field = hw.FIELDS.find((item) => item.key === 'dac');
+  assert.ok(field.options.includes('es9038q2m'));
+  const values = {...hw.defaults(), dac: 'es9038q2m'};
+  /* Four wires on the DAC's own pins, nothing else to ask after. */
+  assert.deepStrictEqual(hw.validate(values).errors, []);
+  const csv = hw.toCsv(values);
+  assert.ok(csv.includes('\ndac,es9038q2m\n'));
+  assert.deepStrictEqual(hw.parseCsv(csv).values, values);
+  const header = hw.toHeader(values);
+  assert.ok(header.includes('#define AUDIO_DAC DAC_ES9038Q2M'));
+  assert.strictEqual(hw.parseHeader(header).values.dac, 'es9038q2m');
+  /* No mute line and no setup bus of its own: those rows are the SSM3582's
+     and the PCM5102's, not this board's. */
+  assert.strictEqual(hw.FIELDS.find((item) => item.key === 'dac_mute').when(values), false);
+  assert.strictEqual(hw.FIELDS.find((item) => item.key === 'dac_i2c').when(values), false);
+  /* A mute wire left from the PCM5102 goes with the chip. */
+  const withMute = {...hw.defaults(), dac_mute: 15};
+  assert.strictEqual(hw.changeValue(withMute, 'dac', 'es9038q2m').dac_mute, hw.NONE);
+  /* A binary built for the PCM5102 takes this board.csv, and the other way. */
+  const headerPcm = hw.toHeader(hw.defaults());
+  assert.ok(headerPcm.includes('#define AUDIO_DAC DAC_PCM5102'));
+}
+
 function test_the_warnings_that_do_not_stop_a_file() {
   const base = hw.defaults();
   assert.deepStrictEqual(hw.validate({...base, button_sleep: 38}).warnings,
@@ -785,6 +809,7 @@ test_a_device_needs_the_pins_of_its_bus();
 test_switching_a_device_off_and_on();
 test_the_fm_tuner_asks_for_its_pins();
 test_the_tuner_is_chosen_by_chip_and_sound();
+test_the_es9038q2m_is_another_dac_choice();
 test_the_warnings_that_do_not_stop_a_file();
 test_the_header_is_the_devkit();
 test_the_touch_card_goes_with_the_display();

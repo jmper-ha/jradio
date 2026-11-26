@@ -128,6 +128,9 @@
  * required): the sound always goes out there. The I2S pins are still wanted
  * for a tuner over I2S or the Bluetooth module, which run on that bus. */
 #define AUDIO_DAC DAC_PCM5102
+/* DAC_ES9038Q2M instead: a four-wire decoder board (DATA, FSCLK = LRCK, BCLK,
+ * GND) that clocks itself and needs no MCLK. Its slots are 32 bits wide,
+ * BCLK = 64 x Fs; the data in them stays the 16-bit PCM jRadio sends. */
 
 #define I2S_DOUT_GPIO 16
 #define I2S_BCLK_GPIO 18

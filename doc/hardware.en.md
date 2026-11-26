@@ -9,7 +9,7 @@
 | Processor | an ESP32-S3 module with 16 MB flash and 8 MB PSRAM (e.g. ESP32-S3-WROOM-1 N16R8; the N16R8V / N32R8V with 1.8 V memory do too - their GPIO 47 and 48 swing 1.8 V, which the Hardware editor flags) | yes |
 | Display | over SPI: ILI9341 or ST7789 320×240, ILI9488 or ST7796S 480×320, ST7789 320×170 | yes |
 | Encoder | rotary, with a push button | yes |
-| DAC | PCM5102 (a module with line out) or the SSM3582 amplifier | yes |
+| DAC | PCM5102 (a module with line out), an ES9038Q2M decoder board or the SSM3582 amplifier | yes |
 | Buttons | four tactile: sleep, quick panel, previous, next | no |
 | USB stick | a USB-A socket on the D−/D+ pins | no |
 | microSD | a slot over SPI | no |
@@ -215,6 +215,31 @@ clock stops.
 S3](#sound-through-the-s3). The jradio-bt module on its own clocks the bus at
 32 x Fs, and this amplifier wants at least 50 x Fs, so without that wire the
 speakers stay silent. The configurator will not accept such a board.
+
+### The ES9038Q2M decoder board
+
+In the PCM5102's place a ready-made ES9038Q2M decoder board can go: it clocks
+itself and asks for no MCLK from the ESP32. In the configurator it is the
+"ES9038Q2M" DAC, in `board.csv` it is `dac,es9038q2m`, in `board_options.h` it is
+`AUDIO_DAC DAC_ES9038Q2M`. Four wires:
+
+| Board | ESP32-S3 |
+|---|---|
+| DATA | I2S DOUT (16) |
+| FSCLK (= LRCK) | I2S LRCK (17) |
+| BCLK | I2S BCLK (18) |
+| GND | GND |
+
+- **Power from a supply of its own, as the board's description says.** The board
+  and the ESP32 share a ground - without it the signal levels float.
+- **32-bit slots, BCLK = 64 x Fs; the data in them is 16-bit.** A board with
+  its own crystal expects a 32-bit word: picked as "PCM5102", with the narrow
+  slots (BCLK = 32 x Fs), it rasps.
+- The ESP32-S3's I2S levels are 3.3 V. If the board's inputs are 5 V parts, the
+  three signals need a level shifter.
+- DSD512 and 32-bit / 384 kHz are the board's own abilities; jRadio only sends
+  16-bit PCM over I2S, as with the PCM5102. The gain is the board's analogue
+  section and its output.
 
 ### S/PDIF out
 

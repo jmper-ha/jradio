@@ -467,6 +467,22 @@
       "bad_lines": 0
     },
     {
+      "name": "the ES9038Q2M on its four wires",
+      "csv": "dac,es9038q2m",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "the ES9038Q2M with Bluetooth left to clock the bus",
+      "csv": "dac,es9038q2m\nbluetooth,jradio_bt\nuart1_tx,13\nuart1_rx,14",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
       "name": "a PCM5102 asks nothing of I2C, whatever its SSM3582 rows say",
       "csv": "dac_address,0x1f\ndac_gain,21",
       "errors": [],

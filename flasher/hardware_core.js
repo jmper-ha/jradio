@@ -166,9 +166,11 @@
     /* The output is always there: a player without one is no player. The
        SSM3582 is a class-D amplifier with an I2S input in the DAC's place, set
        up over I2C0 - its bus, the address its ADDR0/ADDR1 strap and the
-       analogue gain (13 dB already swings 6.3 V peak) are its rows alone.
-       "none" is S/PDIF alone, for a board that goes to a receiver. */
-    {key: 'dac', kind: 'choice', device: 'dac', options: ['pcm5102', 'ssm3582', 'none'], dflt: 'pcm5102', define: 'AUDIO_DAC'},
+       analogue gain (13 dB already swings 6.3 V peak) are its rows alone. The
+       ES9038Q2M is a decoder board on four wires, with its own clock and no
+       setup bus. "none" is S/PDIF alone, for a board that goes to a receiver. */
+    {key: 'dac', kind: 'choice', device: 'dac',
+     options: ['pcm5102', 'ssm3582', 'es9038q2m', 'none'], dflt: 'pcm5102', define: 'AUDIO_DAC'},
     {key: 'dac_i2s', kind: 'choice', device: 'dac', options: ['0'], dflt: '0', bus: 'i2s',
      when: (values) => values.dac !== 'none'},
     /* The SSM3582 is powered down over I2C and has no such pin. */
@@ -425,6 +427,9 @@
     const next = {...values, [key]: value};
     // Going with its card: nothing on the page could switch it off afterwards.
     if (key === 'display' && !deviceOffered(next, 'touch')) return setDeviceEnabled(next, 'touch', false);
+    /* The mute line is the PCM5102's; another DAC has no such pin to drive, so
+       a wire left from it goes with the chip. */
+    if (key === 'dac' && value !== 'pcm5102') next.dac_mute = NONE;
     if (key !== 'fm_i2s') return next;
     if (isNone(value)) {
       if (!deviceEnabled(next, 'adc')) next.i2s0_din = NONE;

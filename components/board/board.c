@@ -29,6 +29,7 @@
 #include "audio_pcm_convert.h"
 #include "audio_decimate.h"
 #include "audio_spdif.h"
+#include "board_es9038q2m.h"
 #include "board_ssm3582.h"
 #include "ssm3582.h"
 #include "board_config.h"
@@ -1071,6 +1072,8 @@ static void board_amp_apply(void)
 static void board_dac_mute_apply(void)
 {
     board_amp_apply();
+    // The register's mute, on a decoder board whose I2C someone wired out.
+    if (board_dac_is_es9038q2m()) board_es9038q2m_set_muted(board_dac_silenced());
     const int8_t pin = wiring()->dac_mute;
     if (pin < 0) return;
     /* XSMT on the PCM5102A: low is mute, and the chip ramps the output down
@@ -1126,6 +1129,11 @@ static esp_err_t board_audio_init(void)
     if (board_dac_is_ssm3582()) {
         (void)board_ssm3582_init(wiring()->dac_address, wiring()->dac_gain,
                                  AUDIO_DEFAULT_SAMPLE_RATE);
+    }
+    /* And its mute put right at once: the chip keeps its registers through a
+     * reset of the S3 alone, so a boot that went down muted would stay so. */
+    if (board_dac_is_es9038q2m() && board_es9038q2m_init() == ESP_OK) {
+        board_es9038q2m_set_muted(board_dac_silenced());
     }
     return board_audio_create_channel(AUDIO_DEFAULT_SAMPLE_RATE);
 }

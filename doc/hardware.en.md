@@ -240,6 +240,16 @@ itself and asks for no MCLK from the ESP32. In the configurator it is the
 - DSD512 and 32-bit / 384 kHz are the board's own abilities; jRadio only sends
   16-bit PCM over I2S, as with the PCM5102. The gain is the board's analogue
   section and its output.
+- **I2C is optional.** Most boards bring out only the I2S pins, and nothing
+  more is needed. If wires have been run from the chip's own SDA and SCL, put
+  them on the I2C0 bus - the tuner's and the clock's pins (`i2c0_sda`,
+  `i2c0_scl`), pulled up to 3.3 V. The firmware finds the chip at 0x48 or 0x49
+  (the ADDR pin) by itself and silences it with its own soft mute while the
+  sound goes to a Bluetooth speaker or to S/PDIF; the log says "ES9038Q2M on
+  I2C". Nothing else in the chip is changed - neither the volume nor the
+  filter. If the board already has a microcontroller of its own on those
+  pins, do not wire them to the ESP32: two masters on one bus get in each
+  other's way.
 
 ### S/PDIF out
 

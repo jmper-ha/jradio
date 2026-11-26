@@ -124,7 +124,9 @@
 #define UI_SRC_BT_ICON_X 284
 #define UI_SRC_VOLUME_BAR_X 328
 #define UI_SRC_VOLUME_BAR_W 100
-#define UI_SRC_VOLUME_TEXT_X 420
+/* The figure's box starts past the bar's end: right-aligned, "100" starts at
+ * 436 whatever this says, but the box itself must not reach over the bar. */
+#define UI_SRC_VOLUME_TEXT_X 432
 /* The figure - and the levelling's reading over it - right-aligned on the
  * right margin, where the Wi-Fi reading in the strip ends, so 100 lines up
  * with 10 rather than running two digits further out. */

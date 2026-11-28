@@ -912,6 +912,11 @@ static uint8_t s_sleep_fade_from;
  * pause takes. */
 static bool s_sleep_pausing;
 static uint32_t s_sleep_pause_sent_ms;
+/* The power mark says POWER_MARK_PAUSED: the timer stopped the sound, or the
+ * power came back to a radio whose sound was off. The first sound after it
+ * puts AWAKE back, so a cut then resumes what plays - written once each way,
+ * not on every pass. */
+static bool s_power_mark_paused;
 static bool s_brightness_save_pending;
 static uint32_t s_brightness_changed_ms;
 /* The tone controls turned on this screen: heard at once, saved once the
@@ -7115,6 +7120,9 @@ static void ui_sleep_pause_step(uint32_t now_ms)
     s_sleep_fading = false;
     s_alarm_volume_held = false;
     board_audio_set_volume(s_device_settings.volume);
+    // For SmartStart: a cut in the night comes back to this, not to the music.
+    power_mark_write(POWER_MARK_PAUSED);
+    s_power_mark_paused = true;
     ESP_LOGI(TAG, "sleep: the sound paused; the rest runs on");
 }
 
@@ -10662,6 +10670,10 @@ static void ui_task(void *arg)
         ui_remote_source_poll();
         ui_alarm_ring_step(&snapshot);
         ui_alarm_rise_step(&snapshot, ui_tick_get_ms());
+        if (s_power_mark_paused && snapshot.playback_state == PLAYER_PLAYBACK_PLAYING) {
+            power_mark_write(POWER_MARK_AWAKE);
+            s_power_mark_paused = false;
+        }
         // Only the strip on screen: the others are on parents LVGL is not
         // drawing, so writing them would be work for nothing.
         {
@@ -11007,7 +11019,11 @@ esp_err_t ui_init(void)
      * the autoplay switch, which is about the power button, as the alarm set
      * to "last source" resumes it. */
     s_autoplay_for_alarm = power_restore_take_resume();
-    s_autoplay_pending = !s_alarm_boot_dark &&
+    /* Back from a power cut into a radio whose sound was off - the timer's
+     * pause, or the schedule's "off" in that mode: nothing starts, autoplay
+     * or not, and the panel shows what it shows with nothing playing. */
+    s_power_mark_paused = power_restore_take_quiet();
+    s_autoplay_pending = !s_alarm_boot_dark && !s_power_mark_paused &&
                          (s_autoplay_for_alarm ? ui_autoplay_decide_resume : ui_autoplay_decide)(
                              &s_device_settings, FILE_BROWSER_MEDIA_READY,
                              FILE_BROWSER_MEDIA_READY, true, BOARD_HAS_YANDEX_MUSIC,

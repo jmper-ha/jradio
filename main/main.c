@@ -188,7 +188,13 @@ static bool power_restore_quiet_wake(const device_settings_t *settings, bool set
     }
     const power_restore_action_t action =
         power_restore_decide(true, true, mark, &settings->alarm, &settings->alarm_off,
-                             clock_valid, weekday, hour, minute);
+                             settings->timer_off == DEVICE_TIMER_OFF_PAUSE, clock_valid, weekday,
+                             hour, minute);
+    if (action == POWER_RESTORE_QUIET) {
+        ESP_LOGI(TAG, "power back: its sound was off; starting nothing");
+        power_restore_mark_quiet();
+        return network;
+    }
     if (action == POWER_RESTORE_PLAY) {
         ESP_LOGI(TAG, "power back: carrying on with what was playing");
         power_restore_mark_resume();
@@ -307,8 +313,9 @@ void app_main(void)
                                                     &power_handled);
     if (!power_handled) network_started = alarm_quiet_wake(&boot_settings, settings_read);
     remote_quiet_wake(&boot_settings, settings_read);
-    /* Past all three: this boot carries on, whatever the board was before. */
-    power_mark_write(POWER_MARK_AWAKE);
+    /* Past all three: this boot carries on, whatever the board was before -
+     * still with its sound off, if that is what the power came back to. */
+    power_mark_write(power_restore_quiet_pending() ? POWER_MARK_PAUSED : POWER_MARK_AWAKE);
     // Fatal on purpose: without the board there is no screen, no sound and no
     // controls, and without player_control and the UI there is nothing to
     // drive them with. A reboot loop is at least an honest signal there.

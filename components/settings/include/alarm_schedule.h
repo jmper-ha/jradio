@@ -209,6 +209,10 @@ typedef enum {
     /* The schedule decides, and the clock is not known yet: sleep a while
      * and ask again - a router that lost the same power takes minutes. */
     POWER_RESTORE_WAIT_FOR_CLOCK,
+    /* Boot, and start nothing: where the timer's end is a pause rather than
+     * a sleep (device_timer_off_t), what was off is a radio awake with its
+     * sound stopped - the clock on the panel, no music. */
+    POWER_RESTORE_QUIET,
 } power_restore_action_t;
 
 /* What the mark the board keeps across the cut says. */
@@ -217,15 +221,21 @@ typedef enum {
     POWER_MARK_ASLEEP = 1,
     /* Asleep after a power-on, waiting for a clock to decide by. */
     POWER_MARK_WAITING = 2,
+    /* Awake, its sound paused by the sleep timer or the switch-off, and not
+     * played since. */
+    POWER_MARK_PAUSED = 3,
 } power_mark_t;
 
 /* How long POWER_RESTORE_WAIT_FOR_CLOCK sleeps before asking again. */
 #define POWER_RESTORE_RETRY_SECONDS 300U
 
+/* `pause_mode` is the timer ending in a pause: the schedule's "off" is then
+ * POWER_RESTORE_QUIET rather than a sleep. */
 power_restore_action_t power_restore_decide(bool enabled, bool powered_on, power_mark_t mark,
                                             const alarm_config_t *alarm,
-                                            const alarm_off_t *off, bool clock_valid,
-                                            int weekday, int hour, int minute);
+                                            const alarm_off_t *off, bool pause_mode,
+                                            bool clock_valid, int weekday, int hour,
+                                            int minute);
 
 #ifdef ESP_PLATFORM
 /* This boot exists because the alarm is about to go off.
@@ -250,6 +260,11 @@ void power_mark_write(power_mark_t mark);
  * resume it past the autoplay switch. Set and taken like the alarm's. */
 void power_restore_mark_resume(void);
 bool power_restore_take_resume(void);
+/* This boot came back from a power cut into a radio whose sound was off:
+ * start nothing. Set and taken the same way. */
+void power_restore_mark_quiet(void);
+bool power_restore_quiet_pending(void);
+bool power_restore_take_quiet(void);
 #endif
 
 /* "HH:MM" both ways, since the setting is stored and sent as text. The parser

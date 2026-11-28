@@ -357,27 +357,38 @@ static void test_what_the_power_coming_back_decides(void)
     no_off.enabled = false;
 
     // Switched off, or not a power-on: nothing changes.
-    assert(power_restore_decide(false, true, POWER_MARK_ASLEEP, &alarm, &off, true, TUE, 3, 0) ==
+    assert(power_restore_decide(false, true, POWER_MARK_ASLEEP, &alarm, &off, false, true, TUE, 3, 0) ==
            POWER_RESTORE_BOOT);
-    assert(power_restore_decide(true, false, POWER_MARK_ASLEEP, &alarm, &off, true, TUE, 3, 0) ==
+    assert(power_restore_decide(true, false, POWER_MARK_ASLEEP, &alarm, &off, false, true, TUE, 3, 0) ==
            POWER_RESTORE_BOOT);
     // The schedule wins over the mark, both ways.
-    assert(power_restore_decide(true, true, POWER_MARK_AWAKE, &alarm, &off, true, TUE, 3, 0) ==
+    assert(power_restore_decide(true, true, POWER_MARK_AWAKE, &alarm, &off, false, true, TUE, 3, 0) ==
            POWER_RESTORE_SLEEP);
-    assert(power_restore_decide(true, true, POWER_MARK_ASLEEP, &alarm, &off, true, TUE, 12, 0) ==
+    assert(power_restore_decide(true, true, POWER_MARK_ASLEEP, &alarm, &off, false, true, TUE, 12, 0) ==
            POWER_RESTORE_PLAY);
     // And waits for a clock to decide by.
-    assert(power_restore_decide(true, true, POWER_MARK_ASLEEP, &alarm, &off, false, 0, 0, 0) ==
+    assert(power_restore_decide(true, true, POWER_MARK_ASLEEP, &alarm, &off, false, false, 0, 0, 0) ==
            POWER_RESTORE_WAIT_FOR_CLOCK);
-    assert(power_restore_decide(true, true, POWER_MARK_WAITING, &alarm, &off, true, TUE, 12, 0) ==
+    assert(power_restore_decide(true, true, POWER_MARK_WAITING, &alarm, &off, false, true, TUE, 12, 0) ==
            POWER_RESTORE_PLAY);
     // No schedule: the mark, and no clock needed.
-    assert(power_restore_decide(true, true, POWER_MARK_AWAKE, &alarm, &no_off, false, 0, 0, 0) ==
+    assert(power_restore_decide(true, true, POWER_MARK_AWAKE, &alarm, &no_off, false, false, 0, 0, 0) ==
            POWER_RESTORE_PLAY);
-    assert(power_restore_decide(true, true, POWER_MARK_ASLEEP, &alarm, &no_off, false, 0, 0, 0) ==
+    assert(power_restore_decide(true, true, POWER_MARK_ASLEEP, &alarm, &no_off, false, false, 0, 0, 0) ==
            POWER_RESTORE_SLEEP);
-    assert(power_restore_decide(true, true, POWER_MARK_WAITING, &alarm, &no_off, false, 0, 0,
+    assert(power_restore_decide(true, true, POWER_MARK_WAITING, &alarm, &no_off, false, false, 0, 0,
                                 0) == POWER_RESTORE_SLEEP);
+    /* The timer ending in a pause: the schedule's "off" is an awake radio
+     * with its sound stopped, "on" still plays. */
+    assert(power_restore_decide(true, true, POWER_MARK_AWAKE, &alarm, &off, true, true, TUE, 3, 0) ==
+           POWER_RESTORE_QUIET);
+    assert(power_restore_decide(true, true, POWER_MARK_PAUSED, &alarm, &off, true, true, TUE, 12,
+                                0) == POWER_RESTORE_PLAY);
+    // Without a schedule, the mark the timer's pause left.
+    assert(power_restore_decide(true, true, POWER_MARK_PAUSED, &alarm, &no_off, true, false, 0, 0,
+                                0) == POWER_RESTORE_QUIET);
+    assert(power_restore_decide(true, true, POWER_MARK_PAUSED, &alarm, &no_off, false, false, 0, 0,
+                                0) == POWER_RESTORE_QUIET);
 }
 
 static void test_the_alarm_rises_from_silence(void)

@@ -181,8 +181,9 @@ bool alarm_schedule_on_now(const alarm_config_t *alarm, const alarm_off_t *off, 
 
 power_restore_action_t power_restore_decide(bool enabled, bool powered_on, power_mark_t mark,
                                             const alarm_config_t *alarm,
-                                            const alarm_off_t *off, bool clock_valid,
-                                            int weekday, int hour, int minute)
+                                            const alarm_off_t *off, bool pause_mode,
+                                            bool clock_valid, int weekday, int hour,
+                                            int minute)
 {
     if (!enabled || !powered_on) return POWER_RESTORE_BOOT;
     if (alarm_config_valid(alarm) && alarm_off_valid(off)) {
@@ -190,11 +191,13 @@ power_restore_action_t power_restore_decide(bool enabled, bool powered_on, power
         if (!clock_valid || !alarm_schedule_on_now(alarm, off, weekday, hour, minute, &on)) {
             return POWER_RESTORE_WAIT_FOR_CLOCK;
         }
-        return on ? POWER_RESTORE_PLAY : POWER_RESTORE_SLEEP;
+        if (on) return POWER_RESTORE_PLAY;
+        return pause_mode ? POWER_RESTORE_QUIET : POWER_RESTORE_SLEEP;
     }
     /* A board left waiting for a clock by a schedule that has since been
      * switched off in the browser was asleep, as far as anyone could see. */
-    return mark == POWER_MARK_AWAKE ? POWER_RESTORE_PLAY : POWER_RESTORE_SLEEP;
+    if (mark == POWER_MARK_AWAKE) return POWER_RESTORE_PLAY;
+    return mark == POWER_MARK_PAUSED ? POWER_RESTORE_QUIET : POWER_RESTORE_SLEEP;
 }
 
 uint8_t alarm_rise_volume(uint8_t target, uint32_t elapsed_ms)
@@ -245,13 +248,14 @@ alarm_boot_action_t alarm_boot_decide(const alarm_config_t *config, bool clock_v
 
 static bool s_boot_pending;
 static bool s_power_resume;
+static bool s_power_quiet;
 
 #define POWER_MARK_KEY "power_mark"
 
 power_mark_t power_mark_read(void)
 {
     uint8_t value = 0U;
-    if (!settings_nvs_get_u8(POWER_MARK_KEY, &value) || value > POWER_MARK_WAITING) {
+    if (!settings_nvs_get_u8(POWER_MARK_KEY, &value) || value > POWER_MARK_PAUSED) {
         return POWER_MARK_AWAKE;
     }
     return (power_mark_t)value;
@@ -269,6 +273,17 @@ bool power_restore_take_resume(void)
     const bool resume = s_power_resume;
     s_power_resume = false;
     return resume;
+}
+
+void power_restore_mark_quiet(void) { s_power_quiet = true; }
+
+bool power_restore_quiet_pending(void) { return s_power_quiet; }
+
+bool power_restore_take_quiet(void)
+{
+    const bool quiet = s_power_quiet;
+    s_power_quiet = false;
+    return quiet;
 }
 
 void alarm_boot_mark_pending(void) { s_boot_pending = true; }

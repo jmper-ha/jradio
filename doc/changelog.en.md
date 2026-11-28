@@ -6,6 +6,51 @@ What each version added and fixed, briefly. The firmware files are in the
 [releases](https://github.com/jmper-ha/jradio/releases); the step-by-step
 detail is in the commit history.
 
+## v1.15.0 — 28 November 2026
+
+New:
+- The sleep timer and the switch-off by time can stop only the sound rather
+  than put the radio to sleep: web settings, the "Switch-off by time"
+  section, the "Then" row - "Deep sleep" (as before, the default) or "Only
+  stop the sound". With the second the music pauses and the screen, the
+  clock, the weather and the web page keep working: with the "Clock" or
+  "Weather" screensaver and "Comes on: when nothing plays" the screen shows
+  the clock or the weather round the clock. The Sleep button still switches
+  the radio off. SmartStart in this mode brings the radio back from a power
+  cut without music.
+- The alarm brings the volume up gently, from silence over 15 seconds,
+  counted from the first sound. Turn the encoder and the rise stops at your
+  level.
+- The ES9038Q2M DAC: a decoder board in the PCM5102's place ("ES9038Q2M" in
+  the flasher and the hardware editor), with 32-bit slots - on narrow ones it
+  rasps. Thanks to barracud2010-cmd. With the chip's own SDA and SCL wired to
+  the I2C0 bus the firmware finds it by itself and silences it with its own
+  mute while the sound goes to a Bluetooth speaker or to S/PDIF.
+- Jumping within a track from a media server (DLNA).
+- On a touch screen the seek slider follows the finger, and the jump comes
+  when it lets go.
+- A custom theme has an eighth colour, "Active source": the icon of the
+  playing source in the player's row. In the ready-made themes and in custom
+  ones saved before, it is the accent's colour, as it was.
+
+Fixed:
+- ILI9488 with an IPS glass: the pale halo and the ghost of the previous
+  screen are gone. The display is started with the IPS set, and a TN glass
+  looks as before with it. On IPS switch on "Invert colours" in the settings
+  - without it the picture is a negative. If your TN glass looks worse,
+  please say so.
+- A station name in Windows-1251 (online.olimpfm.ru, for one) showed as a
+  row of boxes. It is converted now, and long names are no longer cut in the
+  middle of a letter and fit whole.
+- Switching to FM flashed white boxes where the frequency was about to come.
+- Leaving Bluetooth (sound through the S3) for another source or for sleep
+  buzzed in the speakers.
+- The 480×320 and 320×240 player screens squared up: rows, the level meter's
+  frame, the L and R marks, the volume and its figure, the buffer, the timer
+  and alarm marks by the clock.
+- S/PDIF is no longer offered GPIO 0: a divider on it holds the board in
+  download mode.
+
 ## v1.14.0 — 22 November 2026
 
 New:

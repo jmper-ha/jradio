@@ -2409,7 +2409,9 @@ esp_err_t board_display_set_rotation(bool flip_vertical, bool flip_horizontal)
     s_scroll_flipped = TFT_WIDTH > TFT_HEIGHT ? flip_horizontal : flip_vertical;
     board_touch_set_mirror(flip_horizontal != (bool)TFT_MIRROR_X,
                            flip_vertical != (bool)TFT_MIRROR_Y);
-    ESP_RETURN_ON_ERROR(esp_lcd_panel_mirror(s_panel, flip_horizontal != (bool)TFT_MIRROR_X,
+    const bool mirror_x =
+        (flip_horizontal != (bool)TFT_MIRROR_X) != (bool)TFT_PANEL_MIRRORS_X;
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_mirror(s_panel, mirror_x,
                                              flip_vertical != (bool)TFT_MIRROR_Y),
                         TAG, "mirror failed");
     /* The window moves with the mirror, which reads the controller from its

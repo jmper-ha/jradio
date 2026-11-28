@@ -60,6 +60,13 @@
 #define TFT_PIXEL_BYTE_SWAP 1
 #endif
 
+/* Whether the controller's own start-up turns the source lines round (SS),
+ * which MX then has to undo. The touch layer reads the glass itself and is
+ * not mirrored by it, so this is the picture's alone, unlike TFT_MIRROR_X. */
+#ifndef TFT_PANEL_MIRRORS_X
+#define TFT_PANEL_MIRRORS_X 0
+#endif
+
 /* How many rows of the panel one transfer carries. A band is two buffers -
  * the board's DMA band and LVGL's - plus, on a converting driver, a third one
  * inside it, so this is a memory decision as much as a bus one, and the

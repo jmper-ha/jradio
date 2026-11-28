@@ -24,6 +24,23 @@ static const char *TAG = "board.ili9488";
  *   MALLOC_CAP_DMA - internal SRAM - at three bytes a pixel. LCD_DRAW_LINES is
  *   set to ten in this panel's profile for exactly that reason.
  *
+ * The start-up is the driver's IPS one, on every glass. The default writes
+ * power, VCOM and gamma for a TN glass, and on a forum user's 4.0" IPS module
+ * (LiangHaoCai, red board) that drew a pale halo and a ghost of the previous
+ * screen over anything but black. Three builds were tried there on 2026-11-26:
+ * the module's own OTP values changed nothing, LovyanGFX's Panel_ILI9488 list
+ * was worse, and the IPS one - the bytes of LovyanGFX's Panel_ILI9488IPS -
+ * cured it (his word, 2026-11-28). The bench's TN glass, photographed under
+ * both, looks the same either way, so one start-up serves both glasses and
+ * nobody has to know which one they bought.
+ *
+ * Two things that start-up does besides are not the glass's business and are
+ * taken back. It sends INVON: the inversion below sends INVOFF again unless
+ * the profile asks for it, so a TN glass looks as it always has and an IPS
+ * one takes the "invert colours" switch, as it does on yoRadio. And it sets
+ * SS in 0xB6, which turns the source lines round: TFT_PANEL_MIRRORS_X in this
+ * panel's profile has board.c undo that with MX.
+ *
  * The rotation is not set here on purpose - MADCTL is the same register on
  * every controller in the catalogue, so board.c applies TFT_SWAP_XY and the
  * mirror baseline once for all of them. Worth knowing while reading that code
@@ -40,9 +57,9 @@ esp_err_t board_panel_create(esp_lcd_panel_io_handle_t io,
         .bits_per_pixel = 18,
     };
     esp_lcd_panel_handle_t panel = NULL;
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ili9488(io, &panel_config,
-                                                  TFT_WIDTH * LCD_DRAW_LINES,
-                                                  &panel), TAG,
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ili9488_ips(io, &panel_config,
+                                                      TFT_WIDTH * LCD_DRAW_LINES,
+                                                      &panel), TAG,
                         "create ILI9488 panel failed");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(panel), TAG, "reset ILI9488 failed");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panel), TAG, "initialize ILI9488 failed");

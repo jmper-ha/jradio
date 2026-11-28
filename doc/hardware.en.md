@@ -151,6 +151,11 @@ tested.
 If the panel stands differently from what was expected, the picture can be
 mirrored vertically and horizontally in the device's settings - no rebuild.
 
+**An ILI9488 with an IPS glass** runs on the same firmware as a TN one: the
+driver starts the chip with the IPS set, and a TN glass looks the same with
+it. One thing differs: an IPS glass shows a negative without inversion, so for
+it "Invert colours" is switched on in the settings.
+
 ## Audio
 
 The **PCM5102** runs over I2S without MCLK: 16-bit stereo slots, BCLK = 32 × Fs.

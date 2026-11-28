@@ -127,6 +127,10 @@
  * same lines. */
 #define DISPLAY_PIN_DRIVE 2
 
+/* The IPS start-up (display/ili9488.c) sets SS, which mirrors the picture along
+ * the source lines; board.c takes it back with MX, for the picture alone. */
+#define TFT_PANEL_MIRRORS_X 1
+
 /* Named for the log line and the error messages, so a boot log says which
  * panel the firmware was built for without anyone reading board_options.h. */
 #define BOARD_PANEL_NAME "ILI9488"

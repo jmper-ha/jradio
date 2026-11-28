@@ -976,7 +976,7 @@ static void test_the_custom_theme_colors_persist_all_or_none(void)
     device_settings_t settings;
     assert(device_settings_init_at(&settings, test_path));
     const uint32_t standard[DEVICE_THEME_COLORS] = {0x101820, 0xFFFFFF, 0xB0BEC5, 0xB0BEC5,
-                                                   0x78909C, 0xF2A33C, 0x000000};
+                                                   0x78909C, 0xF2A33C, 0x000000, 0xF2A33C};
     assert(memcmp(settings.theme_colors, standard, sizeof(standard)) == 0);
     assert(memcmp(device_theme_default_colors, standard, sizeof(standard)) == 0);
 
@@ -984,11 +984,12 @@ static void test_the_custom_theme_colors_persist_all_or_none(void)
     assert(device_settings_set_theme_color(&settings, 0U, 0x000000));
     assert(device_settings_set_theme_color(&settings, 5U, 0xFF8800));
     assert(device_settings_set_theme_color(&settings, 6U, 0x101030));
-    assert(!device_settings_set_theme_color(&settings, 7U, 0x123456));
+    assert(device_settings_set_theme_color(&settings, 7U, 0x22CC88));
+    assert(!device_settings_set_theme_color(&settings, 8U, 0x123456));
     assert(!device_settings_set_theme_color(&settings, 1U, 0x1000000));
     char value[64];
     assert(settings_csv_get(test_path, "theme_custom", value, sizeof(value)));
-    assert(strcmp(value, "000000 FFFFFF B0BEC5 B0BEC5 78909C FF8800 101030") == 0);
+    assert(strcmp(value, "000000 FFFFFF B0BEC5 B0BEC5 78909C FF8800 101030 22CC88") == 0);
     assert(settings_csv_get(test_path, "theme", value, sizeof(value)));
     assert(strcmp(value, "custom") == 0);
     device_settings_t reloaded;
@@ -996,6 +997,14 @@ static void test_the_custom_theme_colors_persist_all_or_none(void)
     assert(reloaded.theme == DEVICE_THEME_CUSTOM);
     assert(reloaded.theme_colors[0] == 0x000000 && reloaded.theme_colors[5] == 0xFF8800);
     assert(reloaded.theme_colors[6] == 0x101030);
+    assert(reloaded.theme_colors[7] == 0x22CC88);
+
+    /* Seven are a theme made before the lit source had a colour: kept, the
+     * source in that theme's accent, which is what it was drawn in. */
+    assert(settings_csv_set(test_path, "theme_custom",
+                            "000000 FFFFFF B0BEC5 B0BEC5 78909C FF8800 101030"));
+    assert(device_settings_init_at(&reloaded, test_path));
+    assert(reloaded.theme_colors[6] == 0x101030 && reloaded.theme_colors[7] == 0xFF8800);
 
     /* Six colours are a theme made before the screensaver had one: kept,
      * with the screensaver black as it was then. */
@@ -1003,16 +1012,17 @@ static void test_the_custom_theme_colors_persist_all_or_none(void)
     assert(device_settings_init_at(&reloaded, test_path));
     assert(reloaded.theme_colors[0] == 0x000000 && reloaded.theme_colors[5] == 0xFF8800);
     assert(reloaded.theme_colors[6] == 0x000000);
+    assert(reloaded.theme_colors[7] == 0xFF8800);
 
     // Back to the defaults in one write.
     assert(device_settings_set_theme_colors(&reloaded, device_theme_default_colors));
     assert(settings_csv_get(test_path, "theme_custom", value, sizeof(value)));
-    assert(strcmp(value, "101820 FFFFFF B0BEC5 B0BEC5 78909C F2A33C 000000") == 0);
+    assert(strcmp(value, "101820 FFFFFF B0BEC5 B0BEC5 78909C F2A33C 000000 F2A33C") == 0);
 
-    /* A line with one bad colour, or too few or too many, leaves all seven at
+    /* A line with one bad colour, or too few or too many, leaves all eight at
      * the defaults rather than a theme with a hole in it. */
     const char *bad[] = {"000000 FFFFFF B0BEC5 B0BEC5 78909C", "000000 FFFFFF B0BEC5 B0BEC5 78909C GG0000",
-                         "000000 FFFFFF B0BEC5 B0BEC5 78909C F2A33C 111111 222222",
+                         "000000 FFFFFF B0BEC5 B0BEC5 78909C F2A33C 111111 222222 333333",
                          "000000 FFFFFF B0BEC5 B0BEC5 78909C F2A33C GG0000"};
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         assert(settings_csv_set(test_path, "theme_custom", bad[i]));

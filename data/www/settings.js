@@ -179,6 +179,9 @@
      row: document.querySelector('#device-theme-accent-row'), when: {field: 'theme', is: 'custom'}},
     {field: 'theme_saver', kind: 'text', node: document.querySelector('#device-theme-saver'),
      row: document.querySelector('#device-theme-saver-row'), when: {field: 'theme', is: 'custom'}},
+    // The lit icon in the player's row of sources.
+    {field: 'theme_source', kind: 'text', node: document.querySelector('#device-theme-source'),
+     row: document.querySelector('#device-theme-source-row'), when: {field: 'theme', is: 'custom'}},
     {field: 'volume_step', kind: 'number', node: deviceVolumeStep,
      output: document.querySelector('#device-volume-step-value')},
     {field: 'fm_gain', kind: 'number', node: deviceFmGain,

@@ -466,6 +466,7 @@ static void test_document_names_what_the_build_has(void)
     assert(strstr(document, "\"theme_ground\":\"#101820\"") != NULL);
     assert(strstr(document, "\"theme_accent\":\"#f2a33c\"") != NULL);
     assert(strstr(document, "\"theme_saver\":\"#000000\"") != NULL);
+    assert(strstr(document, "\"theme_source\":\"#f2a33c\"") != NULL);
     assert(strstr(document, "\"volume_step_max\":20") != NULL);
     // A build without Yandex Music or a media server says so, so the page
     // drops those rows rather than offering switches behind which there is

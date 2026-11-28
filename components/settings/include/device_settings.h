@@ -103,7 +103,7 @@ typedef enum {
  * shows the panel as it was and every change is a step away from something
  * known. Kept in one key so that a reset is one write and the seven cannot be
  * half changed. */
-#define DEVICE_THEME_COLORS 7U
+#define DEVICE_THEME_COLORS 8U
 extern const uint32_t device_theme_default_colors[DEVICE_THEME_COLORS];
 
 /* The waits offered, in seconds. A closed list rather than a free number: the

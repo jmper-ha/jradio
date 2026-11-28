@@ -102,7 +102,8 @@ const ids = [
   'device-theme-secondary', 'device-theme-secondary-row',
   'device-theme-dim', 'device-theme-dim-row',
   'device-theme-accent', 'device-theme-accent-row',
-  'device-theme-saver', 'device-theme-saver-row',
+  'device-theme-saver', 'device-theme-saver-row', 'device-theme-source',
+  'device-theme-source-row',
   'device-fm-gain', 'device-fm-gain-value', 'device-fm-gain-block',
   'device-spdif-output', 'device-spdif-block', 'device-soft-start',
   'device-screensaver', 'device-screensaver-after', 'device-idle-brightness',
@@ -206,7 +207,7 @@ let settingsReply = {
   tone_bass: 4, tone_treble: -3, loudness: 'off', loudness_treble: true, tone_min: -12, tone_max: 12,
   theme_ground: '#000000', theme_text: '#ffffff', theme_artist: '#e8e8e8',
   theme_secondary: '#e0e6ea', theme_dim: '#b0bec5', theme_accent: '#ffb74d',
-  theme_saver: '#000000',
+  theme_saver: '#000000', theme_source: '#ffb74d',
   brightness: 45, volume: 62,
   available: {home_screen: true, yandex_music: false, dlna: true, bt_output: true},
   brightness_min: 10, brightness_max: 90, volume_step_min: 1, volume_step_max: 20,
@@ -710,6 +711,8 @@ function lastYandexTimer() {
   assert.equal(elements['#device-theme-dim-row'].hidden, false);
   assert.equal(elements['#device-theme-saver'].value, '#000000');
   assert.equal(elements['#device-theme-saver-row'].hidden, false);
+  assert.equal(elements['#device-theme-source'].value, '#ffb74d');
+  assert.equal(elements['#device-theme-source-row'].hidden, false);
   assert.equal(elements['#device-theme-reset-row'].hidden, false);
   assert.equal(elements['#device-volume-step'].value, '7');
   assert.equal(elements['#device-volume-step-value'].textContent, '7');

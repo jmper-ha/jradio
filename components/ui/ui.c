@@ -6017,7 +6017,7 @@ static void ui_create_source_screen(void)
     ui_paint(s_source_stream, UI_PAINT_TEXT, UI_ROLE_DIM, 0);
 
 #if UI_SRC_SOURCE_ROW
-    /* Grey frames and marks, the lit one's frame and mark in the accent with
+    /* Grey frames and marks, the lit one's frame and mark in its own colour with
      * nothing filled in between. The colour is the state's, so lighting a
      * frame swaps no style. Filled in, and shown, by ui_update_source_row(). */
     for (unsigned slot = 0U; slot < UI_SRC_SOURCE_MAX; ++slot) {
@@ -6031,12 +6031,12 @@ static void ui_create_source_screen(void)
         lv_obj_set_style_radius(box, 3, 0);
         lv_obj_set_style_pad_all(box, 0, 0);
         ui_paint(box, UI_PAINT_BORDER, UI_ROLE_DIM, 0);
-        ui_paint(box, UI_PAINT_BORDER, UI_ROLE_ACCENT, LV_STATE_CHECKED);
+        ui_paint(box, UI_PAINT_BORDER, UI_ROLE_SOURCE, LV_STATE_CHECKED);
         lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
         lv_obj_t *mark = lv_image_create(box);
         ui_paint(mark, UI_PAINT_RECOLOR, UI_SRC_SOURCE_QUIET ? UI_ROLE_FEED_FAR : UI_ROLE_DIM, 0);
-        ui_paint(mark, UI_PAINT_RECOLOR, UI_ROLE_ACCENT, LV_STATE_CHECKED);
+        ui_paint(mark, UI_PAINT_RECOLOR, UI_ROLE_SOURCE, LV_STATE_CHECKED);
         lv_obj_set_style_image_recolor_opa(mark, LV_OPA_COVER, 0);
         lv_obj_center(mark);
         s_source_row_box[slot] = box;

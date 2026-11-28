@@ -690,6 +690,7 @@
     'settings.theme_secondary': ['Второстепенный текст', 'Secondary text'],
     'settings.theme_dim': ['Тусклый текст', 'Dim text'],
     'settings.theme_accent': ['Акцент', 'Accent'],
+    'settings.theme_source': ['Активный источник', 'Active source'],
     'settings.theme_saver': ['Фон заставки', 'Screensaver background'],
     'settings.theme_reset': ['Сбросить к стандартным цветам', 'Reset to standard colours'],
     'note.theme': ['Цвета меняются на экране устройства сразу. Если что-то стало не прочитать — строка «Тема» на устройстве возвращает стандартную.',

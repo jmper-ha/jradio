@@ -20,6 +20,8 @@ static void test_the_standard_theme_is_the_old_panel(void)
     assert(p.rgb[UI_ROLE_ACCENT] == 0xF2A33C);
     // The screensaver was black before it had a role.
     assert(p.rgb[UI_ROLE_SAVER] == 0x000000);
+    // The lit source was the accent before it had a role.
+    assert(p.rgb[UI_ROLE_SOURCE] == p.rgb[UI_ROLE_ACCENT]);
     assert(p.rgb[UI_ROLE_STRIP] == 0x1E2C3A);
     assert(p.rgb[UI_ROLE_TILE] == 0x18242E);
     assert(p.rgb[UI_ROLE_TILE_EDGE] == 0x26343F);
@@ -101,6 +103,7 @@ static void test_the_contrast_theme_is_black_and_bright(void)
     assert(p.rgb[UI_ROLE_DIM] == 0xB0BEC5);
     assert(p.rgb[UI_ROLE_ACCENT] == 0xFFB74D);
     assert(p.rgb[UI_ROLE_SAVER] == 0x000000);
+    assert(p.rgb[UI_ROLE_SOURCE] == 0xFFB74D);
     // Its dim text is brighter than the standard theme's secondary text.
     ui_palette_t standard;
     ui_theme_preset(UI_THEME_STANDARD, &standard);

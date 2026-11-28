@@ -42,7 +42,7 @@ static const char *const k_loudness_names[] = {WEB_SETTINGS_LOUDNESS_NAMES};
 /* The custom colours' names on the page, in the order they are stored. */
 static const char *const k_theme_color_names[DEVICE_THEME_COLORS] = {
     "theme_ground", "theme_text",   "theme_artist", "theme_secondary",
-    "theme_dim",    "theme_accent", "theme_saver",
+    "theme_dim",    "theme_accent", "theme_saver",     "theme_source",
 };
 
 static const field_descriptor_t k_fields[] = {
@@ -83,6 +83,7 @@ static const field_descriptor_t k_fields[] = {
     {"theme_dim", WEB_SETTINGS_FIELD_THEME_DIM, {NULL}, false, true},
     {"theme_accent", WEB_SETTINGS_FIELD_THEME_ACCENT, {NULL}, false, true},
     {"theme_saver", WEB_SETTINGS_FIELD_THEME_SAVER, {NULL}, false, true},
+    {"theme_source", WEB_SETTINGS_FIELD_THEME_SOURCE, {NULL}, false, true},
     {"theme_reset", WEB_SETTINGS_FIELD_THEME_RESET, {NULL}, false, false},
     {"alarm_enabled", WEB_SETTINGS_FIELD_ALARM_ENABLED, {NULL}, false, false},
     {"alarm_time", WEB_SETTINGS_FIELD_ALARM_TIME, {NULL}, false, true},
@@ -141,7 +142,7 @@ static bool parse_value(const field_descriptor_t *descriptor, const cJSON *value
         /* A colour is the one text this layer can judge on its own: there is
          * no table to look it up in, only whether it is one. */
         if (descriptor->field >= WEB_SETTINGS_FIELD_THEME_GROUND &&
-            descriptor->field <= WEB_SETTINGS_FIELD_THEME_SAVER) {
+            descriptor->field <= WEB_SETTINGS_FIELD_THEME_SOURCE) {
             uint32_t rgb = 0U;
             return device_settings_parse_color(change->text, &rgb);
         }
@@ -318,7 +319,8 @@ bool web_settings_apply(device_settings_t *settings,
     case WEB_SETTINGS_FIELD_THEME_SECONDARY:
     case WEB_SETTINGS_FIELD_THEME_DIM:
     case WEB_SETTINGS_FIELD_THEME_ACCENT:
-    case WEB_SETTINGS_FIELD_THEME_SAVER: {
+    case WEB_SETTINGS_FIELD_THEME_SAVER:
+    case WEB_SETTINGS_FIELD_THEME_SOURCE: {
         uint32_t rgb = 0U;
         if (!device_settings_parse_color(change->text, &rgb)) return false;
         return device_settings_set_theme_color(

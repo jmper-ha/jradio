@@ -7,10 +7,11 @@
 /* The panel's colours, as roles rather than constants.
  *
  * Seven of them are what a person chooses - the ground, the main text, the
- * artist on the player, the secondary text, the dim text, the accent and the
- * screensaver's ground. The rest follow from those: the strips, rules and
- * tiles a few steps off the ground, the cursor, the tracks of the progress and
- * volume bars. A theme is therefore seven colours, and the panel never shows a
+ * artist on the player, the secondary text, the dim text, the accent, the
+ * screensaver's ground and the lit source on the player. The rest follow from
+ * those: the strips, rules and tiles a few steps off the ground, the cursor,
+ * the tracks of the progress and volume bars. A theme is therefore eight
+ * colours, and the panel never shows a
  * surface that was not worked out from them - which is what stops a
  * hand-picked theme from losing its cursor against its own rows.
  *
@@ -34,7 +35,11 @@ typedef enum {
      * is meant to show nothing but its text. Asked for 2026-10-26, so a
      * custom theme can give it a tint of its own. */
     UI_ROLE_SAVER,
-    /* Derived from the seven above. */
+    /* The lit icon in the player's row of sources, frame and mark. It was
+     * the accent until users asked to set it apart (2026-11-28), and a
+     * theme that does not say otherwise still has it the accent's. */
+    UI_ROLE_SOURCE,
+    /* Derived from the eight above. */
     UI_ROLE_STRIP,
     UI_ROLE_TILE,
     UI_ROLE_TILE_EDGE,
@@ -56,7 +61,7 @@ typedef enum {
 } ui_role_t;
 
 /* The roles a person picks; the rest are derived. */
-#define UI_THEME_BASE_ROLES 7U
+#define UI_THEME_BASE_ROLES 8U
 
 typedef enum {
     UI_THEME_STANDARD = 0,
@@ -71,7 +76,7 @@ typedef struct {
 
 /* A preset past the end reads as the standard one. */
 void ui_theme_preset(ui_theme_preset_t preset, ui_palette_t *palette);
-/* The seven base colours, in role order, and everything derived from them. */
+/* The eight base colours, in role order, and everything derived from them. */
 void ui_theme_derive(const uint32_t base[UI_THEME_BASE_ROLES], ui_palette_t *palette);
 
 /* `weight` of 256 is all of `to`, 0 all of `from`; per channel, rounded. */

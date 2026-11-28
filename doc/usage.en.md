@@ -515,14 +515,15 @@ detail, the alarm, the sleep timer, the backup.
   - **Contrast** - a black ground, the grey lines brought up close to white,
     a lighter accent. For displays on which the secondary text is hard to
     read;
-  - **Custom** - seven colours set on the web, in the same group: background,
+  - **Custom** - eight colours set on the web, in the same group: background,
     main text, the artist on the player, secondary text (list rows, volume,
     RDS), dim text (stream state, buffer, hints, screensaver), the accent
-    (station name, selected row) and the screensaver's background (black in
-    the Standard and Contrast themes). Strips, rules and the cursor are worked
-    out from them. The device's screen is the preview - a colour is on it as
-    soon as the picker closes. "Reset to standard colours" puts all seven back
-    at once.
+    (station name, selected row), the screensaver's background (black in
+    the Standard and Contrast themes) and the active source - the icon of
+    what plays in the player's row of sources (the accent's colour in the
+    ready-made themes). Strips, rules and the cursor are worked out from them.
+    The device's screen is the preview - a colour is on it as soon as the
+    picker closes. "Reset to standard colours" puts all eight back at once.
 
   If a custom theme comes out unreadable, the Theme row on the device still
   switches to Standard - the presets do not depend on the custom colours.

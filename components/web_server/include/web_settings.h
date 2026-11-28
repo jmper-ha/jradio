@@ -64,9 +64,9 @@ typedef enum {
     WEB_SETTINGS_FIELD_FM_GAIN,
     // A step left (negative) or right of the middle.
     WEB_SETTINGS_FIELD_BALANCE,
-    /* The theme, and the custom theme's seven colours as "#RRGGBB" in the
+    /* The theme, and the custom theme's eight colours as "#RRGGBB" in the
      * order the device stores them - their values follow, so the field for
-     * colour N is THEME_GROUND + N. The reset puts all seven back to the
+     * colour N is THEME_GROUND + N. The reset puts all eight back to the
      * standard theme's and takes `true` only. */
     WEB_SETTINGS_FIELD_THEME,
     WEB_SETTINGS_FIELD_THEME_GROUND,
@@ -76,6 +76,7 @@ typedef enum {
     WEB_SETTINGS_FIELD_THEME_DIM,
     WEB_SETTINGS_FIELD_THEME_ACCENT,
     WEB_SETTINGS_FIELD_THEME_SAVER,
+    WEB_SETTINGS_FIELD_THEME_SOURCE,
     WEB_SETTINGS_FIELD_THEME_RESET,
     /* The alarm clock, one row per request like everything else here. The
      * time is text because "07:30" is what an <input type="time"> hands over
@@ -275,7 +276,7 @@ typedef struct {
      * sleep_timer.h - but arrives on this page because this is where it is
      * set. Minutes, zero when none is running. */
     uint16_t sleep_minutes;
-    /* The custom theme's seven colours, DEVICE_THEME_COLORS of them, or NULL
+    /* The custom theme's eight colours, DEVICE_THEME_COLORS of them, or NULL
      * to leave them out. Here rather than in the live diff: they are set from
      * this page, by one person at a time, and would cost every queued frame
      * twenty-four bytes. */

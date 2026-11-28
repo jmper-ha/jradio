@@ -309,8 +309,9 @@ A board with neither a Sleep button nor an IR receiver that wakes the chip
 switch-off, but then only the alarm, the reset button or the power wakes it.
 
 When the time is up, the volume fades to zero over ten seconds, and only then
-the device goes to sleep. Any press in those ten seconds cancels the sleep and
-brings the volume back. The timer does not survive a reboot.
+the device goes to sleep - or only stops the sound, if that is chosen (see
+"Deep sleep or only the sound" below). Any press in those ten seconds cancels
+the sleep and brings the volume back. The timer does not survive a reboot.
 
 ### The alarm clock
 
@@ -331,7 +332,10 @@ it. With nothing to carry on with, it rings the internet radio station, if
 one was chosen.
 
 At the appointed minute the device raises the backlight, leaves the
-screensaver and starts the station.
+screensaver and starts the station. The volume comes up gently, from silence
+to the alarm's volume over 15 seconds, counted from the first sound rather
+than from the minute: a station takes a few seconds to connect. Turning the
+encoder or touching the volume on the page stops the rise where you put it.
 
 **A sleeping device wakes itself.** First ten minutes before the ring,
 quietly, with the screen dark: only to check the clock against the time server
@@ -350,8 +354,26 @@ A second alarm of its own: its switch, time and days in the web settings,
 the "Switch-off by time" section, and the switch in the quick panel too. At
 its time it turns the radio off however it was turned on - paused or in a
 menu as well: the sound fades over ten seconds and the radio sleeps until the
-next alarm; any key pressed in those seconds keeps it on. A radio switched on
-during that very minute is left on.
+next alarm or only stops the sound (see below); any key pressed in those
+seconds keeps it on. A radio switched on during that very minute is left on.
+
+### Deep sleep or only the sound
+
+What the sleep timer and the switch-off by time end in is chosen in the web
+settings, the "Switch-off by time" section, the "Then" row:
+
+- **Deep sleep** (the default) - everything goes dark, as when Sleep is held,
+  and the radio waits for the next alarm, waking for it by itself.
+- **Only stop the sound** - after the fade the player pauses, as from the play
+  key, your volume comes back, and the screen, the clock, the weather and the
+  web page keep working. With the "Clock" or "Weather" screensaver and "Comes
+  on: when nothing plays", the screen shows the clock or the weather round the
+  clock. The alarm in this mode simply starts the station on the running radio
+  and brings the volume up just as gently.
+
+The Sleep button switches the radio off in both modes - the only way to switch
+it off once the timer no longer puts it to sleep. In the "only the sound" mode
+the screen stays lit at night too; the screensaver's brightness dims it.
 
 ### SmartStart: after a power cut
 
@@ -367,6 +389,10 @@ on at night after an outage.
   asleep if the power comes back at night.
 - **No schedule** - asleep before the cut, asleep after it; playing - it
   carries on with what was playing, whatever "Autoplay" says.
+- **In the "Only stop the sound" mode** silence takes the place of sleep: the
+  radio comes on but plays nothing, with the clock or the weather on the
+  screen. So when the schedule says "off" now, and when the timer had stopped
+  the sound before the cut.
 
 The schedule needs the time, and the cut took that too. A
 [DS3231](hardware.en.md#real-time-clock-ds3231-or-ds1307) gives it if it is

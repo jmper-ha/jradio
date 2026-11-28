@@ -1088,6 +1088,29 @@ static void test_the_balance_persists(void)
     }
 }
 
+/* The sleep timer's end: deep sleep until asked, as before the choice; a
+ * word in the file, and anything but "pause" read as the old way. */
+static void test_what_the_timer_ends_in_persists(void)
+{
+    reset_file();
+    device_settings_t settings;
+    assert(device_settings_init_at(&settings, test_path));
+    assert(settings.timer_off == DEVICE_TIMER_OFF_SLEEP);
+    assert(device_settings_set_timer_off(&settings, DEVICE_TIMER_OFF_PAUSE));
+    assert(!device_settings_set_timer_off(&settings, (device_timer_off_t)2));
+    assert(settings.timer_off == DEVICE_TIMER_OFF_PAUSE);
+    char value[16];
+    assert(settings_csv_get(test_path, "timer_off", value, sizeof(value)));
+    assert(strcmp(value, "pause") == 0);
+    (void)settings_csv_flush_pending();
+    device_settings_t reloaded;
+    assert(device_settings_init_at(&reloaded, test_path));
+    assert(reloaded.timer_off == DEVICE_TIMER_OFF_PAUSE);
+    assert(settings_csv_set(test_path, "timer_off", "stop"));
+    assert(device_settings_init_at(&reloaded, test_path));
+    assert(reloaded.timer_off == DEVICE_TIMER_OFF_SLEEP);
+}
+
 /* Tone and loudness: flat and off until set, refused out of range, and back
  * from the card as they went in - a cut as a negative number. */
 static void test_tone_and_loudness_persist(void)
@@ -1176,6 +1199,7 @@ int main(void)
     test_the_alarm_persists_and_is_checked();
     test_a_corrupt_alarm_leaves_the_defaults();
     test_the_old_switch_off_moves_to_the_switch_off_alarm();
+    test_what_the_timer_ends_in_persists();
     puts("device_settings tests passed");
     return 0;
 }

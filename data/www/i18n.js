@@ -104,7 +104,11 @@
     'alarm.fm_station': ['Станция FM', 'FM station'],
     'alarm.no_fm_stations': ['Нет FM-станций — отсканируйте на странице «Станции»', 'No FM stations — scan on the Stations page'],
     'alarm_off.group': ['Выключение по времени', 'Switch-off by time'],
-    'alarm_off.note': ['В это время звук плавно гаснет, и радио засыпает до следующего будильника, как бы оно ни было включено.', 'At this time the sound fades out and the radio sleeps until the next alarm, however it was turned on.'],
+    'alarm_off.note': ['В это время звук плавно гаснет, как бы радио ни было включено.', 'At this time the sound fades out, however the radio was turned on.'],
+    'timer_off.label': ['Затем', 'Then'],
+    'timer_off.sleep': ['Глубокий сон', 'Deep sleep'],
+    'timer_off.pause': ['Только остановить звук', 'Only stop the sound'],
+    'timer_off.note': ['Так же заканчивается и таймер сна. В глубоком сне гаснет всё, и радио ждёт следующего будильника. Если только остановить звук, экран, часы, погода и веб продолжают работать. Кнопка сна всегда выключает радио.', 'The sleep timer ends the same way. In deep sleep everything goes dark and the radio waits for the next alarm. If only the sound is stopped, the screen, the clock, the weather and the web page keep working. The sleep button always switches the radio off.'],
     /* The player page's indicator: the bell, the time, and which days in
        short - "будильник 07:30, Пн–Пт" reads at a glance. */
     'alarm.at': ['Будильник {time}', 'Alarm {time}'],

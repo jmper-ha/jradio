@@ -77,6 +77,17 @@ typedef enum {
     DEVICE_SCREENSAVER_WHEN_IDLE,
 } device_screensaver_when_t;
 
+/* What the sleep timer and the switch-off alarm do once their fade is over:
+ * go to deep sleep as they always did, or pause the sound and leave the rest
+ * running - the clock or the weather on the panel round the clock, which a
+ * sleeping board cannot show. The sleep button stays a switch-off either
+ * way: it is pressed to turn the radio off, and in the pause mode it is the
+ * only way left to do that. */
+typedef enum {
+    DEVICE_TIMER_OFF_SLEEP = 0,
+    DEVICE_TIMER_OFF_PAUSE,
+} device_timer_off_t;
+
 /* The panel's colours, see ui_theme.h. Stored by name, so a card from a
  * build that knows more themes reads here as the standard one rather than as
  * a number that means something else. */
@@ -370,6 +381,8 @@ typedef struct {
      * Kept as alarm_off_* in the file. A card from before the split has the
      * old switch-off as alarm_stop_*, and the first load moves it over. */
     alarm_off_t alarm_off;
+    // Kept as "timer_off": "sleep" or "pause".
+    device_timer_off_t timer_off;
     device_last_source_t last_source;
     /* The FM frequency last listened to, in kHz; 0 until one has been. Its
      * own key rather than a resume point: the tuner comes back to it every
@@ -521,6 +534,7 @@ bool device_settings_set_screensaver_brightness(device_settings_t *settings,
                                                 unsigned char brightness);
 bool device_settings_set_screensaver_when(device_settings_t *settings,
                                           device_screensaver_when_t when);
+bool device_settings_set_timer_off(device_settings_t *settings, device_timer_off_t mode);
 bool device_settings_set_alarm_enabled(device_settings_t *settings, bool enabled);
 /* Refused outside the day, not wrapped: a time nobody set is an alarm that
  * goes off at a time nobody expects. */

@@ -341,6 +341,11 @@ static void test_apply_writes_through_to_the_file(void)
     assert(web_settings_apply(&settings, &alarm_change));
     assert(!parse_one("{\"field\":\"alarm_off_days\",\"value\":0}", &alarm_change));
     assert(!parse_one("{\"field\":\"alarm_off_days\",\"value\":128}", &alarm_change));
+    // What the sleep timer ends in, by name.
+    assert(parse_one("{\"field\":\"timer_off\",\"value\":\"pause\"}", &alarm_change));
+    assert(web_settings_apply(&settings, &alarm_change));
+    assert(settings.timer_off == DEVICE_TIMER_OFF_PAUSE);
+    assert(!parse_one("{\"field\":\"timer_off\",\"value\":\"off\"}", &alarm_change));
     const web_settings_change_t too_far = {WEB_SETTINGS_FIELD_ALARM_FM_STATION, 41, ""};
     assert(!web_settings_apply(&settings, &too_far));
 

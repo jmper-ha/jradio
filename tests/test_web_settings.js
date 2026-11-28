@@ -116,6 +116,7 @@ const ids = [
   'device-alarm-source', 'device-alarm-source-row', 'device-alarm-fm-station',
   'device-alarm-fm-station-row', 'device-alarm-off', 'device-alarm-off-time',
   'device-alarm-off-time-row', 'device-alarm-off-days-row', 'device-alarm-off-note',
+  'device-timer-off',
   'device-weather', 'device-weather-latitude', 'device-weather-longitude',
   'device-weather-key', 'device-weather-key-row', 'device-weather-now-row',
   'device-weather-now',
@@ -1129,6 +1130,17 @@ function lastYandexTimer() {
                                            call.options.method === 'POST')
       .at(-1).options.body),
     {field: 'screensaver_when', value: 'idle'});
+  // What the sleep timer ends in: a word too, and never hidden.
+  settingsReply = {...settingsReply, timer_off: 'pause'};
+  elements['#device-timer-off'].value = 'pause';
+  elements['#device-timer-off'].emit('change');
+  await settle();
+  assert.deepEqual(
+    JSON.parse(fetchCalls.filter((call) => call.url === '/api/settings' &&
+                                           call.options &&
+                                           call.options.method === 'POST')
+      .at(-1).options.body),
+    {field: 'timer_off', value: 'pause'});
   /* The carousel brings its direction switch with it, and the switch posts a
      bool like any other. */
   settingsReply = {...settingsReply, home_screen: 'feed'};

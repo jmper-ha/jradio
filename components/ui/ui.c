@@ -901,6 +901,17 @@ static uint32_t s_volume_changed_ms;
  * meanwhile - see the poll loop. */
 static bool s_sleep_fading;
 static uint32_t s_sleep_fade_started_ms;
+/* Where the fade starts, taken when it does. Read again on every step it
+ * would move: the alarm's hold below ends as soon as the fade has moved the
+ * volume off the alarm's level, and the fade would jump to the listener's
+ * own level halfway down. */
+static uint8_t s_sleep_fade_from;
+/* The end of a fade in the pause mode (device_timer_off_t): the pause posted
+ * and waited for with the volume held at zero, since put back while the
+ * stream still plays it would be heard at full level for the moment the
+ * pause takes. */
+static bool s_sleep_pausing;
+static uint32_t s_sleep_pause_sent_ms;
 static bool s_brightness_save_pending;
 static uint32_t s_brightness_changed_ms;
 /* The tone controls turned on this screen: heard at once, saved once the
@@ -926,6 +937,18 @@ static bool s_alarm_boot_dark;
  * moves the volume off it, and from then on it is theirs. */
 static bool s_alarm_volume_held;
 static uint8_t s_alarm_volume;
+/* The alarm comes up from silence over ALARM_RISE_MS, in both of the ways
+ * the radio can be lying in wait - asleep or with its sound paused - and
+ * counted from the first sound rather than from the minute: a station takes
+ * seconds to connect, a resumed source can wait a minute for the network,
+ * and a rise spent on silence is a jump. Up to UI_ALARM_RISE_WAIT_MS, after
+ * which it rises anyway rather than leave a quiet radio that later plays at
+ * zero. */
+static bool s_alarm_rising;
+static bool s_alarm_rise_started;
+static uint32_t s_alarm_rise_started_ms;
+static uint32_t s_alarm_rang_ms;
+#define UI_ALARM_RISE_WAIT_MS 60000U
 /* The switch-off alarm's one-per-minute, which starts disarmed: switched on
  * during its minute, the radio is left on. */
 static alarm_guard_t s_alarm_off_guard;
@@ -7030,6 +7053,71 @@ static void ui_enter_deep_sleep(void)
     board_deep_sleep(wake_after);  /* does not return */
 }
 
+/* The fade's start, for the sleep timer and the switch-off alarm alike. From
+ * the level that is playing: the alarm's, while it stands, is not the
+ * listener's, and a fade that jumped to theirs first would be heard as the
+ * radio getting louder before it went quiet. */
+static void ui_sleep_fade_begin(uint32_t now_ms)
+{
+    s_sleep_fading = true;
+    s_sleep_pausing = false;
+    s_sleep_fade_started_ms = now_ms;
+    s_sleep_fade_from = board_audio_volume();
+    s_alarm_rising = false;
+}
+
+/* The pause mode's end of the fade: what the play key does on the player.
+ * Only a playing source takes a pause; one still connecting or trying again
+ * would come back on its own in the night, so it is stopped instead, the way
+ * leaving the player stops it. */
+static void ui_sleep_pause_start(uint32_t now_ms)
+{
+    player_snapshot_t snapshot;
+    player_control_get_snapshot(&snapshot);
+    if (snapshot.playback_state == PLAYER_PLAYBACK_PLAYING) {
+        const player_command_t pause = {
+            .kind = PLAYER_COMMAND_PAUSE,
+            .source = AUDIO_SOURCE_NONE,
+            .item_index = PLAYER_ITEM_NONE,
+        };
+        // Straight to the controller when the view machine is busy with another.
+        if (!ui_submit_player_command(&pause)) (void)player_control_post(&pause);
+    } else if (snapshot.playback_state == PLAYER_PLAYBACK_CONNECTING ||
+               snapshot.playback_state == PLAYER_PLAYBACK_RECONNECTING) {
+        ui_show_menu();
+    }
+    s_sleep_pausing = true;
+    s_sleep_pause_sent_ms = now_ms;
+}
+
+/* Waits for the sound to have stopped, then gives the listener their volume
+ * back and leaves everything else running. A source that will not pause in
+ * time is stopped outright: the volume cannot stay at zero - the poll loop
+ * would save it as theirs - and cannot come back over a playing stream. */
+static void ui_sleep_pause_step(uint32_t now_ms)
+{
+    player_snapshot_t snapshot;
+    player_control_get_snapshot(&snapshot);
+    const bool sounding = snapshot.playback_state == PLAYER_PLAYBACK_PLAYING ||
+                          snapshot.playback_state == PLAYER_PLAYBACK_CONNECTING ||
+                          snapshot.playback_state == PLAYER_PLAYBACK_RECONNECTING;
+    if (sounding && (uint32_t)(now_ms - s_sleep_pause_sent_ms) < UI_SLEEP_STOP_WAIT_MS) return;
+    if (sounding) {
+        ESP_LOGW(TAG, "sleep: the source did not pause; stopping it");
+        const player_command_t stop = {
+            .kind = PLAYER_COMMAND_STOP_SOURCE,
+            .source = AUDIO_SOURCE_NONE,
+            .item_index = PLAYER_ITEM_NONE,
+        };
+        (void)player_control_post(&stop);
+    }
+    s_sleep_pausing = false;
+    s_sleep_fading = false;
+    s_alarm_volume_held = false;
+    board_audio_set_volume(s_device_settings.volume);
+    ESP_LOGI(TAG, "sleep: the sound paused; the rest runs on");
+}
+
 /* One pass of the sleep timer's fade; the last one sends the board to sleep.
  * Driven from the poll loop rather than by sleeping inside a loop of its own,
  * because the screen and the buttons have to stay alive through it: ten
@@ -7037,12 +7125,18 @@ static void ui_enter_deep_sleep(void)
  * still awake has to be able to stop it. */
 static void ui_sleep_fade_step(uint32_t now_ms)
 {
+    if (s_sleep_pausing) {
+        ui_sleep_pause_step(now_ms);
+        return;
+    }
     const uint8_t chosen = s_device_settings.volume;
-    /* From the level that is playing: the alarm's, while it stands, is not
-     * the listener's, and a fade that jumped to theirs first would be heard
-     * as the radio getting louder before it went quiet. */
-    const uint8_t from = s_alarm_volume_held ? s_alarm_volume : chosen;
+    const uint8_t from = s_sleep_fade_from;
     const uint32_t elapsed_ms = now_ms - s_sleep_fade_started_ms;
+    if (elapsed_ms >= UI_SLEEP_FADE_MS && s_device_settings.timer_off == DEVICE_TIMER_OFF_PAUSE) {
+        board_audio_set_volume(0U);
+        ui_sleep_pause_start(now_ms);
+        return;
+    }
     if (elapsed_ms >= UI_SLEEP_FADE_MS) {
         /* Put back before anything else: ui_enter_deep_sleep() writes a
          * volume that was waiting to be saved, and the one it must never
@@ -7065,6 +7159,7 @@ static void ui_sleep_fade_cancel(void)
 {
     if (!s_sleep_fading) return;
     s_sleep_fading = false;
+    s_sleep_pausing = false;
     board_audio_set_volume(s_device_settings.volume);
     ESP_LOGI(TAG, "sleep timer cancelled by a key press");
 }
@@ -9426,6 +9521,33 @@ static void ui_alarm_poll(uint32_t now_ms)
     s_alarm_ring_started_ms = now_ms;
 }
 
+/* One step of the alarm's rise. Anything that moves the volume off the
+ * alarm's level - the knob, the page, a phone - ends the rise where it is:
+ * the level is theirs from then on, as the hold already says. */
+static void ui_alarm_rise_step(const player_snapshot_t *snapshot, uint32_t now_ms)
+{
+    if (!s_alarm_rising) return;
+    if (!s_alarm_volume_held || board_audio_volume() != s_alarm_volume) {
+        s_alarm_rising = false;
+        return;
+    }
+    if (!s_alarm_rise_started) {
+        if (snapshot->playback_state != PLAYER_PLAYBACK_PLAYING &&
+            (uint32_t)(now_ms - s_alarm_rang_ms) < UI_ALARM_RISE_WAIT_MS) {
+            return;
+        }
+        s_alarm_rise_started = true;
+        s_alarm_rise_started_ms = now_ms;
+    }
+    const uint8_t target = s_device_settings.alarm.volume;
+    const uint8_t level = alarm_rise_volume(target, now_ms - s_alarm_rise_started_ms);
+    if (level != s_alarm_volume) {
+        board_audio_set_volume(level);
+        s_alarm_volume = level;
+    }
+    if (level == target) s_alarm_rising = false;
+}
+
 /* The alarm going off. Held back until there is a network, the way autoplay
  * is and for the same reason: player_control_decide() answers INVALID for a
  * network source while the Wi-Fi is down, and the command would be dropped
@@ -9462,9 +9584,12 @@ static void ui_alarm_ring_step(const player_snapshot_t *snapshot)
      * made pending. Waking quietly must not cost the listener the level they
      * set last night, and a reboot has to come back to theirs and not to
      * this one. */
-    board_audio_set_volume(s_device_settings.alarm.volume);
-    s_alarm_volume = s_device_settings.alarm.volume;
+    board_audio_set_volume(0U);
+    s_alarm_volume = 0U;
     s_alarm_volume_held = true;
+    s_alarm_rising = true;
+    s_alarm_rise_started = false;
+    s_alarm_rang_ms = ui_tick_get_ms();
 
     /* Nothing else may start on top of it: autoplay is still waiting for the
      * network at this point on an alarm boot, and would resume last night's
@@ -9565,8 +9690,7 @@ static void ui_alarm_stop_poll(uint32_t now_ms)
     }
     if (s_sleep_fading) return;
     ESP_LOGI(TAG, "alarm: switch-off time; fading out");
-    s_sleep_fading = true;
-    s_sleep_fade_started_ms = now_ms;
+    ui_sleep_fade_begin(now_ms);
 }
 
 /* Runs every poll, not only when something changed: the meter is an animation,
@@ -10513,14 +10637,14 @@ static void ui_task(void *arg)
          * clock. Taking the expiry is what disarms it, so this can only start
          * the fade once. */
         if (!s_sleep_fading && sleep_timer_service_take_expired()) {
-            s_sleep_fading = true;
-            s_sleep_fade_started_ms = ui_tick_get_ms();
+            ui_sleep_fade_begin(ui_tick_get_ms());
             ESP_LOGI(TAG, "sleep timer expired; fading out");
         }
         if (s_sleep_fading) ui_sleep_fade_step(ui_tick_get_ms());
         /* The alarm watches the same clock in the same pass. Not while the
-         * sleep timer is fading out: that ends in a deep sleep a few seconds
-         * from now, and whatever the alarm started would be stopped again. */
+         * sleep timer is fading out: that ends in a deep sleep or a pause a
+         * few seconds from now, and whatever the alarm started would be
+         * stopped again. */
         if (!s_sleep_fading) ui_alarm_poll(ui_tick_get_ms());
         ui_alarm_stop_poll(ui_tick_get_ms());
         if (atomic_exchange_explicit(&s_web_activity, false, memory_order_acq_rel)) {
@@ -10537,6 +10661,7 @@ static void ui_task(void *arg)
         ui_track_previous_source(&snapshot);
         ui_remote_source_poll();
         ui_alarm_ring_step(&snapshot);
+        ui_alarm_rise_step(&snapshot, ui_tick_get_ms());
         // Only the strip on screen: the others are on parents LVGL is not
         // drawing, so writing them would be work for nothing.
         {

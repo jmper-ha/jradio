@@ -148,6 +148,16 @@ bool alarm_off_guard_take_due(alarm_guard_t *guard, const alarm_off_t *off, int 
  * again - so the last hop just stays awake. */
 #define ALARM_MIN_SLEEP_SECONDS 30U
 
+/* How long the alarm takes to come up from silence to its volume. Fixed, not
+ * a setting: users asked for the radio to wake them gently, not for one
+ * more number to choose (Ден, 2026-11-28). */
+#define ALARM_RISE_MS 15000U
+
+/* The volume `elapsed_ms` into the rise towards `target`: 0 at the start,
+ * straight up, `target` from ALARM_RISE_MS on. Rounded up, so the first
+ * step that can be heard comes as soon as it can. */
+uint8_t alarm_rise_volume(uint8_t target, uint32_t elapsed_ms);
+
 /* The lead for the hop being taken now: the long one while there is still
  * room for a quiet check before it, the short one otherwise. */
 uint32_t alarm_hop_lead_seconds(uint32_t seconds_to_alarm);

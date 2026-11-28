@@ -197,6 +197,12 @@ power_restore_action_t power_restore_decide(bool enabled, bool powered_on, power
     return mark == POWER_MARK_AWAKE ? POWER_RESTORE_PLAY : POWER_RESTORE_SLEEP;
 }
 
+uint8_t alarm_rise_volume(uint8_t target, uint32_t elapsed_ms)
+{
+    if (elapsed_ms >= ALARM_RISE_MS) return target;
+    return (uint8_t)(((uint32_t)target * elapsed_ms + ALARM_RISE_MS - 1U) / ALARM_RISE_MS);
+}
+
 uint32_t alarm_hop_lead_seconds(uint32_t seconds_to_alarm)
 {
     /* The quiet check only earns its Wi-Fi if there is a real sleep left after

@@ -380,6 +380,25 @@ static void test_what_the_power_coming_back_decides(void)
                                 0) == POWER_RESTORE_SLEEP);
 }
 
+static void test_the_alarm_rises_from_silence(void)
+{
+    assert(alarm_rise_volume(40U, 0U) == 0U);
+    assert(alarm_rise_volume(40U, 1U) == 1U);
+    assert(alarm_rise_volume(40U, ALARM_RISE_MS / 2U) == 20U);
+    assert(alarm_rise_volume(40U, ALARM_RISE_MS - 1U) == 40U);
+    assert(alarm_rise_volume(40U, ALARM_RISE_MS) == 40U);
+    assert(alarm_rise_volume(40U, 3600000U) == 40U);
+    assert(alarm_rise_volume(100U, ALARM_RISE_MS / 4U) == 25U);
+    assert(alarm_rise_volume(0U, 5000U) == 0U);
+    // Never down on the way up.
+    uint8_t last = 0U;
+    for (uint32_t ms = 0U; ms <= ALARM_RISE_MS; ms += 10U) {
+        const uint8_t now = alarm_rise_volume(100U, ms);
+        assert(now >= last && now <= 100U);
+        last = now;
+    }
+}
+
 int main(void)
 {
     test_the_schedule_says_on_or_off();
@@ -400,6 +419,7 @@ int main(void)
     test_the_timer_armed_when_going_to_sleep();
     test_what_the_quiet_wake_decides();
     test_the_time_text();
+    test_the_alarm_rises_from_silence();
     puts("alarm_schedule tests passed");
     return 0;
 }

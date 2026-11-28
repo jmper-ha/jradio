@@ -506,6 +506,11 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         settings->screensaver_when =
             strcmp(value, "idle") == 0 ? DEVICE_SCREENSAVER_WHEN_IDLE : DEVICE_SCREENSAVER_ALWAYS;
     }
+    // Anything but "pause" is deep sleep, which is what a card from before it does.
+    if (read_value(&csv, "timer_off", value, sizeof(value))) {
+        settings->timer_off =
+            strcmp(value, "pause") == 0 ? DEVICE_TIMER_OFF_PAUSE : DEVICE_TIMER_OFF_SLEEP;
+    }
     if (read_value(&csv, "screensaver_brightness", value, sizeof(value))) {
         char *end = NULL;
         const long parsed = strtol(value, &end, 10);
@@ -1373,6 +1378,17 @@ bool device_settings_set_screensaver_when(device_settings_t *settings,
         return false;
     }
     settings->screensaver_when = when;
+    return true;
+}
+
+bool device_settings_set_timer_off(device_settings_t *settings, device_timer_off_t mode)
+{
+    if (settings == NULL || mode > DEVICE_TIMER_OFF_PAUSE) return false;
+    if (settings->timer_off == mode) return true;
+    if (!save_value(settings, "timer_off", mode == DEVICE_TIMER_OFF_PAUSE ? "pause" : "sleep")) {
+        return false;
+    }
+    settings->timer_off = mode;
     return true;
 }
 

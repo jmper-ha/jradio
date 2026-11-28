@@ -106,6 +106,8 @@ typedef enum {
     // A new station rising from silence.
     WEB_SETTINGS_FIELD_SOFT_START,
     WEB_SETTINGS_FIELD_SCREENSAVER_WHEN,
+    // What the sleep timer and the switch-off alarm end in.
+    WEB_SETTINGS_FIELD_TIMER_OFF,
     WEB_SETTINGS_FIELD_FEED_REVERSE,
     WEB_SETTINGS_FIELD_POWER_RESTORE,
     /* Not a device setting at all - a secret that goes to its own file - but
@@ -202,6 +204,8 @@ typedef struct web_settings_view {
      * the way they are posted back, not as an object. */
     alarm_config_t alarm;
     alarm_off_t alarm_off;
+    // device_timer_off_t: 0 deep sleep, 1 the sound paused and the rest running.
+    uint8_t timer_off;
     int8_t tone_bass;
     int8_t tone_treble;
     uint8_t loudness;

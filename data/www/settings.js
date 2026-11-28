@@ -158,6 +158,8 @@
     {field: 'alarm_off_enabled', kind: 'switch', node: document.querySelector('#device-alarm-off')},
     {field: 'alarm_off_time', kind: 'text', node: document.querySelector('#device-alarm-off-time'),
      row: document.querySelector('#device-alarm-off-time-row'), whenOn: 'alarm_off_enabled'},
+    // Ungated: the sleep timer ends the same way, switch-off alarm or not.
+    {field: 'timer_off', kind: 'choice', node: document.querySelector('#device-timer-off')},
     {field: 'flip_vertical', kind: 'switch', node: document.querySelector('#device-flip-vertical')},
     {field: 'flip_horizontal', kind: 'switch',
      node: document.querySelector('#device-flip-horizontal')},

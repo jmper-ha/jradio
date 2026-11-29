@@ -105,11 +105,12 @@ const ids = [
   'sleep-timer', 'sleep-remaining', 'alarm-row', 'alarm-label', 'alarm-days',
   'stream-meta', 'player-error', 'command-status', 'media-list',
   'list-title', 'list-count', 'list-items', 'list-empty', 'list-offline', 'list-loading', 'list-loading-text', 'list-search',
+  'list-failed', 'list-retry',
   'player-bar', 'player-expand',
 ];
 const buttonIds = new Set([
   'play-toggle', 'next-track', 'like-track', 'dislike-track', 'previous-item',
-  'next-item',
+  'next-item', 'list-retry',
 ]);
 const elements = Object.fromEntries(ids.map((id) => [
   `#${id}`,
@@ -612,6 +613,37 @@ socket.emit('open');
     list: {kind: '', active_index: null, revision: 17, count: 0},
   });
   assert.equal(elements['#media-list'].hidden, true, 'у телефона списка нет');
+
+  /* The rotor's list is fetched by the device over HTTPS, and that can fail -
+     it did whenever a wave was already playing. An empty list was then a
+     spinner for ever; the device says "failed" now, and the page offers to
+     try again. */
+  pendingFetch.length = 0;
+  fetchCalls.length = 0;
+  sendEvent(socket, {
+    type: 'snapshot',
+    revision: 19,
+    capabilities: [
+      {id: 'internet_radio', label: 'Интернет-радио', list_kind: 'stations'},
+      {id: 'yandex', label: 'ЯМузыка', list_kind: 'stations'},
+    ],
+    active_source: 'yandex',
+    player: {...usbPlayer(), mode: 'ЯМузыка', context: 'Моя волна'},
+    list: {kind: 'stations', active_index: null, revision: 19, count: 0},
+    wifi: {},
+  });
+  await respond({kind: 'stations', source: 'yandex', revision: 19, count: 0,
+                 catalog: 'failed', items: []});
+  assert.equal(elements['#list-failed'].hidden, false, 'загрузка волн не удалась - так и сказано');
+  assert.equal(elements['#list-loading'].hidden, true, 'и не «загружаем» без конца');
+  assert.equal(elements['#list-empty'].hidden, true);
+  fetchCalls.length = 0;
+  elements['#list-retry'].emit('click');
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].url, '/api/yandex');
+  assert.deepEqual(JSON.parse(fetchCalls[0].options.body), {action: 'refresh'});
+  assert.equal(elements['#list-failed'].hidden, true, 'повтор нажат - ждём снова');
+  assert.equal(elements['#list-loading'].hidden, false);
 
   /* A media server browses the way a volume does, so the page draws the same
      kind of list - but the names come from somewhere else. Keying the address

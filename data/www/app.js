@@ -64,6 +64,8 @@
   const listEmpty = document.querySelector('#list-empty');
   const listLoading = document.querySelector('#list-loading');
   const listLoadingText = document.querySelector('#list-loading-text');
+  const listFailed = document.querySelector('#list-failed');
+  const listRetry = document.querySelector('#list-retry');
   const listOffline = document.querySelector('#list-offline');
   const listSearch = document.querySelector('#list-search');
   const playerBar = document.querySelector('#player-bar');
@@ -1283,6 +1285,9 @@
            it - "still looking" and "nothing on this network" - and the page
            has no way to tell them apart on its own. */
         searching: files && payload.searching === true,
+        /* The rotor's list is fetched by the device and can fail; an empty one
+           is otherwise a wait, and the page said "loading" for ever. */
+        catalogFailed: !files && payload.catalog === 'failed',
       };
       listShownKind = kind;
       listShownSource = activeSource;
@@ -1577,8 +1582,10 @@
        being guessed at from an empty list, because the search takes a second
        or two and used to look exactly like a network with nothing on it. */
     const searching = state.list.searching === true;
-    const waiting = browsing || searching ||
-      (rowCount === 0 && state.connected && state.activeSource === 'yandex');
+    const failed = rowCount === 0 && state.list.catalogFailed === true &&
+      state.activeSource === 'yandex';
+    const waiting = !failed && (browsing || searching ||
+      (rowCount === 0 && state.connected && state.activeSource === 'yandex'));
     /* With no network these two have nothing to offer: the stations cannot be
        played and the rotor's list was never fetched. Judged by the kind rather
        than by the active source, because the page opens before any source is
@@ -1605,7 +1612,8 @@
       : state.list.has_parent ? t('list.folder_empty')
       : t('list.no_server');
     listLoading.hidden = offline || !waiting;
-    listEmpty.hidden = offline || rowCount !== 0 || waiting;
+    if (listFailed) listFailed.hidden = offline || !failed;
+    listEmpty.hidden = offline || rowCount !== 0 || waiting || failed;
     listItems.hidden = offline || rowCount === 0;
     /* The rows stay up while a browse is in flight - they are still what the
        device is showing - but dimmed, so the loading line above them is not
@@ -1863,6 +1871,20 @@
   if (tonePanel) bindTonePanel();
 
   listSearch.addEventListener('input', applyListFilter);
+  /* The device moves the list's revision as the fetch starts again, and the
+     listing that follows says "loading"; until it arrives the spinner stands
+     in for it, so a press is seen to do something. */
+  if (listRetry) {
+    listRetry.addEventListener('click', () => {
+      state.list = {...state.list, catalogFailed: false};
+      renderList(state.list);
+      fetch('/api/yandex', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'refresh'}),
+      }).catch(() => {});
+    });
+  }
   /* Folded away on a phone the bar shows only the cover, the title and pause;
      the position, the volume and the stream's numbers live in the expanded
      card. On a large screen the button is hidden - everything fits there. */

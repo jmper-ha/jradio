@@ -21,8 +21,15 @@
 #define YANDEX_CATALOG_RESPONSE_MAX (32U * 1024U)
 /* TLS handshake, a 14 KB read and the parser, which recurses only as deep as
  * the answer nests. Logged when the task ends so this can be trimmed on
- * evidence, the way the auth task's was. */
-#define YANDEX_CATALOG_TASK_STACK 8192
+ * evidence, the way the auth task's was.
+ *
+ * In PSRAM, as the feedback task's: asked for while a wave plays, 8 KB of
+ * internal RAM was what the stream's TLS needed for its AES, and both failed
+ * - "esp-aes: Failed to allocate memory", the track cut off, no list. Nothing
+ * here writes flash: the token is saved by the auth task. A fetch that got
+ * through with a wave playing left 1224 bytes of 8 KB, so 12: PSRAM is not
+ * what is short. */
+#define YANDEX_CATALOG_TASK_STACK 12288
 #define YANDEX_CATALOG_TASK_PRIORITY 4
 
 static const char *TAG = "yandex_catalog";
@@ -54,9 +61,13 @@ static void *yandex_catalog_alloc(size_t size)
     return memory;
 }
 
+/* A failure moves the revision as well, and so does the retry after one: an
+ * empty list stays empty either way, and the revision is how the page learns
+ * to ask again and say which it is. */
 static void yandex_catalog_set_state(yandex_catalog_state_t state)
 {
     yandex_catalog_lock();
+    if ((state == YANDEX_CATALOG_FAILED) != (s_state == YANDEX_CATALOG_FAILED)) ++s_revision;
     s_state = state;
     yandex_catalog_unlock();
 }
@@ -119,7 +130,8 @@ static void yandex_catalog_task(void *context)
     yandex_catalog_unlock();
     ESP_LOGI(TAG, "catalog task done, stack headroom %u",
              (unsigned int)uxTaskGetStackHighWaterMark(NULL));
-    vTaskDelete(NULL);
+    // The pair of the WithCaps create: a plain delete would keep the stack.
+    vTaskDeleteWithCaps(NULL);
 }
 
 esp_err_t yandex_catalog_init(void)
@@ -143,15 +155,17 @@ esp_err_t yandex_catalog_request_refresh(void)
 
     yandex_catalog_lock();
     const bool busy = s_task != NULL;
-    if (!busy) s_state = YANDEX_CATALOG_LOADING;
     yandex_catalog_unlock();
     if (busy) return ESP_OK;
+    yandex_catalog_set_state(YANDEX_CATALOG_LOADING);
 
     TaskHandle_t task = NULL;
     /* Core 0, with Wi-Fi and lwIP: core 1 belongs to the decoder, and a TLS
      * handshake there would take cycles from a stream that is playing. */
-    if (xTaskCreatePinnedToCore(yandex_catalog_task, "yandex_cat", YANDEX_CATALOG_TASK_STACK,
-                                NULL, YANDEX_CATALOG_TASK_PRIORITY, &task, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCoreWithCaps(yandex_catalog_task, "yandex_cat",
+                                        YANDEX_CATALOG_TASK_STACK, NULL,
+                                        YANDEX_CATALOG_TASK_PRIORITY, &task, 0,
+                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         yandex_catalog_set_state(YANDEX_CATALOG_FAILED);
         return ESP_ERR_NO_MEM;
     }

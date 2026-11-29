@@ -489,6 +489,8 @@
     'list.count': ['Количество элементов', 'Item count'],
     'list.search': ['Поиск по списку', 'Search the list'],
     'list.empty': ['Список пока пуст', 'Nothing here yet'],
+    'list.yandex_failed': ['Не удалось загрузить волны Яндекса', 'Could not load the Yandex waves'],
+    'list.retry': ['Повторить', 'Try again'],
     'list.offline': ['Нет сети — список недоступен', 'No network — the list is unavailable'],
     'list.loading': ['Загружаем станции…', 'Loading stations…'],
     'list.opening_folder': ['Открываем папку…', 'Opening the folder…'],

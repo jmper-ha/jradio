@@ -254,6 +254,10 @@
       <ul id="list-items" class="list-items" data-i18n-aria="list.stations_list" aria-label="Список станций"></ul>
       <p id="list-empty" class="empty-state" data-i18n="list.empty">Список пока пуст</p>
       <p id="list-offline" class="empty-state" data-i18n="list.offline" hidden>Нет сети — список недоступен</p>
+      <div id="list-failed" class="empty-state" hidden>
+        <p data-i18n="list.yandex_failed">Не удалось загрузить волны Яндекса</p>
+        <button id="list-retry" class="secondary-button" type="button" data-i18n="list.retry">Повторить</button>
+      </div>
       <p id="list-loading" class="list-loading" role="status" hidden>
         <span class="spinner" aria-hidden="true"></span><span id="list-loading-text" data-i18n="list.loading">Загружаем станции…</span>
       </p>

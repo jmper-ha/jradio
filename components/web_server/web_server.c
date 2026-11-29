@@ -1031,6 +1031,12 @@ static esp_err_t web_server_stations_get(httpd_req_t *request)
     web_json_format(&writer, "%u", snapshot.listing_revision);
     web_json_literal(&writer, ",\"count\":");
     web_json_format(&writer, "%u", (unsigned)count);
+    /* The rotor's list is fetched, and can fail: an empty one is a wait or a
+     * failure, and the page says which rather than "loading" for ever. */
+    if (rotor) {
+        web_json_literal(&writer, ",\"catalog\":");
+        web_json_string(&writer, web_server_yandex_catalog_name(yandex_catalog_get_state()));
+    }
     web_json_literal(&writer, ",\"items\":[");
     if (!web_json_valid(&writer)) {
         httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Listing too large");

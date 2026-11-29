@@ -80,7 +80,8 @@ bool ui_now_playing_split_title(const char *icy, const char *heading, char *arti
  * own: a file can name its album and not its performer, and half a set of tags
  * is still better than none. The album takes the place a station's name has,
  * and the directory stands in where the file named no album - a folder is what
- * the listener was looking at when they chose it. */
+ * the listener was looking at when they chose it. Without the volume's mount
+ * point: the source is shown beside it, so at the volume's root it is empty. */
 void ui_now_playing_for_file(const char *directory, const char *file_name,
                              const audio_tags_t *tags, ui_now_playing_t *out);
 

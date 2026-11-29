@@ -199,9 +199,14 @@ static void test_each_line_of_a_file_falls_back_on_its_own(void)
     /* No tags at all: the directory stands in for the album, because a folder
      * is what the listener was looking at when they chose the file. */
     ui_now_playing_for_file("/usb0/Music", "16---eskapaden.mp3", NULL, &now);
-    assert(strcmp(now.heading, "/usb0/Music") == 0);
+    assert(strcmp(now.heading, "Music") == 0);
     assert(now.artist[0] == '\0');
     assert(strcmp(now.title, "16---eskapaden.mp3") == 0);
+    // Deeper, the folders below the volume stay; at its root there is none.
+    ui_now_playing_for_file("/sd0/Music/flacs", "a.flac", NULL, &now);
+    assert(strcmp(now.heading, "Music/flacs") == 0);
+    ui_now_playing_for_file("/sd0", "a.flac", NULL, &now);
+    assert(now.heading[0] == '\0');
 }
 
 static void test_a_phone_keeps_a_dash_in_the_performers_name(void)

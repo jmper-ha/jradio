@@ -174,6 +174,17 @@ bool ui_now_playing_split_title(const char *icy, const char *heading, char *arti
     return true;
 }
 
+/* A directory without the volume it is on: "/usb0/Music" is "Music", and the
+ * volume's own root nothing at all. The source row on the screen and the
+ * page's tab already say which volume it is, and "/sd0" over a track read as
+ * a fault rather than a folder. */
+static const char *without_volume(const char *directory)
+{
+    if (directory == NULL || directory[0] != '/') return directory;
+    const char *rest = strchr(directory + 1, '/');
+    return rest == NULL ? "" : rest + 1;
+}
+
 void ui_now_playing_for_file(const char *directory, const char *file_name,
                              const audio_tags_t *tags, ui_now_playing_t *out)
 {
@@ -181,8 +192,8 @@ void ui_now_playing_for_file(const char *directory, const char *file_name,
     memset(out, 0, sizeof(*out));
     const bool tagged = tags != NULL;
 
-    copy_string(tagged && tags->album[0] != '\0' ? tags->album : directory, out->heading,
-                sizeof(out->heading));
+    copy_string(tagged && tags->album[0] != '\0' ? tags->album : without_volume(directory),
+                out->heading, sizeof(out->heading));
     copy_string(tagged && tags->title[0] != '\0' ? tags->title : file_name, out->title,
                 sizeof(out->title));
     copy_string(tagged ? tags->artist : "", out->artist, sizeof(out->artist));

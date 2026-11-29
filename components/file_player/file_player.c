@@ -59,6 +59,9 @@ static const char *TAG = "file_player";
 // decoder mid-frame when it shares a core.
 #define FILE_PLAYER_TASK_CORE 1
 #define FILE_PLAYER_TASK_PRIORITY 6
+/* In PSRAM, as the radio decoder's: 8 KB of internal RAM in one piece was not
+ * there after a while of Yandex - 26 KB free, 6.6 KB the largest - and a track
+ * would not start, "ESP_ERR_NO_MEM". Nothing on this task writes flash. */
 #define FILE_PLAYER_TASK_STACK 8192
 
 static portMUX_TYPE s_status_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -1363,7 +1366,8 @@ static void file_player_task(void *arg)
 {
     (void)arg;
     file_player_run_track();
-    vTaskDelete(NULL);
+    // The pair of the WithCaps create: a plain delete would keep the stack.
+    vTaskDeleteWithCaps(NULL);
 }
 
 /* Waits for the worker to finish whatever track it is on. False means it is
@@ -1460,13 +1464,13 @@ static esp_err_t start_track(const char *path, const char *display_name,
     // but has not yet run is already covered.
     atomic_store_explicit(&s_task_running, true, memory_order_release);
     const BaseType_t created =
-        xTaskCreatePinnedToCore(file_player_task, "usb_play", FILE_PLAYER_TASK_STACK, NULL,
-                                FILE_PLAYER_TASK_PRIORITY, NULL, FILE_PLAYER_TASK_CORE);
+        xTaskCreatePinnedToCoreWithCaps(file_player_task, "usb_play", FILE_PLAYER_TASK_STACK,
+                                        NULL, FILE_PLAYER_TASK_PRIORITY, NULL,
+                                        FILE_PLAYER_TASK_CORE, MALLOC_CAP_SPIRAM);
     if (created != pdPASS) {
-        /* Not a shortage of memory but of *contiguous* memory: the stack has to
-         * be one block, and internal SRAM here fragments as the radio, cover
-         * art and mounts come and go. The region breakdown says which heap ran
-         * out, which the free/largest pair alone does not. */
+        /* The stack is PSRAM's, but the task's control block is still
+         * internal: the region breakdown says which heap ran out, which the
+         * free/largest pair alone does not. */
         ESP_LOGE(TAG, "no room for the playback task: internal_free=%u largest=%u",
                  (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                  (unsigned int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL |

@@ -164,6 +164,10 @@ typedef struct {
     audio_source_t active_source;
     player_playback_state_t playback_state;
     size_t active_item_index;
+    /* Where the cursor goes when a listing opens and nothing in it is
+     * playing: the folder or container just come out of, so ".." lands on it
+     * and not on the first row. PLAYER_ITEM_NONE otherwise; never a mark. */
+    size_t cursor_item_index;
     size_t item_count;
     /* Bumped every time the USB listing is refilled. Opening a directory can
      * leave both the count and the active index unchanged, so nothing else in

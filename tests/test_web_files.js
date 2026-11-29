@@ -90,6 +90,11 @@ class Element {
     documentRef.activeElement = this;
   }
 
+  // Every row in view: the list is laid out, and nothing needs scrolling.
+  getBoundingClientRect() {
+    return {top: 0, bottom: 30, height: 30};
+  }
+
   querySelectorAll(selector) {
     return walk(this).filter((item) => matches(item, selector));
   }
@@ -645,6 +650,7 @@ socket.emit('open');
   assert.equal(elements['#list-failed'].hidden, true, 'повтор нажат - ждём снова');
   assert.equal(elements['#list-loading'].hidden, false);
 
+
   /* A media server browses the way a volume does, so the page draws the same
      kind of list - but the names come from somewhere else. Keying the address
      off the kind alone would fetch the drive's files and show them under the
@@ -807,6 +813,30 @@ socket.emit('open');
   assert.equal(elements['#command-status'].textContent, '',
     'успешный список снимает жалобу на неудачный');
 
+  /* ".." out of an album lands on that album, not on the first folder of
+     the drive: the device names its row, and the page gives it the focus. */
+  pendingFetch.length = 0;
+  fetchCalls.length = 0;
+  sendEvent(socket, {
+    type: 'snapshot',
+    revision: 40,
+    capabilities: [
+      {id: 'internet_radio', label: 'Интернет-радио', list_kind: 'stations'},
+      {id: 'usb', label: 'USB-накопитель', list_kind: 'files'},
+    ],
+    active_source: 'usb',
+    player: usbPlayer(),
+    list: {kind: 'files', active_index: null, cursor_index: 2, path: '/usb0/Music',
+           revision: 40, has_parent: true},
+    wifi: {},
+  });
+  await respond({path: '/usb0/Music', revision: 40, has_parent: true, items: [
+    {index: 0, name: 'ABBA', kind: 'dir'},
+    {index: 1, name: 'Beatles', kind: 'dir'},
+    {index: 2, name: 'Madonna', kind: 'dir'},
+  ]});
+  const focused = documentRef.activeElement;
+  assert.ok(focused && focused.dataset.index === '2', 'фокус на папке, из которой вышли');
   console.log('web usb tests passed');
 })().catch((error) => {
   console.error(error);

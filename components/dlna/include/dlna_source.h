@@ -150,6 +150,11 @@ void dlna_source_set_resume(const char *server, const char *container, const cha
 bool dlna_source_start_saved(void);
 /* Which row is playing, or DLNA_SOURCE_ENTRY_MAX when none is. */
 size_t dlna_source_playing_index(void);
+
+/* After a leave, the row of the container it came out of - or of the server,
+ * back in the list of them - so the cursor can go there; DLNA_SOURCE_ENTRY_MAX
+ * once another listing has replaced that one, or when it is not in it. */
+size_t dlna_source_came_from_index(void);
 /* The length the server gave for the track last started, 0 when it gave none. */
 uint32_t dlna_source_playing_seconds(void);
 /* Whether the server takes a Range into the track last started. */

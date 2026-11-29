@@ -6613,6 +6613,12 @@ static void ui_reset_list_from_snapshot(const player_snapshot_t *snapshot)
      * they had just left. Only the cursor: the station is not marked as
      * playing, because it is not. */
     size_t cursor_hint = active_index;
+    /* Out of a folder or a container with "..": the cursor on the one just
+     * left, which is where the listener was. */
+    if (active_index == PLAYER_ITEM_NONE && (ui_list_shows_files() || ui_list_shows_dlna()) &&
+        snapshot->cursor_item_index < snapshot->item_count) {
+        cursor_hint = snapshot->cursor_item_index + ui_browser_row_offset();
+    }
     size_t last_station = PLAYER_ITEM_NONE;
     if (active_index == PLAYER_ITEM_NONE &&
         ui_player_state_source(&s_player_ui) == AUDIO_SOURCE_INTERNET_RADIO &&

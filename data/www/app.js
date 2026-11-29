@@ -1164,6 +1164,8 @@
     return {
       kind,
       active_index,
+      // The folder ".." came out of; brought into view, and given the focus.
+      cursor_index: Number.isSafeInteger(value.cursor_index) ? value.cursor_index : null,
       items: keep ? state.list.items : [],
       path: files ? safeString(value.path) : '',
       revision: Number.isSafeInteger(value.revision) ? value.revision : null,
@@ -1536,17 +1538,22 @@
      it until something else starts playing. */
   let revealedRow = '';
   function revealActiveRow() {
-    if (listItems.hidden || state.list.active_index === null) return;
-    const key = `${state.activeSource}|${state.list.revision}|${state.list.active_index}`;
+    const cursor = state.list.active_index === null && Number.isSafeInteger(state.list.cursor_index);
+    const target = cursor ? state.list.cursor_index : state.list.active_index;
+    if (listItems.hidden || target === null || target === undefined) return;
+    const key = `${state.activeSource}|${state.list.revision}|${target}`;
     if (key === revealedRow) return;
     const button = Array.from(listItems.querySelectorAll('button[data-index]'))
-      .find((node) => Number(node.dataset.index) === state.list.active_index);
+      .find((node) => Number(node.dataset.index) === target);
     // Not built yet: the rows come over REST after the snapshot; try again then.
     if (!button || typeof button.getBoundingClientRect !== 'function') return;
     const view = listItems.getBoundingClientRect();
     const row = button.getBoundingClientRect();
     if (view.height === 0) return;  // laid out yet: asked again on the next update
     revealedRow = key;
+    /* The way back into the folder just left is one Enter away, as it is one
+       press of the encoder on the panel. */
+    if (cursor && typeof button.focus === 'function') button.focus({preventScroll: true});
     if (row.top >= view.top && row.bottom <= view.bottom) return;
     // In the middle of the view, so the rows on either side of it show too.
     listItems.scrollTop += (row.top - view.top) - (view.height - row.height) / 2;

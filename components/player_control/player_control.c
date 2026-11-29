@@ -65,6 +65,10 @@ static atomic_int s_active_source = ATOMIC_VAR_INIT(AUDIO_SOURCE_NONE);
 // Which listing row the USB player is on. Unlike the radio, the player itself
 // has no notion of an index - it only knows a path - so the controller keeps it.
 static atomic_size_t s_files_item_index = ATOMIC_VAR_INIT(PLAYER_ITEM_NONE);
+/* The folder ".." came out of, as a row of the listing it went back to, and
+ * that listing's revision: any other listing has no such row. */
+static atomic_size_t s_files_cursor_index = ATOMIC_VAR_INIT(PLAYER_ITEM_NONE);
+static atomic_uint s_files_cursor_revision = ATOMIC_VAR_INIT(0U);
 /* Bumped whenever either listing is replaced - a directory read, or a playlist
  * saved from the web. The browser screen watches it to reset its cursor (the
  * path itself is truncated to PLAYER_NAME_MAX_LEN in the snapshot, so two deep
@@ -567,7 +571,17 @@ static void player_file_browse_up(void)
     }
     if (file_storage_read_directory(parent) != ESP_OK) return;
     atomic_store_explicit(&s_files_item_index, PLAYER_ITEM_NONE, memory_order_release);
-    atomic_fetch_add_explicit(&s_listing_revision, 1U, memory_order_release);
+    /* The cursor on the folder just left, not on the first row: a listener
+     * who went into an album to look and came back out was put at the top of
+     * the drive, and had to find the album again (forum, 2026-11-29). */
+    const char *left = strrchr(current, '/');
+    const size_t row = left == NULL ? PLAYER_ITEM_NONE : file_storage_find_entry(left + 1);
+    const unsigned int revision =
+        atomic_fetch_add_explicit(&s_listing_revision, 1U, memory_order_acq_rel) + 1U;
+    atomic_store_explicit(&s_files_cursor_index,
+                          row < file_storage_entry_count() ? row : PLAYER_ITEM_NONE,
+                          memory_order_release);
+    atomic_store_explicit(&s_files_cursor_revision, revision, memory_order_release);
 }
 
 // Runs on the USB playback task as it exits, so it may only hand the intent
@@ -2607,6 +2621,8 @@ void player_control_get_snapshot(player_snapshot_t *snapshot)
      * refuses a source whose bit is missing, so this one test covers all
      * three. */
     snapshot->capabilities = PLAYER_CAP_INTERNET_RADIO;
+    // Zero is a row; no source has a cursor row unless it says so below.
+    snapshot->cursor_item_index = PLAYER_ITEM_NONE;
     snapshot->usb_media = usb_storage_media();
     snapshot->sd_media = sd_storage_media();
     /* The sum of the two counters that can change a list under the browser:
@@ -2779,6 +2795,11 @@ void player_control_get_snapshot(player_snapshot_t *snapshot)
         snapshot->playback_state = player_playback_from_file(usb_status.state);
         snapshot->active_item_index =
             atomic_load_explicit(&s_files_item_index, memory_order_acquire);
+        snapshot->cursor_item_index =
+            atomic_load_explicit(&s_files_cursor_revision, memory_order_acquire) ==
+                    player_control_listing_revision()
+                ? atomic_load_explicit(&s_files_cursor_index, memory_order_acquire)
+                : PLAYER_ITEM_NONE;
         snapshot->item_count = file_storage_entry_count();
         // The directory being browsed takes the place the radio gives the
         // station name, and the file name the place of the ICY title.
@@ -2854,6 +2875,9 @@ void player_control_get_snapshot(player_snapshot_t *snapshot)
          * from. */
         const size_t row = dlna_source_playing_index();
         snapshot->active_item_index = row < DLNA_SOURCE_ENTRY_MAX ? row : PLAYER_ITEM_NONE;
+        const size_t came_from = dlna_source_came_from_index();
+        snapshot->cursor_item_index =
+            came_from < DLNA_SOURCE_ENTRY_MAX ? came_from : PLAYER_ITEM_NONE;
         snapshot->item_count = dlna_source_entry_count();
         snapshot->browse_has_parent = !dlna_source_at_root();
     } else {

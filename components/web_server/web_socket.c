@@ -260,6 +260,12 @@ static void write_list(web_json_writer_t *writer, const player_snapshot_t *playe
                                                                              : "\"stations\"");
     web_json_literal(writer, ",\"active_index\":");
     write_active_index(writer, player);
+    /* The folder ".." came out of, for the page to bring into view: not a
+     * mark, so only where nothing in the listing is playing. */
+    if (browsable && player->cursor_item_index < player->item_count) {
+        web_json_literal(writer, ",\"cursor_index\":");
+        web_json_format(writer, "%u", (unsigned)player->cursor_item_index);
+    }
     web_json_literal(writer, ",\"revision\":");
     web_json_format(writer, "%u", player->listing_revision);
     web_json_literal(writer, ",\"count\":");

@@ -68,6 +68,11 @@ static bool s_searching;
  * the pointer it is given until it asks for the next one - that is the
  * contract of internet_radio_track_source_fn. */
 static size_t s_playing = DLNA_SOURCE_ENTRY_MAX;
+/* The row of the container a leave came out of, in the listing it went back
+ * to; DLNA_SOURCE_ENTRY_MAX in any other. The id it is found by is kept here
+ * rather than on the caller's stack, which is the player task's. */
+static size_t s_came_from = DLNA_SOURCE_ENTRY_MAX;
+static char s_left_id[DLNA_OBJECT_ID_MAX];
 static char s_playing_url[DLNA_URL_MAX];
 static char s_playing_title[DLNA_TITLE_MAX];
 /* Copied like the two beside it: the listing moves on while a track plays, as
@@ -231,6 +236,7 @@ static esp_err_t read_current_container(void)
     s_staging = previous;
     s_entry_count = count;
     s_playing = DLNA_SOURCE_ENTRY_MAX;
+    s_came_from = DLNA_SOURCE_ENTRY_MAX;
     unlock();
     return ESP_OK;
 }
@@ -356,6 +362,7 @@ static void fill_server_list(void)
         ++s_entry_count;
     }
     s_playing = DLNA_SOURCE_ENTRY_MAX;
+    s_came_from = DLNA_SOURCE_ENTRY_MAX;
 }
 
 static bool apply_resume(void);
@@ -605,6 +612,7 @@ esp_err_t dlna_source_leave(void)
         unlock();
         return ESP_ERR_NOT_FOUND;
     }
+    snprintf(s_left_id, sizeof(s_left_id), "%s", dlna_browse_stack_id(&s_stack));
     if (!dlna_browse_stack_leave(&s_stack)) {
         /* At this server's root. With others to choose from, up is the list of
          * them rather than out of the source altogether. */
@@ -614,11 +622,32 @@ esp_err_t dlna_source_leave(void)
         }
         s_at_server_list = true;
         fill_server_list();
+        // Out of a server: its row in the list of them.
+        if (s_selected < s_entry_count) s_came_from = s_selected;
         unlock();
         return ESP_OK;
     }
     unlock();
-    return read_current_container();
+    const esp_err_t err = read_current_container();
+    if (err == ESP_OK) {
+        lock();
+        for (size_t index = 0U; index < s_entry_count; ++index) {
+            if (strcmp(s_entries[index].id, s_left_id) == 0) {
+                s_came_from = index;
+                break;
+            }
+        }
+        unlock();
+    }
+    return err;
+}
+
+size_t dlna_source_came_from_index(void)
+{
+    lock();
+    const size_t index = s_came_from;
+    unlock();
+    return index;
 }
 
 esp_err_t dlna_source_refresh(void)

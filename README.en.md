@@ -136,3 +136,18 @@ The full list of limits is in [Diagnostics and limits](doc/diagnostics.en.md).
 If jRadio is useful to you, you can support its development:
 
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/de4thpunch)
+
+## License
+
+The firmware, the web interface and the tools are under
+[PolyForm Noncommercial 1.0.0](LICENSE): you may use them, change them for
+yourself and publish your own versions, but not for commercial purposes, and
+keeping the line that names the author
+(`Required Notice: Copyright (c) 2026 Denis Zheleznov`).
+
+The flasher in `flasher/` is under the stricter
+[PolyForm Strict 1.0.0](flasher/LICENSE): you may use it, but not change it or
+publish it elsewhere.
+
+Third-party code - ESP-IDF, LVGL, the decoders, the libraries with a `LICENSE`
+file of their own - stays under its own license.

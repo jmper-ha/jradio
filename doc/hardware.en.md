@@ -292,7 +292,10 @@ the device and on the web. The row is there only with the pin set. It switches
 live, and the track plays on.
 
 - **One output plays.** While the sound is on S/PDIF, the DAC and the
-  amplifier are muted.
+  amplifier are muted. On the player screen an optical-socket mark stands
+  beside the volume speaker, the two of them orange-red - as the blue
+  Bluetooth mark does while a speaker has the sound. With a Bluetooth speaker
+  connected the sound goes to it, and the mark is its.
 - **No DAC at all is fine.** In the configurator the DAC is "none, S/PDIF
   only" (`AUDIO_DAC DAC_NONE` in `board_options.h`): the sound always goes to
   S/PDIF, and the settings have no switch. BCLK and LRCK are still needed with

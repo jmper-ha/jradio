@@ -109,6 +109,10 @@
 #define UI_COLOR_FM_STEREO 0xC9A227
 /* Bluetooth's own blue, for the rune beside the volume bar. */
 #define UI_COLOR_BLUETOOTH 0x3D9BFF
+/* The optical socket's light, for the S/PDIF rune there. Not the error's red:
+ * that one means "stop and read this", and a red mark by the volume would
+ * read as something wrong with the sound. */
+#define UI_COLOR_SPDIF 0xFF7043
 /* Only ever a warning; never decoration, so it stays out of the theme. */
 #define UI_COLOR_NOTICE 0xFFD54F
 /* A state that is a failure rather than a step: "Connection error" and nothing
@@ -458,7 +462,13 @@ static lv_obj_t *s_source_volume_icon;
 #ifdef UI_SRC_BT_ICON_X
 static lv_obj_t *s_source_bt_icon;
 #endif
-static bool s_source_to_speaker;
+/* Where the sound goes, as the rune beside the volume says it. */
+typedef enum {
+    UI_SOUND_OUT_LOCAL = 0,
+    UI_SOUND_OUT_BLUETOOTH,
+    UI_SOUND_OUT_SPDIF,
+} ui_sound_out_t;
+static ui_sound_out_t s_source_sound_out;
 /* The like mark, between the buffer reading and the volume. Only the rotor's
  * tracks have one, so it is hidden for every other source rather than shown
  * empty - an empty heart on a radio station would offer something the button
@@ -2813,20 +2823,33 @@ static void ui_update_footer(void)
     }
 
     /* Where the sound goes: the rune appears (or the speaker icon becomes
-     * it, on a shape with no room) while a Bluetooth speaker has it. Only on
-     * a change - this runs every pass. */
-    const bool to_speaker = bt_link_output_connected();
-    if (to_speaker != s_source_to_speaker) {
-        s_source_to_speaker = to_speaker;
+     * it, on a shape with no room) while a Bluetooth speaker has it, or while
+     * it goes out over S/PDIF. A speaker wins: it is what is heard, and the
+     * board stops S/PDIF while one has the bus. Only on a change - this runs
+     * every pass. */
+    const ui_sound_out_t sound_out = bt_link_output_connected() ? UI_SOUND_OUT_BLUETOOTH
+                                     : board_audio_spdif_active() ? UI_SOUND_OUT_SPDIF
+                                                                  : UI_SOUND_OUT_LOCAL;
+    if (sound_out != s_source_sound_out) {
+        s_source_sound_out = sound_out;
+        const lv_image_dsc_t *rune = sound_out == UI_SOUND_OUT_SPDIF ? &ui_feed_icon_spdif_16
+                                                                      : &ui_feed_icon_bluetooth_16;
+        const uint32_t colour = sound_out == UI_SOUND_OUT_BLUETOOTH ? UI_COLOR_BLUETOOTH
+                                : sound_out == UI_SOUND_OUT_SPDIF   ? UI_COLOR_SPDIF
+                                                                    : ui_hex(UI_ROLE_SECONDARY);
 #ifdef UI_SRC_BT_ICON_X
-        if (to_speaker) lv_obj_clear_flag(s_source_bt_icon, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(s_source_bt_icon, LV_OBJ_FLAG_HIDDEN);
+        if (sound_out != UI_SOUND_OUT_LOCAL) {
+            lv_image_set_src(s_source_bt_icon, rune);
+            lv_obj_set_style_image_recolor(s_source_bt_icon, lv_color_hex(colour), 0);
+            lv_obj_clear_flag(s_source_bt_icon, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_source_bt_icon, LV_OBJ_FLAG_HIDDEN);
+        }
 #else
         lv_image_set_src(s_source_volume_icon,
-                         to_speaker ? &ui_feed_icon_bluetooth_16 : &ui_feed_icon_volume_16);
+                         sound_out != UI_SOUND_OUT_LOCAL ? rune : &ui_feed_icon_volume_16);
 #endif
-        lv_obj_set_style_image_recolor(s_source_volume_icon,
-                                       lv_color_hex(to_speaker ? UI_COLOR_BLUETOOTH : ui_hex(UI_ROLE_SECONDARY)), 0);
+        lv_obj_set_style_image_recolor(s_source_volume_icon, lv_color_hex(colour), 0);
     }
 
     const uint8_t volume = board_audio_volume();
@@ -6177,9 +6200,9 @@ static void ui_create_source_screen(void)
     ui_paint(s_source_volume_icon, UI_PAINT_RECOLOR, UI_ROLE_SECONDARY, 0);
     lv_obj_set_style_image_recolor_opa(s_source_volume_icon, LV_OPA_COVER, 0);
 #ifdef UI_SRC_BT_ICON_X
-    /* Says where the sound is going while it goes to a Bluetooth speaker:
-     * the rune in Bluetooth's blue, and the speaker beside it in the same,
-     * so the pair reads as one mark. Hidden otherwise. */
+    /* Says where the sound is going while it goes to a Bluetooth speaker or
+     * out over S/PDIF: the rune in its colour, and the speaker beside it in
+     * the same, so the pair reads as one mark. Hidden otherwise. */
     s_source_bt_icon = lv_image_create(s_source_screen);
     lv_obj_remove_style_all(s_source_bt_icon);
     lv_image_set_src(s_source_bt_icon, &ui_feed_icon_bluetooth_16);

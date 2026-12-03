@@ -110,3 +110,4 @@ extern const lv_image_dsc_t ui_feed_icon_thunderstorm_16;
 extern const lv_image_dsc_t ui_feed_icon_thunderstorm_20;
 extern const lv_image_dsc_t ui_feed_icon_thunderstorm_24;
 extern const lv_image_dsc_t ui_feed_icon_thunderstorm_32;
+extern const lv_image_dsc_t ui_feed_icon_spdif_16;

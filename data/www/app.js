@@ -1341,7 +1341,11 @@
     Array.from(listItems.children).forEach((row) => {
       const button = row.children[0];
       if (!button || button.dataset.index === undefined) return;
-      const label = button.children[0];
+      /* By class, not by place: a station row starts with its picture's
+         tile, and its empty text matched nothing - the search found no
+         station at all, only files. */
+      const label = Array.from(button.children)
+        .find((child) => child.className === 'list-item-label');
       const text = label ? String(label.textContent).toLowerCase() : '';
       const match = query === '' || text.includes(query);
       row.hidden = !match;

@@ -474,6 +474,17 @@ socket.emit('open');
   // The station's picture in front of its name, from the device by its name.
   assert.deepEqual(icons(), ['/api/station-icon?file=s1.png']);
   assert.equal(elements['#list-title'].textContent, 'Станции');
+  // The search reads the name past the picture: it once read the empty tile
+  // and found no station at all.
+  elements['#list-search'].value = 'шокол';
+  elements['#list-search'].emit('input');
+  assert.equal(elements['#list-items'].children[0].hidden, false, 'a station is found by its name');
+  assert.equal(elements['#list-count'].textContent, '1/1');
+  elements['#list-search'].value = 'jazz';
+  elements['#list-search'].emit('input');
+  assert.equal(elements['#list-items'].children[0].hidden, true);
+  elements['#list-search'].value = '';
+  elements['#list-search'].emit('input');
 
   /* With no source selected the device still calls the list kind "stations"
      and serves the station catalogue. The device opens that list through its

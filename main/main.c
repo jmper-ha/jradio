@@ -155,13 +155,26 @@ static bool power_restore_quiet_wake(const device_settings_t *settings, bool set
     *handled = false;
     const esp_reset_reason_t reason = esp_reset_reason();
     const bool powered_on = reason == ESP_RST_POWERON || reason == ESP_RST_BROWNOUT;
+    /* Asleep at every power-on, a brownout included: power that comes back
+     * at night in flickers, or rising slowly, can start the chip as one, and
+     * the radio playing then is exactly what this was asked for against. */
+    const bool always_asleep =
+        settings_read && settings->power_restore == DEVICE_POWER_RESTORE_SLEEP;
     const power_mark_t mark = power_mark_read();
     const bool retry =
         mark == POWER_MARK_WAITING && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
     /* Never on a board with no way back: a power-on that went to sleep there
      * would be a radio that cannot be switched on again. */
-    if (!settings_read || !settings->power_restore || !board_deep_sleep_supported() ||
-        !(powered_on || retry)) {
+    if (!settings_read || settings->power_restore == DEVICE_POWER_RESTORE_OFF ||
+        !board_deep_sleep_supported() || !(powered_on || retry)) {
+        return false;
+    }
+    /* Checked again at every power-on, not only when the setting was chosen:
+     * the remote's Power key can have been forgotten on its page since. A
+     * radio that plays once is better than one that never wakes. */
+    if (always_asleep && !board_deep_sleep_sure_wake()) {
+        ESP_LOGW(TAG, "power on: nothing sure to wake it (no sleep button, no encoder on an "
+                      "RTC pin, no remote Power key); not sleeping");
         return false;
     }
     *handled = true;
@@ -186,10 +199,15 @@ static bool power_restore_quiet_wake(const device_settings_t *settings, bool set
         }
         clock_valid = device_clock_moment(&weekday, &hour, &minute, &second);
     }
+    const bool pause_mode = settings->timer_off == DEVICE_TIMER_OFF_PAUSE;
+    /* Asleep at power-on is the same sleep SmartStart sleeps after a power
+     * cut, alarm armed - or, with the timer set to pause, the same quiet
+     * start: whoever chose pause wants the board's power up. */
     const power_restore_action_t action =
-        power_restore_decide(true, true, mark, &settings->alarm, &settings->alarm_off,
-                             settings->timer_off == DEVICE_TIMER_OFF_PAUSE, clock_valid, weekday,
-                             hour, minute);
+        always_asleep ? (pause_mode ? POWER_RESTORE_QUIET : POWER_RESTORE_SLEEP)
+                      : power_restore_decide(true, true, mark, &settings->alarm,
+                                             &settings->alarm_off, pause_mode, clock_valid,
+                                             weekday, hour, minute);
     if (action == POWER_RESTORE_QUIET) {
         ESP_LOGI(TAG, "power back: its sound was off; starting nothing");
         power_restore_mark_quiet();
@@ -207,7 +225,8 @@ static bool power_restore_quiet_wake(const device_settings_t *settings, bool set
         wake_after = alarm_sleep_wake_after_seconds(&settings->alarm, clock_valid, weekday, hour,
                                                     minute, second);
         next = POWER_MARK_ASLEEP;
-        ESP_LOGI(TAG, "power back: it was asleep; sleeping on");
+        ESP_LOGI(TAG, "%s",
+                 always_asleep ? "power on: asleep, as set" : "power back: it was asleep; sleeping on");
     } else {
         /* No clock: the schedule cannot be read, or the alarm cannot be armed.
          * Asked again in a few minutes, still dark. */
@@ -216,7 +235,7 @@ static bool power_restore_quiet_wake(const device_settings_t *settings, bool set
     }
     power_mark_write(next);
     if (network) (void)wifi_provisioning_stop();
-    board_deep_sleep_cold(wake_after);  /* does not return */
+    board_deep_sleep_cold(wake_after, always_asleep);  /* does not return */
     return network;
 }
 

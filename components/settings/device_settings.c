@@ -308,7 +308,12 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         (void)parse_bool(value, &settings->feed_reverse);
     }
     if (read_value(&csv, "power_restore", value, sizeof(value))) {
-        (void)parse_bool(value, &settings->power_restore);
+        // "1" is SmartStart, as it was stored when that was all there was.
+        bool smart = false;
+        if (strcmp(value, "sleep") == 0) settings->power_restore = DEVICE_POWER_RESTORE_SLEEP;
+        else if (parse_bool(value, &smart) && smart) {
+            settings->power_restore = DEVICE_POWER_RESTORE_SMART;
+        }
     }
     if (read_value(&csv, "scroll", value, sizeof(value))) {
         if (strcmp(value, "left") == 0) settings->scroll = DEVICE_SCROLL_LEFT;
@@ -730,12 +735,14 @@ bool device_settings_set_feed_reverse(device_settings_t *settings, bool enabled)
     return true;
 }
 
-bool device_settings_set_power_restore(device_settings_t *settings, bool enabled)
+bool device_settings_set_power_restore(device_settings_t *settings,
+                                       device_power_restore_t power_restore)
 {
-    if (settings == NULL) return false;
-    if (settings->power_restore == enabled) return true;
-    if (!save_value(settings, "power_restore", enabled ? "1" : "0")) return false;
-    settings->power_restore = enabled;
+    if (settings == NULL || power_restore > DEVICE_POWER_RESTORE_SLEEP) return false;
+    if (settings->power_restore == power_restore) return true;
+    static const char *const k_names[] = {"0", "1", "sleep"};
+    if (!save_value(settings, "power_restore", k_names[power_restore])) return false;
+    settings->power_restore = power_restore;
     return true;
 }
 

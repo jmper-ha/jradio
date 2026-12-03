@@ -90,7 +90,7 @@
     {field: 'scroll', kind: 'choice', node: document.querySelector('#device-scroll')},
     {field: 'buffer_view', kind: 'choice', node: document.querySelector('#device-buffer-view')},
     {field: 'autoplay', kind: 'switch', node: document.querySelector('#device-autoplay')},
-    {field: 'power_restore', kind: 'switch', node: document.querySelector('#device-power-restore'),
+    {field: 'power_restore', kind: 'choice', node: document.querySelector('#device-power-restore'),
      row: document.querySelector('#device-power-restore-row'), gate: 'sleep'},
     {field: 'files_end', kind: 'choice', node: document.querySelector('#device-files-end')},
     {field: 'yandex_music', kind: 'switch', node: document.querySelector('#device-yandex'),
@@ -1263,6 +1263,22 @@
       const screensaver = document.querySelector('#device-screensaver');
       for (const option of Array.from((screensaver && screensaver.options) || [])) {
         if (option.value === 'weather') option.disabled = payload.weather === 'off';
+      }
+    }
+    /* Asleep at every power-on only where something is sure to wake it: on a
+       board with only a receiver, the remote's Power key has to be set, or
+       the radio would never come back. Before the values, like the weather
+       screen above; the device refuses it again at power-on all the same. */
+    if (typeof available.sleep_at_power_on === 'boolean') {
+      const powerRestore = document.querySelector('#device-power-restore');
+      for (const option of Array.from((powerRestore && powerRestore.options) || [])) {
+        if (option.value === 'sleep') option.disabled = !available.sleep_at_power_on;
+      }
+      const note = document.querySelector('#device-power-restore-note');
+      if (note) {
+        note.setAttribute('data-i18n', available.sleep_at_power_on
+          ? 'note.power_restore' : 'note.power_restore_no_sleep');
+        note.textContent = t(note.getAttribute('data-i18n'));
       }
     }
     for (const entry of deviceFields) {

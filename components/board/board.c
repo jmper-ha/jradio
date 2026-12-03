@@ -11,6 +11,7 @@
 #include "driver/rtc_io.h"
 #include "soc/soc_caps.h"
 #include "driver/spi_master.h"
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_err.h"
 #include "esp_lcd_panel_io.h"
@@ -2502,6 +2503,26 @@ bool board_deep_sleep_supported(void)
     return board_button_wakes() || board_remote_wakes();
 }
 
+/* The encoder's button, on a pad that can wake the chip. A wake source only
+ * for a sleep nobody asked for - see board_deep_sleep_cold() - where it is the
+ * way back that cannot be lost; everywhere else a knock on the knob in the
+ * dark would switch the radio on. */
+static bool board_encoder_button_wakes(void)
+{
+    const int8_t pin = wiring()->encoder_button;
+    return pin >= 0 && pin < SOC_RTCIO_PIN_COUNT;
+}
+
+/* Kept through the sleeps that follow a cold one - an infrared wake slept
+ * through, the alarm's hops - and dropped by any sleep the user asked for. */
+static RTC_DATA_ATTR bool s_encoder_wakes;
+
+bool board_deep_sleep_sure_wake(void)
+{
+    return board_button_wakes() || board_encoder_button_wakes() ||
+           (board_remote_wakes() && remote_control_power_bound());
+}
+
 /* The wake sources, armed the same way on both paths into the sleep: the
  * button's pull-up has to be the RTC pad's own - the digital pad's is gone the
  * instant the chip sleeps, and the input would float and wake on noise - and
@@ -2514,6 +2535,12 @@ static void board_arm_wake_sources(uint32_t wake_after_seconds)
         (void)rtc_gpio_pullup_en(button);
         (void)rtc_gpio_pulldown_dis(button);
         mask |= 1ULL << button;
+    }
+    if (s_encoder_wakes && board_encoder_button_wakes()) {
+        const gpio_num_t knob = (gpio_num_t)wiring()->encoder_button;
+        (void)rtc_gpio_pullup_en(knob);
+        (void)rtc_gpio_pulldown_dis(knob);
+        mask |= 1ULL << knob;
     }
     if (board_remote_wakes()) {
         /* The receiver's output idles high and drops for every mark, so the
@@ -2553,6 +2580,8 @@ bool board_woke_by_remote(void)
      * receiver saw at the same moment. */
     const int8_t button = wiring()->button_sleep;
     if (button >= 0 && (pins & (1ULL << button))) return false;
+    const int8_t knob = wiring()->encoder_button;
+    if (s_encoder_wakes && knob >= 0 && (pins & (1ULL << knob))) return false;
     return (pins & (1ULL << wiring()->ir_receiver)) != 0U;
 }
 
@@ -2587,8 +2616,9 @@ static void board_backlight_hold_off(bool pwm)
     gpio_deep_sleep_hold_en();
 }
 
-void board_deep_sleep_cold(uint32_t wake_after_seconds)
+void board_deep_sleep_cold(uint32_t wake_after_seconds, bool encoder_wakes)
 {
+    s_encoder_wakes = encoder_wakes;
     /* The panel's light too: with nobody driving its pin, a module's own
      * pull-up lit an empty panel all night on the bench. */
     board_backlight_hold_off(false);
@@ -2605,6 +2635,7 @@ void board_deep_sleep_cold(uint32_t wake_after_seconds)
 
 void board_deep_sleep(uint32_t wake_after_seconds)
 {
+    s_encoder_wakes = false;
     if (!board_deep_sleep_supported()) {
         ESP_LOGW(TAG, "deep sleep with no button or receiver to wake it: reset or power brings it back");
     }

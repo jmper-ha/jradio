@@ -371,7 +371,10 @@ static void test_apply_writes_through_to_the_file(void)
     assert(parse_one("{\"field\":\"feed_reverse\",\"value\":true}", &tone_change));
     assert(tone_change.field == WEB_SETTINGS_FIELD_FEED_REVERSE);
     assert(web_settings_apply(&settings, &tone_change));
-    assert(parse_one("{\"field\":\"power_restore\",\"value\":true}", &tone_change));
+    assert(!parse_one("{\"field\":\"power_restore\",\"value\":true}", &tone_change));
+    assert(parse_one("{\"field\":\"power_restore\",\"value\":\"sleep\"}", &tone_change));
+    assert(tone_change.value == DEVICE_POWER_RESTORE_SLEEP);
+    assert(parse_one("{\"field\":\"power_restore\",\"value\":\"smart\"}", &tone_change));
     assert(tone_change.field == WEB_SETTINGS_FIELD_POWER_RESTORE);
     assert(web_settings_apply(&settings, &tone_change));
 
@@ -408,7 +411,7 @@ static void test_apply_writes_through_to_the_file(void)
     assert(reloaded.spdif_output);
     assert(!reloaded.soft_start);
     assert(reloaded.feed_reverse);
-    assert(reloaded.power_restore);
+    assert(reloaded.power_restore == DEVICE_POWER_RESTORE_SMART);
     char nothing[8];
     assert(!settings_csv_get(test_path, "openweathermap_key", nothing, sizeof(nothing)));
 
@@ -473,7 +476,7 @@ static void test_document_names_what_the_build_has(void)
     // A build without Yandex Music or a media server says so, so the page
     // drops those rows rather than offering switches behind which there is
     // nothing.
-    assert(strstr(document, "\"yandex_music\":false,\"dlna\":false,\"bt_output\":false,\"remote\":false,\"fm\":false,\"spdif\":false,\"sleep\":false}") != NULL);
+    assert(strstr(document, "\"yandex_music\":false,\"dlna\":false,\"bt_output\":false,\"remote\":false,\"fm\":false,\"spdif\":false,\"sleep\":false,\"sleep_at_power_on\":false}") != NULL);
     /* The remote's part of the frame: no receiver, nothing armed, and a
        revision the page compares to know when to fetch the table. */
     assert(strstr(document, "\"remote_learning\":null,\"remote_revision\":0") != NULL);
@@ -509,8 +512,9 @@ static void test_document_names_what_the_build_has(void)
     assert(strstr(document, "\"spdif_output\":false") != NULL);
     assert(strstr(document, "\"soft_start\":true") != NULL);
     assert(strstr(document, "\"feed_reverse\":false") != NULL);
-    assert(strstr(document, "\"power_restore\":false") != NULL);
+    assert(strstr(document, "\"power_restore\":\"off\"") != NULL);
     assert(strstr(document, "\"sleep\":false") != NULL);
+    assert(strstr(document, "\"sleep_at_power_on\":false") != NULL);
     assert(strstr(document, "\"tone_min\":-12") != NULL);
     assert(strstr(document, "\"tone_max\":12") != NULL);
 
@@ -616,7 +620,10 @@ static void test_view_comparison_notices_every_field(void)
     other.autoplay = !base.autoplay;
     assert(!web_settings_view_equal(&base, &other));
     other = base;
-    other.power_restore = !base.power_restore;
+    other.power_restore = (uint8_t)(base.power_restore + 1U);
+    assert(!web_settings_view_equal(&base, &other));
+    other = base;
+    other.sleep_at_power_on_available = !base.sleep_at_power_on_available;
     assert(!web_settings_view_equal(&base, &other));
     other = base;
     other.sleep_available = !base.sleep_available;

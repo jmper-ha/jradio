@@ -1140,8 +1140,9 @@ static void test_tone_and_loudness_persist(void)
     // Not tone at all, but a switch kept the same way: off until turned on.
     assert(!settings.feed_reverse);
     assert(device_settings_set_feed_reverse(&settings, true));
-    assert(!settings.power_restore);
-    assert(device_settings_set_power_restore(&settings, true));
+    assert(settings.power_restore == DEVICE_POWER_RESTORE_OFF);
+    assert(device_settings_set_power_restore(&settings, DEVICE_POWER_RESTORE_SMART));
+    assert(!device_settings_set_power_restore(&settings, (device_power_restore_t)3));
     // The output too: the DAC until S/PDIF is asked for.
     assert(!settings.spdif_output);
     assert(device_settings_set_spdif_output(&settings, true));
@@ -1161,7 +1162,16 @@ static void test_tone_and_loudness_persist(void)
     assert(reloaded.loudness == DEVICE_LOUDNESS_MEDIUM && reloaded.loudness_treble);
     assert(reloaded.level_normalize);
     assert(reloaded.feed_reverse);
-    assert(reloaded.power_restore);
+    assert(reloaded.power_restore == DEVICE_POWER_RESTORE_SMART);
+    // SmartStart is still the "1" it was written as when it was a switch.
+    char kept[8];
+    assert(settings_csv_get(test_path, "power_restore", kept, sizeof(kept)));
+    assert(strcmp(kept, "1") == 0);
+    assert(device_settings_set_power_restore(&settings, DEVICE_POWER_RESTORE_SLEEP));
+    device_settings_t asleep;
+    assert(device_settings_init_at(&asleep, test_path));
+    assert(asleep.power_restore == DEVICE_POWER_RESTORE_SLEEP);
+    assert(device_settings_set_power_restore(&settings, DEVICE_POWER_RESTORE_SMART));
     assert(reloaded.spdif_output);
     assert(!reloaded.soft_start);
     char value[16];

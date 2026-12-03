@@ -372,6 +372,15 @@ bool remote_control_power_frame(uint32_t *bits)
     return bound && ir_code_nec_frame(&power, bits);
 }
 
+bool remote_control_power_bound(void)
+{
+    if (!board_has_ir() || load_once() != ESP_OK) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const bool bound = s_map.bound[REMOTE_POWER];
+    xSemaphoreGive(s_lock);
+    return bound;
+}
+
 bool remote_control_wake_check(void)
 {
     if (!board_has_ir()) return false;

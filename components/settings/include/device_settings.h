@@ -33,6 +33,17 @@ typedef enum {
  * stop there, go round to the first one again, or go on into the next folder
  * of the drive. Stop is what it always did, and stays the default - a device
  * that goes quiet at the end of an album is the one nobody is surprised by. */
+/* What a power-on does - see power_restore below. */
+typedef enum {
+    DEVICE_POWER_RESTORE_OFF = 0,
+    // SmartStart: carry on as before the power cut.
+    DEVICE_POWER_RESTORE_SMART,
+    /* Asleep at every power-on, so a power back at night does not start the
+     * radio aloud. Asked for on the forum. A brownout too: power coming back
+     * in flickers can start the chip as one. */
+    DEVICE_POWER_RESTORE_SLEEP,
+} device_power_restore_t;
+
 typedef enum {
     DEVICE_FILES_END_STOP = 0,
     DEVICE_FILES_END_REPEAT,
@@ -294,8 +305,10 @@ typedef struct {
      * it played - or, with the alarm and the switch-off both set, as their
      * schedule says. Only a board that can wake again offers it: on any other
      * a power-on that went back to sleep would never come back. Off by
-     * default, since a plain power-on then stops being a way to wake it. */
-    bool power_restore;
+     * default, since a plain power-on then stops being a way to wake it.
+     * Or asleep at every power-on whatever went before: see
+     * device_power_restore_t. */
+    device_power_restore_t power_restore;
     /* Whether Yandex Music appears on the home screen. Stored whatever the
      * firmware was built with - this layer does not know about build options,
      * and a card moved into a build that has the feature should find the
@@ -419,7 +432,8 @@ bool device_settings_set_flip_horizontal_value(device_settings_t *settings, int 
 bool device_settings_set_invert_colors(device_settings_t *settings, bool enabled);
 bool device_settings_set_invert_colors_value(device_settings_t *settings, int value);
 bool device_settings_set_autoplay(device_settings_t *settings, bool enabled);
-bool device_settings_set_power_restore(device_settings_t *settings, bool enabled);
+bool device_settings_set_power_restore(device_settings_t *settings,
+                                       device_power_restore_t power_restore);
 bool device_settings_set_yandex_music(device_settings_t *settings, bool enabled);
 bool device_settings_set_dlna(device_settings_t *settings, bool enabled);
 bool device_settings_set_bt_output(device_settings_t *settings, bool enabled);

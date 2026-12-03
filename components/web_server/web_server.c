@@ -1502,6 +1502,7 @@ void web_server_fill_remote(struct web_settings_view *view)
     // Without a DAC it is the only output, and nothing to switch.
     view->spdif_available = board_has_spdif() && board_has_dac();
     view->sleep_available = board_deep_sleep_supported();
+    view->sleep_at_power_on_available = board_deep_sleep_sure_wake();
     remote_function_t learning = REMOTE_FUNCTION_COUNT;
     if (board_has_ir()) remote_control_snapshot(NULL, &learning);
     view->remote_learning = learning == REMOTE_FUNCTION_COUNT ? -1 : (int)learning;

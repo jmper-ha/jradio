@@ -46,6 +46,8 @@ bool remote_control_wake_check(void);
  * to a key that is not NEC - raw keys are hashes of pulse trains, which the
  * stub cannot take. */
 bool remote_control_power_frame(uint32_t *bits);
+// Power bound to any key at all, NEC or raw: the boot's check reads both.
+bool remote_control_power_bound(void);
 
 /* The web page's side. */
 bool remote_control_learn(remote_function_t function);

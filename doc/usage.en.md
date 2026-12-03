@@ -378,10 +378,32 @@ the screen stays lit at night too; the screensaver's brightness dims it.
 ### SmartStart: after a power cut
 
 Normally power coming on is switching on: the radio boots even if it was
-asleep before the cut. With SmartStart (web settings, the "Device" section)
-it carries on as it was - for a radio that switches an amplifier through the
-peripheral power switch by its alarm and switch-off, and must not switch it
-on at night after an outage.
+asleep before the cut. In the web settings, the "Device" section, the "At
+power-on" row changes that:
+
+- **"Switch on"** - as usual.
+- **SmartStart** - carry on as it was, see below. For a radio that switches
+  an amplifier through the peripheral power switch by its alarm and
+  switch-off, and must not switch it on at night after an outage.
+- **"Sleep"** - after every power-on the radio sleeps, whatever it did before
+  the cut, and wakes by the Sleep button, a press of the encoder, the
+  remote's Power key or the alarm. The encoder wakes it only in this mode and
+  only with its button on GPIO 0-21: a way back that cannot be lost. So that power coming back at night does not start it aloud. In the
+  "Only stop the sound" mode silence takes the place of sleep, as with
+  SmartStart. A brownout reset sleeps too: power lost in the evening while it
+  played and back at night in flickers can start the radio that way. If the
+  supply sags on loud passages the radio will fall asleep from it - a
+  stronger supply is the cure then.
+
+  "Sleep" can be chosen only where something can wake the radio: the Sleep
+  button, the encoder on GPIO 0-21, or a remote with its Power key set. No
+  other key of the remote wakes it, and without any of these it would never
+  come back:
+  reset and power both put it to sleep again, and the setting outlives a
+  reflash. So the radio checks this at every power-on and, if the Power key
+  has since been forgotten on the remote page, switches on as usual.
+
+What follows is how SmartStart works.
 
 - **The alarm and the switch-off both enabled** - the schedule decides:
   whichever of the two came last. The alarm - the radio plays; the switch-off
@@ -403,7 +425,7 @@ sleeps and tries again every five minutes. All that time the screen is dark
 and the peripheral switch is closed.
 
 The setting is offered only on a board that something can wake: the Sleep
-button or the remote. With it **the reset button no longer wakes** a sleeping
+button or the remote. With SmartStart and "Sleep" **the reset button no longer wakes** a sleeping
 radio - to the firmware it looks like power coming on. That goes for flashing
 over the UART cable too: the radio may go straight to sleep afterwards. The
 Sleep button or the remote wakes it.

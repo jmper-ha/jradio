@@ -32,6 +32,13 @@ void board_peripheral_power(bool on);
  * sleep timer and the switch-off alarm, and is woken by the alarm's timer,
  * reset or the power. */
 bool board_deep_sleep_supported(void);
+/* Whether the board is sure to be woken again from a sleep nobody asked for -
+ * SmartStart's "asleep at every power-on": by the sleep button, the
+ * encoder's button, or a remote whose Power key is bound. A receiver alone is not enough: every
+ * other key is slept through, and a radio asleep at every power-on with no
+ * Power key would never come back - reset and the power both put it to sleep
+ * again, and its settings outlive an app flash. */
+bool board_deep_sleep_sure_wake(void);
 /* Cuts the peripherals, arms BUTTON_SLEEP_GPIO - F1 - as the wake source and
  * sleeps.
  *
@@ -51,7 +58,10 @@ void board_deep_sleep_again(uint32_t wake_after_seconds);
 /* The same, from a board the power has just come back to: nothing holds the
  * peripheral rail yet - the hold of the last sleep went with the power - so
  * it is driven off and held first. Does not return. */
-void board_deep_sleep_cold(uint32_t wake_after_seconds);
+/* `encoder_wakes`: the encoder's button wakes it too, for as long as it
+ * sleeps - for "asleep at every power-on", where nobody chose this sleep
+ * and one more way back is worth the knob being live in the dark. */
+void board_deep_sleep_cold(uint32_t wake_after_seconds, bool encoder_wakes);
 /* True when this boot was started by the infrared receiver's pin and not the
  * button - which says a remote sent something, not yet that it was ours. */
 bool board_woke_by_remote(void);

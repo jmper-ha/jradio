@@ -86,7 +86,7 @@ const ids = [
   'yandex-stations-empty',
   'device-status', 'device-language', 'device-home-screen', 'device-home-screen-row',
   'device-feed-reverse', 'device-feed-reverse-row',
-  'device-power-restore', 'device-power-restore-row',
+  'device-power-restore', 'device-power-restore-row', 'device-power-restore-note',
   'device-scroll', 'device-buffer-view', 'device-files-end',
   'device-autoplay', 'device-yandex', 'device-yandex-row',
   'device-dlna', 'device-dlna-row',
@@ -201,7 +201,7 @@ let remoteFetches = 0;
 // that ignored the document entirely would still look right against them.
 let settingsReply = {
   language: 'ru', home_screen: 'text', feed_reverse: false, scroll: 'bounce', buffer_view: 'graph',
-  autoplay: false, power_restore: false, files_end: 'repeat',
+  autoplay: false, power_restore: 'off', files_end: 'repeat',
   yandex_music: true, dlna: false, flip_vertical: false, flip_horizontal: true,
   invert_colors: true, volume_step: 7, theme: 'custom',
   tone_bass: 4, tone_treble: -3, loudness: 'off', loudness_treble: true, tone_min: -12, tone_max: 12,
@@ -1163,15 +1163,25 @@ function lastYandexTimer() {
       .at(-1).options.body),
     {field: 'feed_reverse', value: true});
   assert.equal(elements['#device-feed-reverse'].checked, true);
-  /* A board that can wake again offers the power-cut switch, and it posts a
-     bool too. */
-  settingsReply = {...settingsReply, available: {...settingsReply.available, sleep: true}};
+  /* A board that can wake again offers the power-on choice. Asleep at every
+     power-on only where something is sure to wake it: a receiver with no
+     Power key set would leave a radio that never comes back. */
+  const powerOptions = ['off', 'smart', 'sleep'].map((value) => ({value, disabled: false}));
+  elements['#device-power-restore'].options = powerOptions;
+  settingsReply = {...settingsReply,
+                   available: {...settingsReply.available, sleep: true, sleep_at_power_on: false}};
   elements['#device-home-screen'].emit('change');
   await settle();
   assert.equal(elements['#device-power-restore-row'].hidden, false);
-  assert.equal(elements['#device-power-restore'].checked, false);
-  settingsReply = {...settingsReply, power_restore: true};
-  elements['#device-power-restore'].checked = true;
+  assert.equal(elements['#device-power-restore'].value, 'off');
+  assert.equal(powerOptions[2].disabled, true);
+  assert.match(elements['#device-power-restore-note'].textContent, /недоступно/);
+  settingsReply = {...settingsReply, available: {...settingsReply.available, sleep_at_power_on: true}};
+  elements['#device-home-screen'].emit('change');
+  await settle();
+  assert.equal(powerOptions[2].disabled, false);
+  settingsReply = {...settingsReply, power_restore: 'sleep'};
+  elements['#device-power-restore'].value = 'sleep';
   elements['#device-power-restore'].emit('change');
   await settle();
   assert.deepEqual(
@@ -1179,10 +1189,11 @@ function lastYandexTimer() {
                                            call.options &&
                                            call.options.method === 'POST')
       .at(-1).options.body),
-    {field: 'power_restore', value: true});
-  assert.equal(elements['#device-power-restore'].checked, true);
-  settingsReply = {...settingsReply, power_restore: false,
-                   available: {...settingsReply.available, sleep: false}};
+    {field: 'power_restore', value: 'sleep'});
+  assert.equal(elements['#device-power-restore'].value, 'sleep');
+  settingsReply = {...settingsReply, power_restore: 'off',
+                   available: {...settingsReply.available, sleep: false,
+                               sleep_at_power_on: false}};
   /* The S/PDIF switch only on a board with the output, and a bool when it is
      there. */
   assert.equal(elements['#device-spdif-block'].hidden, true);

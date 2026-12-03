@@ -161,7 +161,8 @@ typedef struct web_settings_view {
     uint8_t language;
     uint8_t home_screen;
     bool feed_reverse;
-    bool power_restore;
+    // device_power_restore_t: 0 off, 1 SmartStart, 2 asleep at power-on.
+    uint8_t power_restore;
     uint8_t scroll;
     uint8_t buffer_view;
     uint8_t files_end;
@@ -235,6 +236,9 @@ typedef struct web_settings_view {
      * the power-cut switch needs before it can be offered. Filled by the
      * same caller. */
     bool sleep_available;
+    /* A way back that is sure to work, which asleep at every power-on needs
+     * before it can be offered: see board_deep_sleep_sure_wake(). */
+    bool sleep_at_power_on_available;
     int remote_learning;
     uint32_t remote_revision;
 } web_settings_view_t;

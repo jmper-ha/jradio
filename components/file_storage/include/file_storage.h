@@ -119,6 +119,10 @@ bool file_storage_current_path(char *out, size_t out_size);
 // track.
 size_t file_storage_next_file(size_t from);
 
+// file_browser_dir_walk() on the open listing. END when it cannot be read.
+file_browser_walk_t file_storage_walk(const char *after, size_t *index, char *path,
+                                      size_t path_size);
+
 // The other direction, for the previous-track key: the last playable file
 // before `before`, and the same "past the end" answer when there is none.
 size_t file_storage_previous_file(size_t before);

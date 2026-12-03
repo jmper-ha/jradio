@@ -4436,6 +4436,8 @@ static void ui_settings_row_text(const ui_settings_row_t *row, char *text, size_
         ui_settings_field(text, text_size, DEVICE_TEXT_ROW_FILES_END,
                           s_device_settings.files_end == DEVICE_FILES_END_REPEAT
                               ? DEVICE_TEXT_FILES_END_REPEAT
+                          : s_device_settings.files_end == DEVICE_FILES_END_NEXT_FOLDER
+                              ? DEVICE_TEXT_FILES_END_NEXT_FOLDER
                               : DEVICE_TEXT_FILES_END_STOP);
         break;
     case UI_SETTINGS_ROW_WEATHER_FIELD:
@@ -5006,7 +5008,10 @@ static void ui_adopt_speaker(void)
  * so it is handed over whenever it may have moved. */
 static void ui_apply_files_end(void)
 {
-    player_control_set_files_repeat(s_device_settings.files_end == DEVICE_FILES_END_REPEAT);
+    player_control_set_files_end(
+        s_device_settings.files_end == DEVICE_FILES_END_REPEAT        ? PLAYER_FILES_END_REPEAT
+        : s_device_settings.files_end == DEVICE_FILES_END_NEXT_FOLDER ? PLAYER_FILES_END_NEXT_FOLDER
+                                                                      : PLAYER_FILES_END_STOP);
 }
 
 /* The tone controls, loudness and levelling, as the settings say. The board
@@ -5520,10 +5525,12 @@ static void ui_settings_change_selected(void)
                                                !s_device_settings.autoplay);
         break;
     case UI_SETTINGS_ROW_FILES_END_FIELD:
+        // Stop, start over, next folder, and round again.
         changed = device_settings_set_files_end(
-            &s_device_settings, s_device_settings.files_end == DEVICE_FILES_END_REPEAT
-                                    ? DEVICE_FILES_END_STOP
-                                    : DEVICE_FILES_END_REPEAT);
+            &s_device_settings,
+            s_device_settings.files_end == DEVICE_FILES_END_STOP     ? DEVICE_FILES_END_REPEAT
+            : s_device_settings.files_end == DEVICE_FILES_END_REPEAT ? DEVICE_FILES_END_NEXT_FOLDER
+                                                                     : DEVICE_FILES_END_STOP);
         if (changed) ui_apply_files_end();
         break;
     case UI_SETTINGS_ROW_YANDEX_FIELD:

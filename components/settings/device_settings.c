@@ -318,8 +318,11 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         if (strcmp(value, "graph") == 0) settings->buffer_view = DEVICE_BUFFER_VIEW_GRAPH;
         else if (strcmp(value, "text") != 0) settings->buffer_view = DEVICE_BUFFER_VIEW_TEXT;
     }
-    if (read_value(&csv, "files_end", value, sizeof(value)) && strcmp(value, "repeat") == 0) {
-        settings->files_end = DEVICE_FILES_END_REPEAT;
+    if (read_value(&csv, "files_end", value, sizeof(value))) {
+        if (strcmp(value, "repeat") == 0) settings->files_end = DEVICE_FILES_END_REPEAT;
+        else if (strcmp(value, "next_folder") == 0) {
+            settings->files_end = DEVICE_FILES_END_NEXT_FOLDER;
+        }
     }
     /* A zone this build does not have leaves the default standing rather than
      * an empty string: an unset TZ is UTC, and a clock three hours out with no
@@ -757,11 +760,20 @@ bool device_settings_set_buffer_view(device_settings_t *settings,
     return true;
 }
 
+const char *device_settings_files_end_name(device_files_end_t files_end)
+{
+    switch (files_end) {
+    case DEVICE_FILES_END_REPEAT: return "repeat";
+    case DEVICE_FILES_END_NEXT_FOLDER: return "next_folder";
+    case DEVICE_FILES_END_STOP:
+    default: return "stop";
+    }
+}
+
 bool device_settings_set_files_end(device_settings_t *settings, device_files_end_t files_end)
 {
-    if (settings == NULL || files_end > DEVICE_FILES_END_REPEAT) return false;
-    if (!save_value(settings, "files_end",
-                    files_end == DEVICE_FILES_END_REPEAT ? "repeat" : "stop")) {
+    if (settings == NULL || files_end > DEVICE_FILES_END_NEXT_FOLDER) return false;
+    if (!save_value(settings, "files_end", device_settings_files_end_name(files_end))) {
         return false;
     }
     settings->files_end = files_end;

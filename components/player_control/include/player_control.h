@@ -97,11 +97,16 @@ bool player_control_track_progress(uint32_t *elapsed_seconds, uint32_t *total_se
  * up at any byte. What the panel and the page offer the scrubber on. */
 bool player_control_track_seekable(void);
 
-/* What the file player does when the last track of a folder has played: go
- * round to the first one (true) or stop (false, the default). The setting is
- * the UI task's; it hands the value over at boot and whenever it may have
- * changed. */
-void player_control_set_files_repeat(bool repeat);
+/* What the file player does when the last track of a folder has played: stop
+ * (the default), go round to the first one, or go on into the next folder -
+ * see file_browser_dir_walk(). The setting is the UI task's; it hands the
+ * value over at boot and whenever it may have changed. */
+typedef enum {
+    PLAYER_FILES_END_STOP = 0,
+    PLAYER_FILES_END_REPEAT,
+    PLAYER_FILES_END_NEXT_FOLDER,
+} player_files_end_t;
+void player_control_set_files_end(player_files_end_t files_end);
 
 /* The FM frequency to tune to when the source is chosen, in kHz: the one in
  * settings.csv, handed over at boot by the UI task that owns the file. From

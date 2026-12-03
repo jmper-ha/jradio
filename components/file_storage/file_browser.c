@@ -437,3 +437,39 @@ bool file_browser_path_parent(const char *path, char *out, size_t out_size)
     out[length] = '\0';
     return true;
 }
+
+file_browser_walk_t file_browser_dir_walk(const file_browser_dir_t *dir, const char *after,
+                                          size_t *index, char *path, size_t path_size)
+{
+    if (dir == NULL || index == NULL || path == NULL || path_size == 0U ||
+        dir->listing == FILE_BROWSER_LISTING_PLAYLIST) {
+        return FILE_BROWSER_WALK_END;
+    }
+    if (after == NULL) {
+        const size_t first = file_browser_dir_next_file(dir, 0U);
+        if (first < dir->count) {
+            *index = first;
+            return FILE_BROWSER_WALK_PLAY;
+        }
+    }
+    // Folders sort first, so the walk over them stops at the first row that
+    // is not one.
+    for (size_t i = 0U; i < dir->count; ++i) {
+        const file_browser_entry_t *entry = &dir->entries[i];
+        if (entry->kind != FILE_BROWSER_ENTRY_DIRECTORY) break;
+        if (after != NULL && after[0] != '\0') {
+            // The sort's tie-break too, or of "Live" and "live" the second
+            // would never be reached.
+            int order = compare_names(entry->name, after);
+            if (order == 0) order = strcmp(entry->name, after);
+            if (order <= 0) continue;
+        }
+        // A name that will not make a path is passed over rather than ending
+        // the walk: the folders after it are still there to play.
+        if (file_browser_path_child(dir->path, entry->name, path, path_size)) {
+            return FILE_BROWSER_WALK_DOWN;
+        }
+    }
+    return file_browser_path_parent(dir->path, path, path_size) ? FILE_BROWSER_WALK_UP
+                                                                  : FILE_BROWSER_WALK_END;
+}

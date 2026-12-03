@@ -756,6 +756,7 @@
     'settings.files_end': ['Конец папки', 'End of folder'],
     'settings.files_end_stop': ['Стоп', 'Stop'],
     'settings.files_end_repeat': ['Сначала', 'Start over'],
+    'settings.files_end_next_folder': ['Следующая папка', 'Next folder'],
     'settings.yandex': ['Яндекс Музыка', 'Yandex Music'],
     'settings.timezone': ['Часовой пояс', 'Time zone'],
     'settings.ntp': ['Сервер времени', 'Time server'],

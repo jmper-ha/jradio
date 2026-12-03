@@ -476,9 +476,9 @@ static bool player_file_start_first(void)
     return true;
 }
 
-/* See player_control_set_files_repeat(). Read on this task when a track
- * ends, written by the UI task. */
-static atomic_bool s_files_repeat = ATOMIC_VAR_INIT(false);
+/* See player_control_set_files_end(). Read on this task when a track ends,
+ * written by the UI task. */
+static atomic_uint s_files_end = ATOMIC_VAR_INIT(PLAYER_FILES_END_STOP);
 /* When the folder last went round, in ticks. A folder whose every track ends
  * the moment it starts - nothing but files that decode to no sound - would
  * otherwise go round for ever with nothing to hear; a round shorter than this
@@ -487,9 +487,64 @@ static atomic_bool s_files_repeat = ATOMIC_VAR_INIT(false);
 static TickType_t s_files_round_tick;
 static bool s_files_round_seen;
 
-void player_control_set_files_repeat(bool repeat)
+void player_control_set_files_end(player_files_end_t files_end)
 {
-    atomic_store_explicit(&s_files_repeat, repeat, memory_order_relaxed);
+    atomic_store_explicit(&s_files_end, (unsigned int)files_end, memory_order_relaxed);
+}
+
+/* Folders a walk may open before it gives up: a drive of a thousand empty
+ * folders is not a reason to hold this task for a minute. */
+#define PLAYER_FILES_WALK_MAX_STEPS 256U
+
+/* The next folder's first track, for "End of folder: next folder". The walk
+ * moves the one listing from folder to folder, so the screen follows the
+ * music into the folder it finds. True when a track was started; otherwise
+ * the listing is put back on the folder that ended.
+ *
+ * Its paths are 2.3 KB and this task's stack is the tightest on the device,
+ * so they are a PSRAM block for the length of the walk. */
+static bool player_file_walk_on(void)
+{
+    const size_t size = 2U * FILE_BROWSER_PATH_MAX_LEN + FILE_BROWSER_NAME_MAX_LEN;
+    char *path = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (path == NULL) path = heap_caps_malloc(size, MALLOC_CAP_INTERNAL);
+    if (path == NULL) return false;
+    char *left = path + FILE_BROWSER_PATH_MAX_LEN;
+    char *after = left + FILE_BROWSER_PATH_MAX_LEN;
+    after[0] = '\0';
+    bool entered = false;
+    bool played = false;
+    for (unsigned int step = 0U; step < PLAYER_FILES_WALK_MAX_STEPS; ++step) {
+        size_t index = 0U;
+        const file_browser_walk_t walk =
+            file_storage_walk(entered ? NULL : after, &index, path, FILE_BROWSER_PATH_MAX_LEN);
+        if (walk == FILE_BROWSER_WALK_PLAY) {
+            atomic_fetch_add_explicit(&s_listing_revision, 1U, memory_order_release);
+            player_file_select_item(index, PLAYER_PLAYBACK_STOPPED);
+            played = true;
+            break;
+        }
+        if (walk == FILE_BROWSER_WALK_END) break;
+        if (walk == FILE_BROWSER_WALK_UP) {
+            // The folder being left, by name: the walk goes on after it.
+            if (!file_storage_current_path(left, FILE_BROWSER_PATH_MAX_LEN)) break;
+            const char *slash = strrchr(left, '/');
+            snprintf(after, FILE_BROWSER_NAME_MAX_LEN, "%s", slash != NULL ? slash + 1 : left);
+        }
+        entered = walk == FILE_BROWSER_WALK_DOWN;
+        if (file_storage_read_directory(path) != ESP_OK) {
+            ESP_LOGW(TAG, "files: cannot open %s; stopping", path);
+            break;
+        }
+    }
+    free(path);
+    if (played) {
+        ESP_LOGI(TAG, "files: last track in the directory, on to the next one");
+    } else {
+        ESP_LOGI(TAG, "files: last track on the volume, stopping");
+        player_file_reveal_playing();
+    }
+    return played;
 }
 
 static void player_file_advance(void)
@@ -502,8 +557,12 @@ static void player_file_advance(void)
     /* Round to the first track when asked to - of this listing, which is the
      * folder or playlist the track was chosen from, the same thing "the end"
      * was the end of. A folder of one track plays it again. */
-    if (next >= file_storage_entry_count() &&
-        atomic_load_explicit(&s_files_repeat, memory_order_relaxed)) {
+    const unsigned int files_end = atomic_load_explicit(&s_files_end, memory_order_relaxed);
+    if (next >= file_storage_entry_count() && files_end == PLAYER_FILES_END_NEXT_FOLDER) {
+        (void)player_file_walk_on();
+        return;
+    }
+    if (next >= file_storage_entry_count() && files_end == PLAYER_FILES_END_REPEAT) {
         const TickType_t now = xTaskGetTickCount();
         const bool too_soon = s_files_round_seen && (now - s_files_round_tick) <
                                                         pdMS_TO_TICKS(PLAYER_FILES_ROUND_MIN_MS);

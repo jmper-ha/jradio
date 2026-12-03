@@ -84,6 +84,11 @@ static void test_values_and_unknown_lines_are_saved(void)
     assert(settings_csv_get(test_path, "files_end", value, sizeof(value)));
     assert(strcmp(value, "repeat") == 0);
     assert(reloaded.files_end == DEVICE_FILES_END_REPEAT);
+    assert(device_settings_set_files_end(&settings, DEVICE_FILES_END_NEXT_FOLDER));
+    assert(settings_csv_get(test_path, "files_end", value, sizeof(value)));
+    assert(strcmp(value, "next_folder") == 0);
+    assert(device_settings_init_at(&reloaded, test_path));
+    assert(reloaded.files_end == DEVICE_FILES_END_NEXT_FOLDER);
     assert(settings_csv_get(test_path, "volume_step", value, sizeof(value)));
     assert(strcmp(value, "12") == 0);
     assert(reloaded.volume_step == 12U);

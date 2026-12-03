@@ -581,6 +581,16 @@ bool file_storage_entry_path(size_t index, file_browser_entry_t *entry, char *pa
     return built;
 }
 
+file_browser_walk_t file_storage_walk(const char *after, size_t *index, char *path,
+                                      size_t path_size)
+{
+    if (!listing_lock()) return FILE_BROWSER_WALK_END;
+    const file_browser_walk_t walk =
+        file_browser_dir_walk(&s_listing, after, index, path, path_size);
+    listing_unlock();
+    return walk;
+}
+
 bool file_storage_current_path(char *out, size_t out_size)
 {
     if (out == NULL || out_size == 0U || !listing_lock()) return false;

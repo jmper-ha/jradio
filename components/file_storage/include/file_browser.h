@@ -233,6 +233,37 @@ bool file_browser_dir_path_for(const file_browser_dir_t *dir, const char *name, 
                               size_t out_size);
 bool file_browser_path_parent(const char *path, char *out, size_t out_size);
 
+/* One step of playing a whole volume folder after folder, for "End of
+ * folder: next folder".
+ *
+ * The order is the browser's own, depth first: a folder's tracks, then each
+ * of its folders in turn with everything inside it, then the folder after it.
+ * Only one listing exists, so the walk is a step at a time: the caller opens
+ * what a step names and asks again of the listing that gives.
+ *
+ * `after` says where in `dir` the walk is: NULL when `dir` has just been
+ * entered and its tracks come first; "" when its tracks have played; a name
+ * when the folder of that name inside it has been played through. The folder
+ * after it is found by the sort's own order rather than by looking the name
+ * up, so a folder deleted from another machine meanwhile is not a dead end.
+ *
+ * A playlist is not walked out of: its order is its own, and what comes
+ * after it is not a question it answers. */
+typedef enum {
+    // Play row `*index` of `dir`.
+    FILE_BROWSER_WALK_PLAY = 0,
+    // Open `path`, a folder of `dir`, and ask again with `after` NULL.
+    FILE_BROWSER_WALK_DOWN,
+    /* Open `path`, the folder above, and ask again with `after` the name of
+     * the folder that was left: the part of dir->path after its last '/'. */
+    FILE_BROWSER_WALK_UP,
+    // The volume is played through.
+    FILE_BROWSER_WALK_END,
+} file_browser_walk_t;
+
+file_browser_walk_t file_browser_dir_walk(const file_browser_dir_t *dir, const char *after,
+                                          size_t *index, char *path, size_t path_size);
+
 #ifdef __cplusplus
 }
 #endif

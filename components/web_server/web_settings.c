@@ -53,7 +53,7 @@ static const field_descriptor_t k_fields[] = {
     {"scroll", WEB_SETTINGS_FIELD_SCROLL, {"bounce", "left"}, false, false},
     {"buffer_view", WEB_SETTINGS_FIELD_BUFFER_VIEW, {"text", "graph"}, false, false},
     {"autoplay", WEB_SETTINGS_FIELD_AUTOPLAY, {NULL}, false, false},
-    {"files_end", WEB_SETTINGS_FIELD_FILES_END, {"stop", "repeat"}, false, false},
+    {"files_end", WEB_SETTINGS_FIELD_FILES_END, {"stop", "repeat", "next_folder"}, false, false},
     {"yandex_music", WEB_SETTINGS_FIELD_YANDEX_MUSIC, {NULL}, false, false},
     {"dlna", WEB_SETTINGS_FIELD_DLNA, {NULL}, false, false},
     {"bt_output", WEB_SETTINGS_FIELD_BT_OUTPUT, {NULL}, false, false},
@@ -538,7 +538,7 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_literal(writer, ",\"autoplay\":");
     web_json_literal(writer, view->autoplay ? "true" : "false");
     web_json_literal(writer, ",\"files_end\":");
-    web_json_string(writer, view->files_end == DEVICE_FILES_END_REPEAT ? "repeat" : "stop");
+    web_json_string(writer, device_settings_files_end_name((device_files_end_t)view->files_end));
     web_json_literal(writer, ",\"yandex_music\":");
     web_json_literal(writer, view->yandex_music ? "true" : "false");
     web_json_literal(writer, ",\"dlna\":");

@@ -57,6 +57,8 @@ static void test_choices_are_named_not_numbered(void)
     assert(change.value == DEVICE_FILES_END_REPEAT);
     assert(parse_one("{\"field\":\"files_end\",\"value\":\"stop\"}", &change));
     assert(change.value == DEVICE_FILES_END_STOP);
+    assert(parse_one("{\"field\":\"files_end\",\"value\":\"next_folder\"}", &change));
+    assert(change.value == DEVICE_FILES_END_NEXT_FOLDER);
     assert(!parse_one("{\"field\":\"files_end\",\"value\":\"shuffle\"}", &change));
 
     /* Four choices, not two: the weather service. Named as settings.csv

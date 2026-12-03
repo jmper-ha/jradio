@@ -379,6 +379,113 @@ static void test_a_sheet_in_a_folder_becomes_its_tracks(void)
     assert(storage[0].kind == FILE_BROWSER_ENTRY_PLAYLIST);
 }
 
+/* A drive for the walk: each folder and what is in it, in no order - the
+ * listing sorts it, as on the device. */
+typedef struct {
+    const char *path;
+    const char *names[4];
+    file_browser_entry_kind_t kinds[4];
+} walk_folder_t;
+
+static const walk_folder_t k_drive[] = {
+    {"/usb0", {"root.mp3", "Only dirs", "b", "A"},
+     {FILE_BROWSER_ENTRY_FILE, FILE_BROWSER_ENTRY_DIRECTORY, FILE_BROWSER_ENTRY_DIRECTORY,
+      FILE_BROWSER_ENTRY_DIRECTORY}},
+    {"/usb0/A", {"A1", "1.mp3", "list.m3u"},
+     {FILE_BROWSER_ENTRY_DIRECTORY, FILE_BROWSER_ENTRY_FILE, FILE_BROWSER_ENTRY_PLAYLIST}},
+    {"/usb0/A/A1", {"x.mp3"}, {FILE_BROWSER_ENTRY_FILE}},
+    {"/usb0/b", {"y.mp3", "Empty"}, {FILE_BROWSER_ENTRY_FILE, FILE_BROWSER_ENTRY_DIRECTORY}},
+    {"/usb0/b/Empty", {NULL}, {FILE_BROWSER_ENTRY_FILE}},
+    {"/usb0/Only dirs", {"Deep"}, {FILE_BROWSER_ENTRY_DIRECTORY}},
+    {"/usb0/Only dirs/Deep", {"z.flac"}, {FILE_BROWSER_ENTRY_FILE}},
+};
+
+static void walk_read(file_browser_dir_t *dir, file_browser_entry_t *storage, const char *path)
+{
+    file_browser_dir_init(dir, storage, 8U, path);
+    for (size_t i = 0U; i < sizeof(k_drive) / sizeof(k_drive[0]); ++i) {
+        if (strcmp(k_drive[i].path, path) != 0) continue;
+        for (size_t n = 0U; n < 4U && k_drive[i].names[n] != NULL; ++n) {
+            file_browser_dir_add(dir, k_drive[i].names[n], k_drive[i].kinds[n]);
+        }
+    }
+    file_browser_dir_sort(dir);
+}
+
+/* Walks on from the end of `start`'s tracks the way the player does, and
+ * writes down each track played until the volume is through. */
+static void walk_through(const char *start, char played[][FILE_BROWSER_PATH_MAX_LEN],
+                         size_t *count)
+{
+    file_browser_entry_t storage[8];
+    file_browser_dir_t dir;
+    walk_read(&dir, storage, start);
+    char after[FILE_BROWSER_NAME_MAX_LEN] = "";
+    bool entered = false;
+    *count = 0U;
+    for (int step = 0; step < 64; ++step) {
+        size_t index = 0U;
+        char path[FILE_BROWSER_PATH_MAX_LEN];
+        const file_browser_walk_t walk =
+            file_browser_dir_walk(&dir, entered ? NULL : after, &index, path, sizeof(path));
+        if (walk == FILE_BROWSER_WALK_END) return;
+        if (walk == FILE_BROWSER_WALK_PLAY) {
+            assert(file_browser_dir_path_for(&dir, storage[index].name, played[*count],
+                                             FILE_BROWSER_PATH_MAX_LEN));
+            ++*count;
+            // That folder's tracks play out; the walk goes on after them.
+            entered = false;
+            after[0] = '\0';
+            continue;
+        }
+        if (walk == FILE_BROWSER_WALK_UP) {
+            snprintf(after, sizeof(after), "%s", strrchr(dir.path, '/') + 1);
+            entered = false;
+        } else {
+            entered = true;
+        }
+        walk_read(&dir, storage, path);
+    }
+    assert(false && "the walk did not end");
+}
+
+static void test_a_drive_is_walked_folder_after_folder(void)
+{
+    char played[8][FILE_BROWSER_PATH_MAX_LEN];
+    size_t count = 0U;
+    // From the end of A: into its folder, then the folders after A, depth
+    // first; a folder with nothing to play is passed, a folder of folders
+    // entered, and the root's own track - before A - is not come back to.
+    walk_through("/usb0/A", played, &count);
+    assert(count == 3U);
+    assert(strcmp(played[0], "/usb0/A/A1/x.mp3") == 0);
+    assert(strcmp(played[1], "/usb0/b/y.mp3") == 0);
+    assert(strcmp(played[2], "/usb0/Only dirs/Deep/z.flac") == 0);
+    // From the last folder there is nothing after.
+    walk_through("/usb0/Only dirs/Deep", played, &count);
+    assert(count == 0U);
+    // From the root's own tracks, the whole drive.
+    walk_through("/usb0", played, &count);
+    assert(count == 4U && strcmp(played[0], "/usb0/A/1.mp3") == 0);
+}
+
+static void test_a_walk_goes_on_past_a_folder_gone_meanwhile(void)
+{
+    file_browser_entry_t storage[8];
+    file_browser_dir_t dir;
+    walk_read(&dir, storage, "/usb0");
+    size_t index = 0U;
+    char path[FILE_BROWSER_PATH_MAX_LEN];
+    // "Bach" was played and deleted from another machine: the folder after
+    // where it sorted is next.
+    assert(file_browser_dir_walk(&dir, "Bach", &index, path, sizeof(path)) ==
+           FILE_BROWSER_WALK_DOWN);
+    assert(strcmp(path, "/usb0/Only dirs") == 0);
+    // A playlist's order is its own: nothing comes after it.
+    file_browser_dir_init_playlist(&dir, storage, 8U, "/usb0/A/list.m3u");
+    assert(file_browser_dir_walk(&dir, "", &index, path, sizeof(path)) == FILE_BROWSER_WALK_END);
+}
+
 int main(void)
 {
     test_a_sheet_in_a_folder_becomes_its_tracks();
@@ -393,6 +500,8 @@ int main(void)
     test_paths();
     test_finding_an_entry_by_name();
     test_playlists_in_a_directory();
+    test_a_drive_is_walked_folder_after_folder();
+    test_a_walk_goes_on_past_a_folder_gone_meanwhile();
     printf("file_browser tests passed\n");
     return 0;
 }

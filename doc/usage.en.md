@@ -437,7 +437,13 @@ detail, the alarm, the sleep timer, the backup.
   or a strip chart of the last twenty seconds.
 - **End of folder** - what the file player does after the last track of a
   folder or playlist: "Stop" stops there (as it always did), "Start over"
-  begins again from the first track of the same folder.
+  begins again from the first track of the same folder, "Next folder" goes
+  on into the next folder. Folders come in the list's own order: first those
+  inside the one that ended, then the next one beside it with everything in
+  it; empty folders and folders with no music are passed over, and the list
+  on screen moves to the folder that is playing. After the drive's last
+  folder the player stops. A playlist plays to its end and stops - its order
+  is its own.
 - **Scrolling** - how long lines move: "left-right", or "left" with a jump
   back to the start.
 - **Brightness** - 10 to 100, changed with the encoder right on the row.

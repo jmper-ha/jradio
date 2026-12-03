@@ -30,12 +30,13 @@ typedef enum {
 } device_buffer_view_t;
 
 /* What the file player does when the last track of a folder has played:
- * stop there, or go round to the first one again. Stop is what it always did,
- * and stays the default - a device that goes quiet at the end of an album is
- * the one nobody is surprised by. */
+ * stop there, go round to the first one again, or go on into the next folder
+ * of the drive. Stop is what it always did, and stays the default - a device
+ * that goes quiet at the end of an album is the one nobody is surprised by. */
 typedef enum {
     DEVICE_FILES_END_STOP = 0,
     DEVICE_FILES_END_REPEAT,
+    DEVICE_FILES_END_NEXT_FOLDER,
 } device_files_end_t;
 
 /* Where the panel's weather comes from, if anywhere. Three services rather
@@ -409,6 +410,8 @@ bool device_settings_set_scroll(device_settings_t *settings, device_scroll_t scr
 bool device_settings_set_buffer_view(device_settings_t *settings,
                                      device_buffer_view_t buffer_view);
 bool device_settings_set_files_end(device_settings_t *settings, device_files_end_t files_end);
+// The word settings.csv and the web page call `files_end` by.
+const char *device_settings_files_end_name(device_files_end_t files_end);
 bool device_settings_set_flip_vertical(device_settings_t *settings, bool enabled);
 bool device_settings_set_flip_horizontal(device_settings_t *settings, bool enabled);
 bool device_settings_set_flip_vertical_value(device_settings_t *settings, int value);

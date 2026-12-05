@@ -789,6 +789,7 @@ static void radio_direct_task(void *arg)
     // used to play with its rate and channel count never printed at all - and
     // the channel count is what tells a mono source apart from a stereo one.
     radio_decoder_info_t logged_info = {0};
+    internet_radio_rate_guard_t rate_guard = {0};
     /* When the decoder last produced anything, for RADIO_DIRECT_DECODE_STALL_MS.
      * `decode_stalls` is reported so a station that keeps doing this is visible
      * in the health line instead of only as silence. */
@@ -1376,13 +1377,25 @@ static void radio_direct_task(void *arg)
                     pcm = grown;
                     pcm_capacity = info.pcm_frame_bytes;
                 }
-                if (radio_direct_update_info(radio, &info) != ESP_OK) {
+                /* A header alone does not change the rate: the block that
+                 * follows it would count as its second (see the guard). */
+                const bool other_rate = radio->output_sample_rate != 0U &&
+                                        info.sample_rate != 0U &&
+                                        info.sample_rate != radio->output_sample_rate;
+                if (!other_rate && radio_direct_update_info(radio, &info) != ESP_OK) {
                     ESP_LOGE(TAG, "failed to configure audio output for %u Hz",
                              (unsigned int)info.sample_rate);
                     fatal = true;
                     break;
                 }
-                radio_log_decoder_info(radio->stream_format, &info, &logged_info);
+                if (!other_rate) radio_log_decoder_info(radio->stream_format, &info, &logged_info);
+            } else if (result == RADIO_DECODER_PCM_READY &&
+                       !internet_radio_rate_settled(&rate_guard, radio->output_sample_rate,
+                                                    info.sample_rate)) {
+                decode_error_retries = 0U;
+                ESP_LOGW(TAG, "a block at %u Hz under %u Hz output; dropped until a second one",
+                         (unsigned int)info.sample_rate, (unsigned int)radio->output_sample_rate);
+                pcm_bytes = 0U;
             } else if (result == RADIO_DECODER_PCM_READY) {
                 decode_error_retries = 0U;
                 if (radio_direct_update_info(radio, &info) != ESP_OK) {

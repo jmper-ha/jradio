@@ -37,6 +37,19 @@ bool internet_radio_output_start_once(bool *output_started);
 bool internet_radio_output_needs_restart(uint32_t current_sample_rate,
                                          uint32_t next_sample_rate,
                                          bool output_started);
+/* A sample rate the decoder reports that differs from the one playing is
+ * taken only from the second block in a row to report it. A decoder finding
+ * its way into a stream spliced after a reconnect locked onto bytes that
+ * looked like a 32 kHz MP3 frame, and the output was restarted twice within
+ * 70 ms - 32 kHz, then the station's own 44.1 (a user's log, 2026-12-05).
+ * The block that does not count is not played: one frame. */
+typedef struct {
+    uint32_t candidate;
+} internet_radio_rate_guard_t;
+
+// True when a block at `reported` Hz may play on output at `current` Hz (0 = none yet).
+bool internet_radio_rate_settled(internet_radio_rate_guard_t *guard, uint32_t current,
+                                 uint32_t reported);
 internet_radio_read_action_t internet_radio_read_classify(int result, int try_again_result);
 bool internet_radio_input_buffer_stalled(bool need_input, size_t available, size_t capacity);
 

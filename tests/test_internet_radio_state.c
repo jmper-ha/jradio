@@ -60,6 +60,26 @@ static void test_running_output_restarts_when_decoder_sample_rate_changes(void)
     assert(!internet_radio_output_needs_restart(0U, 44100U, true));
 }
 
+static void test_a_lone_block_at_another_rate_does_not_restart_the_output(void)
+{
+    internet_radio_rate_guard_t guard = {0};
+
+    // The user's log: one 32 kHz block after a splice, then the station's 44.1 again.
+    assert(internet_radio_rate_settled(&guard, 44100U, 44100U));
+    assert(!internet_radio_rate_settled(&guard, 44100U, 32000U));
+    assert(internet_radio_rate_settled(&guard, 44100U, 44100U));
+    assert(!internet_radio_rate_settled(&guard, 44100U, 32000U));
+    // A real change is taken on its second block.
+    assert(!internet_radio_rate_settled(&guard, 44100U, 48000U));
+    assert(internet_radio_rate_settled(&guard, 44100U, 48000U));
+    // Two different strays in a row are not one change.
+    assert(!internet_radio_rate_settled(&guard, 48000U, 32000U));
+    assert(!internet_radio_rate_settled(&guard, 48000U, 22050U));
+    // Nothing playing yet: the first rate is the rate.
+    internet_radio_rate_guard_t fresh = {0};
+    assert(internet_radio_rate_settled(&fresh, 0U, 32000U));
+}
+
 static void test_http_read_results_are_classified(void)
 {
     const int try_again = -1234;
@@ -202,6 +222,7 @@ int main(void)
     test_a_quiet_station_with_seconds_in_hand_is_not_reconnected_yet();
     test_a_resyncing_decoder_is_not_a_starved_one();
     test_a_lost_station_is_tried_ever_more_slowly();
+    test_a_lone_block_at_another_rate_does_not_restart_the_output();
     test_the_bitrate_is_what_the_stream_sent();
     puts("internet_radio_state tests passed");
     return 0;

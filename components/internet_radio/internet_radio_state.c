@@ -65,6 +65,21 @@ bool internet_radio_output_needs_restart(uint32_t current_sample_rate,
            current_sample_rate != next_sample_rate;
 }
 
+bool internet_radio_rate_settled(internet_radio_rate_guard_t *guard, uint32_t current,
+                                 uint32_t reported)
+{
+    if (current == 0U || reported == 0U || reported == current) {
+        guard->candidate = 0U;
+        return true;
+    }
+    if (guard->candidate == reported) {
+        guard->candidate = 0U;
+        return true;
+    }
+    guard->candidate = reported;
+    return false;
+}
+
 internet_radio_read_action_t internet_radio_read_classify(int result, int try_again_result)
 {
     if (result > 0) {

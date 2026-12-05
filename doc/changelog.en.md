@@ -6,6 +6,53 @@ What each version added and fixed, briefly. The firmware files are in the
 [releases](https://github.com/jmper-ha/jradio/releases); the step-by-step
 detail is in the commit history.
 
+## v1.16.0 — 5 December 2026
+
+New:
+- "End of folder: Next folder" - when a folder on the drive or the card
+  ends, the next one plays: first the folders inside the one that ended,
+  then the one beside it, in the list's own order. Empty folders and
+  folders with no music are passed; after the volume's last folder the
+  sound stops. A playlist keeps its own order and stops at its end.
+- "At power-on: Sleep" - after any power-on the radio stays asleep until
+  the sleep button, the encoder or the remote's Power key wakes it. For
+  power that comes back at night after the radio played in the evening. A
+  brownout reset sleeps too. Offered only where something can wake the
+  radio. The old SmartStart is now the second of three choices.
+- An S/PDIF mark beside the volume while the sound goes out the optical
+  output - orange-red, as a Bluetooth speaker's mark is blue.
+- The FT6336U touch panel is offered in the flasher and the hardware
+  editor with the ILI9488 too (3.5" with capacitive touch), not only with
+  the ST7796S.
+- A license: the firmware, the web interface and the tools under PolyForm
+  Noncommercial 1.0.0 (your own version is welcome, not commercially and
+  with the author named), the flasher under PolyForm Strict 1.0.0.
+
+Fixed:
+- ESP32-S3 boards with an XMC flash (ID 20 70 18) boot-looped in the
+  bootloader. They boot now.
+- ILI9341: the panel starts with Adafruit's whole set and a tuned VCOM. On
+  an IPS module the whitish halo that took some 15 minutes to fade is
+  nearly gone; TN looks no worse than before.
+- A USB or SD track would not start after Yandex had played for a while
+  ("could not be played").
+- The Yandex wave list did not load while a wave played, and the page said
+  "Loading stations..." for ever. It loads now, and says so on a failure,
+  with a button to try again.
+- ".." in the file and media-server lists puts the cursor on the folder
+  just left, not on the first one.
+- A track with no album tag is no longer headed "/usb0" or "/sd0" - only
+  the path inside the volume.
+- The web list search found only files: on the radio and FM one letter hid
+  every station.
+- A lone frame at another sample rate (32 kHz on a 44.1 kHz station after a
+  reconnect) no longer restarts the output - the extra click and gap are
+  gone.
+- The Bluetooth item did nothing with the module silent. A press now says
+  "Bluetooth module not answering".
+- 320x240: the buffer reading starts level with the meter's L and R.
+- "Even volume" is called "Auto volume".
+
 ## v1.15.0 — 28 November 2026
 
 New:

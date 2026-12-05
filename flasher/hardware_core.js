@@ -385,10 +385,13 @@
     return !isNone(values[field.key]);
   }
 
-  /* Whether the page offers a device on this board. The touch panel has been
-     tried on the ST7796S only, and it is sold glued to that glass. */
+  /* Whether the page offers a device on this board. The touch panel comes
+     glued to the 3.5-inch 480x320 glass: on the ST7796S module, where it was
+     tried, and on some ILI9488 ones too (a user's, 2026-12-05). The firmware
+     maps it by the display's own size and mirrors, so either works. */
   function deviceOffered(values, device) {
-    return device !== 'touch' || String(values.display).startsWith('st7796s_');
+    const display = String(values.display);
+    return device !== 'touch' || display.startsWith('st7796s_') || display.startsWith('ili9488_');
   }
 
   function setDeviceEnabled(values, device, enabled) {

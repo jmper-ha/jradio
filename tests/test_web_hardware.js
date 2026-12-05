@@ -160,7 +160,9 @@ function test_the_header_round_trips_and_names_every_option() {
   // Offered on the ST7796S only, and leaving that display takes it off the board.
   assert.ok(hw.deviceOffered(hw.defaults(), 'touch'));
   assert.ok(hw.deviceOffered({...hw.defaults(), display: 'st7796s_320_480'}, 'touch'));
-  assert.ok(!hw.deviceOffered({...hw.defaults(), display: 'ili9488_480_320'}, 'touch'));
+  assert.ok(hw.deviceOffered({...hw.defaults(), display: 'ili9488_480_320'}, 'touch'));
+  assert.ok(hw.deviceOffered({...hw.defaults(), display: 'ili9488_320_480'}, 'touch'));
+  assert.ok(!hw.deviceOffered({...hw.defaults(), display: 'ili9341_320_240'}, 'touch'));
   assert.ok(hw.deviceOffered({...hw.defaults(), display: 'ili9488_480_320'}, 'rtc'));
   assert.strictEqual(hw.changeValue(touch, 'display', 'st7796s_320_480').touch, 'ft6336u');
   assert.strictEqual(hw.changeValue(touch, 'display', 'ili9341_320_240').touch, hw.NONE);
@@ -489,6 +491,9 @@ function test_the_touch_card_goes_with_the_display() {
   assert.strictEqual(chip.value, 'ft6336u');
   const display = document.getElementById('hw-display');
   display.value = 'ili9488_480_320';
+  display.emit('change');
+  assert.ok(!card.hidden);
+  display.value = 'ili9341_320_240';
   display.emit('change');
   assert.ok(card.hidden);
   assert.ok(!document.getElementById('hw-csv').textContent.includes('TOUCH_CHIP TOUCH_CHIP_'));

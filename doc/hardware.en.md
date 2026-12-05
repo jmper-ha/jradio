@@ -17,7 +17,7 @@
 | Bluetooth | a second ESP32 module (WROOM-32) running [jradio-bt](https://github.com/jmper-ha/jradio-bt) | no |
 | FM tuner | an RDA5807FP (digital sound over I2S) or a module on an RDA5807M (analogue output, or over I2S through a PCM1808 ADC) | no |
 | Real-time clock | a DS3231 or DS1307 on I2C, with a cell - the time without a network and an alarm without Wi-Fi | no |
-| Touch panel | the FT6336U on the ST7796S module, on I2C - control by finger | no |
+| Touch panel | the FT6336U on the ST7796S or ILI9488 module, on I2C - control by finger | no |
 | Amplifier | any with a MUTE / SD input - the firmware mutes it on pause | no |
 | S/PDIF out | digital, on a free pin: coaxial (two resistors and a capacitor) or an optical transmitter | no |
 | Peripheral power switch | a load switch or a P-MOSFET - cuts the periphery in sleep | no |
@@ -571,9 +571,12 @@ In the hardware editor it is the "Real-time clock" card. Both chips answer at
 
 ## Touch panel: FT6336U
 
-It sits on the ST7796S module itself and comes out on its header. It has been
-tried on that module in landscape and in portrait, so Hardware offers it with
-that display only. It shares I2C0 with the tuner and the clock, on the same two
+It sits on the 3.5" 480x320 module itself and comes out on its header: on the
+ST7796S module, where it has been tried in landscape and in portrait, and on
+some ILI9488 modules. The firmware maps a touch by the display's size and
+rotation, so either works, and Hardware offers the panel with both. The
+resistive touch (XPT2046) that ILI9488 modules carry more often is not
+supported. It shares I2C0 with the tuner and the clock, on the same two
 pins.
 
 ```c

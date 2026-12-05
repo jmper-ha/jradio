@@ -279,7 +279,7 @@ through the rest. Without leaving the screen:
 
 The window closes by itself after ten seconds without a press. The BT speaker
 row is there only while the module answers, the Station row only while an
-internet station plays (what it is - below, under Even volume), the Sleep
+internet station plays (what it is - below, under Auto volume), the Sleep
 timer row only when the board has something to wake it (below); the timer
 cycles - off, 15, 30, 45, 60, 90, 120 minutes. A change made in the browser shows in the window
 at once.
@@ -442,7 +442,7 @@ resistor, see
 On the device: language, home screen style, scrolling of long lines, the
 buffer readout, resume, end of folder, Yandex Music, DLNA, weather, brightness, picture
 mirroring, colour inversion, theme, screensaver, sound over Bluetooth, volume step,
-bass and treble, loudness, even volume, volume. They apply at once and
+bass and treble, loudness, auto volume, volume. They apply at once and
 are saved. The same settings are in the web interface, in the same words;
 changes either way show at once.
 
@@ -492,7 +492,7 @@ detail, the alarm, the sleep timer, the backup.
     steps round;
   - **Treble lift** - loudness lifts the treble too, less than the bass (up
     to +3, +6 or +10 dB);
-  - **Even volume** (on the web, "Level the volume") - stations and tracks
+  - **Auto volume** (on the web, "Level the volume") - stations and tracks
     play equally loud, without reaching for the volume at every switch. Off
     by default. How it works:
     - the radio listens to how loud a station plays - the way broadcasters
@@ -516,7 +516,7 @@ detail, the alarm, the sleep timer, the backup.
   - **Station** (on the web, "This station's volume", in the tone panel) - a
     nudge of your own for the internet station playing, -6 to +6 dB, if it
     still sounds louder or quieter than the others. Kept per station, and it
-    works without even volume too - a volume of its own for the station. A
+    works without auto volume too - a volume of its own for the station. A
     double click on the web slider puts it back to zero. Yandex and files do
     not have it: every track there is its own.
   - **FM level** - only with a tuner fitted: FM's loudness against internet
@@ -529,7 +529,7 @@ detail, the alarm, the sleep timer, the backup.
     what goes there - in [Hardware](hardware.en.md#spdif-out).
 
   They act on everything that plays through the radio itself: internet
-  radio, Yandex Music, files, DLNA, FM through the ADC (even volume - on all
+  radio, Yandex Music, files, DLNA, FM through the ADC (auto volume - on all
   of it but FM). Sound from a phone
   over Bluetooth goes around them and stays as it is for now. With
   everything at zero and loudness off, the sound passes through unchanged.

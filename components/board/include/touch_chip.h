@@ -28,6 +28,26 @@ typedef struct {
  * scan), and for a point whose event says the finger has lifted. */
 bool touch_chip_decode(const uint8_t regs[TOUCH_CHIP_REPORT_REGS], touch_chip_point_t *point);
 
+/* The AXS15231B's touch: no register map, but this command written and eight
+ * bytes read back - gesture, point count, then the first point's X and Y in
+ * twelve bits each, in the glass's native portrait axes. As muse-gadget-sdk's
+ * JC3248W535 board file reads it. */
+#define TOUCH_AXS_I2C_ADDRESS 0x3BU
+#define TOUCH_AXS_COMMAND_BYTES 11U
+#define TOUCH_AXS_REPORT_BYTES 8U
+extern const uint8_t touch_axs_command[TOUCH_AXS_COMMAND_BYTES];
+
+/* True with the point while a finger is down; false for no points and for a
+ * report that carries a gesture instead. */
+bool touch_axs_decode(const uint8_t report[TOUCH_AXS_REPORT_BYTES], touch_chip_point_t *point);
+
+/* A native portrait point on a glass the firmware turns a quarter itself
+ * (TFT_SHADOW_FRAME): the glass's rows are the screen's columns, its column
+ * 0 the screen's bottom row - the same turn board.c gives the picture - then
+ * the user's two flips on the screen's axes, as the frame takes them. */
+touch_chip_point_t touch_axs_place(touch_chip_point_t chip, uint16_t width, uint16_t height,
+                                   bool mirror_x, bool mirror_y);
+
 /* The chip's point in the screen's pixels: `width` by `height` as drawn, with
  * the display's swap and its two effective mirrors, the same three the panel
  * was given. Off the edge is pulled back to the edge - the glass reports a

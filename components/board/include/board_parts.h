@@ -80,6 +80,13 @@
  * replaced. */
 #define DISPLAY_ST7796S_480_320 7
 #define DISPLAY_ST7796S_320_480 8
+/* AXS15231B controller over QSPI, the 3.5" 320x480 glass of the Guition
+ * JC3248W535 board, lying down. Not a module on our wires but a whole board
+ * with the S3 behind the glass, so its pins are the board's and sit in the
+ * profile. The controller takes no row address in QSPI mode and will not turn
+ * a 480-column picture (datasheet V0.5, p.7 item 13), so the firmware keeps
+ * the frame itself and sends it whole: see display/axs15231b.h. */
+#define DISPLAY_AXS15231B_480_320 11
 
 #define DAC_NONE 0
 /* PCM5102 / PCM5102A I2S stereo DAC, no MCLK input, line level out. */
@@ -129,6 +136,10 @@
 /* FT6336U capacitive touch on I2C0 at 0x38, on the flex of an ST7796S module.
  * See board_touch.c. */
 #define TOUCH_CHIP_FT6336U 1
+/* The touch half of the AXS15231B display controller, on I2C0 at 0x3B: the
+ * JC3248W535's glass. It has no registers to read - a fixed command asks for
+ * the report. See touch_chip.h. */
+#define TOUCH_CHIP_AXS15231B 2
 
 #define AUDIO_ADC_NONE 0
 /* PCM1808 stereo ADC: line-level analogue in, I2S out. A slave of the DAC's

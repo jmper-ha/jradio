@@ -49,6 +49,24 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 2.5.0
+  espressif/esp_lcd_axs15231b:
+    component_hash: 219ffd6454b4df7b32f2fb980f4df0cdd010730c1eaff02f4abd3a68abc9df6c
+    dependencies:
+    - name: espressif/cmake_utilities
+      registry_url: https://components.espressif.com
+      require: private
+      version: 0.*
+    - name: espressif/esp_lcd_touch
+      registry_url: https://components.espressif.com
+      require: public
+      version: ^1
+    - name: idf
+      require: private
+      version: '>=5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.1.1~1
   espressif/esp_lcd_ili9341:
     component_hash: 31f1b793aa2110dd2ae071c21ccbff0a4eb20d9a4ee40b6294c0dc0ad9552c4e
     dependencies:
@@ -83,6 +101,16 @@ dependencies:
     - esp32p4
     - esp32c3
     version: 1.4.0
+  espressif/esp_lcd_touch:
+    component_hash: 3f85a7d95af876f1a6ecca8eb90a81614890d0f03a038390804e5a77e2caf862
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4.2'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.2.1
   espressif/mdns:
     component_hash: 2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
     dependencies:
@@ -143,6 +171,7 @@ direct_dependencies:
 - esphome/micro-flac
 - esphome/micro-mp3
 - espressif/esp_audio_codec
+- espressif/esp_lcd_axs15231b
 - espressif/esp_lcd_ili9341
 - espressif/esp_lcd_st7796
 - espressif/mdns
@@ -150,6 +179,6 @@ direct_dependencies:
 - idf
 - joltwallet/littlefs
 - lvgl/lvgl
-manifest_hash: 4e254b2694378af9530a5949f78e762d0fa6d1f4cfddaeec58e48b826b215d00
+manifest_hash: b129edbab5cc73cf9fc3b511e7263c39832268fc6c2f66acc6ce2cfe1395dfff
 target: esp32s3
 version: 2.0.0

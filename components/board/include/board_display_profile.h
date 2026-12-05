@@ -26,6 +26,8 @@
 #include "display/st7796s.h"
 #elif DISPLAY == DISPLAY_NV3007_428_142
 #include "display/nv3007.h"
+#elif DISPLAY == DISPLAY_AXS15231B_480_320
+#include "display/axs15231b.h"
 #else
 #error "unsupported DISPLAY - see board_parts.h for the parts with drivers"
 #endif
@@ -63,6 +65,12 @@
 /* Whether the controller's own start-up turns the source lines round (SS),
  * which MX then has to undo. The touch layer reads the glass itself and is
  * not mirrored by it, so this is the picture's alone, unlike TFT_MIRROR_X. */
+/* Whether the firmware keeps the whole picture and turns it itself, for a
+ * controller that cannot - see display/axs15231b.h. */
+#ifndef TFT_SHADOW_FRAME
+#define TFT_SHADOW_FRAME 0
+#endif
+
 #ifndef TFT_PANEL_MIRRORS_X
 #define TFT_PANEL_MIRRORS_X 0
 #endif

@@ -165,7 +165,7 @@ unsigned board_rtc_chip(void)
 
 bool board_has_touch(void)
 {
-    return board_config_get()->touch == TOUCH_CHIP_FT6336U;
+    return board_config_get()->touch != TOUCH_CHIP_NONE;
 }
 
 bool board_has_fm_tuner(void)

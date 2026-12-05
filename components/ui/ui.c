@@ -3743,6 +3743,7 @@ static void ui_flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixe
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "display flush failed: %s", esp_err_to_name(err));
     }
+    if (lv_display_flush_is_last(display)) board_display_present();
     lv_display_flush_ready(display);
 }
 

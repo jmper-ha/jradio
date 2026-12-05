@@ -137,7 +137,7 @@ void board_config_compiled(board_config_t *config)
 #endif
 #endif
 /* And so does the touch panel. */
-#if defined(TOUCH_CHIP) && TOUCH_CHIP == TOUCH_CHIP_FT6336U
+#if defined(TOUCH_CHIP) && (TOUCH_CHIP == TOUCH_CHIP_FT6336U || TOUCH_CHIP == TOUCH_CHIP_AXS15231B)
     config->touch = (uint8_t)TOUCH_CHIP;
 #if defined(TOUCH_INT_GPIO)
     config->touch_int = PIN(TOUCH_INT_GPIO);

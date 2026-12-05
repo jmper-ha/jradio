@@ -81,6 +81,7 @@ static const field_t k_fields[] = {
       {"st7789_240_320", DISPLAY_ST7789_240_320},
       {"st7789_320_170", DISPLAY_ST7789_320_170},
       {"nv3007_428_142", DISPLAY_NV3007_428_142},
+      {"axs15231b_480_320", DISPLAY_AXS15231B_480_320},
       {NULL, 0}}},
     // SPI2's pins are the chip's own; a file cannot move them.
     {"spi2_sclk", KIND_IGNORED, DEV_SPI2, AT(spi2_sclk), false, "12", {{NULL, 0}}},
@@ -159,7 +160,8 @@ static const field_t k_fields[] = {
       {NULL, 0}}},
     {"rtc_i2c", KIND_CHOICE, DEV_RTC, AT(rtc_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"touch", KIND_CHOICE, DEV_TOUCH, AT(touch), false, NULL,
-     {{"none", TOUCH_CHIP_NONE}, {"ft6336u", TOUCH_CHIP_FT6336U}, {NULL, 0}}},
+     {{"none", TOUCH_CHIP_NONE}, {"ft6336u", TOUCH_CHIP_FT6336U},
+      {"axs15231b", TOUCH_CHIP_AXS15231B}, {NULL, 0}}},
     {"touch_i2c", KIND_CHOICE, DEV_TOUCH, AT(touch_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"touch_int", KIND_OPT_PIN, DEV_TOUCH, AT(touch_int), false, NULL, {{NULL, 0}}},
     {"yandex_music", KIND_BOOL, DEV_FEATURES, AT(yandex_music), false, NULL, {{NULL, 0}}},

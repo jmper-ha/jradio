@@ -104,9 +104,12 @@
 /* The buffer reading on the volume figure's axis: its digits stood a pixel
  * under the figure's, which is set a pixel up the row. */
 #define UI_SRC_BUFFER_Y (UI_SRC_FOOT_Y - 1)
-/* And its left edge under the meter's first blocks rather than under the L
- * and R marks (as on the 480x320 panel). */
-#define UI_SRC_BUFFER_X UI_SRC_VU_X
+/* And its left edge where the L and R marks start: the marks' label stands
+ * 2 px into the body and the face sets the L a pixel further in, while the
+ * digits and the graph's bars start at their own edge. Under the meter's
+ * first blocks it stood indented from everything on the left (Ден,
+ * 2026-12-05). */
+#define UI_SRC_BUFFER_X (UI_SRC_BODY_X + 3)
 /* The sleep timer's crescent and the alarm's bell on the clock's digits: the
  * digits stand 5 to 15 px into a label 5 px down, 15 in the middle, and a
  * 16 px mark centred in the 26 px strip had its middle at 13. */

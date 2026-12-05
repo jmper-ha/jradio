@@ -6386,6 +6386,21 @@ static bool ui_network_source_blocked(ui_menu_item_t item, lv_obj_t *notice)
     return true;
 }
 
+/* The Bluetooth item stays on the menu whenever the board has the module,
+ * answering or not: it answers about ten seconds after the board does, and
+ * an item that came and went with it would move the rows under the cursor.
+ * Until 2026-12-05 selecting it with the module silent did nothing at all -
+ * the player refused the source and the log said only "invalid player
+ * command kind=0" - and a forum user with the UART lines swapped took the
+ * press for a broken menu. */
+static bool ui_bluetooth_source_blocked(ui_menu_item_t item, lv_obj_t *notice)
+{
+    if (item != UI_MENU_ITEM_BLUETOOTH || bt_link_alive()) return false;
+    ESP_LOGW(TAG, "Bluetooth selected, but the module does not answer on its UART");
+    ui_set_label_text_if_changed(notice, ui_text(DEVICE_TEXT_BT_NOT_ANSWERING));
+    return true;
+}
+
 static void ui_show_source(void)
 {
     const audio_source_t selected_source = ui_menu_activate(&s_menu);
@@ -8125,6 +8140,10 @@ static void ui_remote_source_poll(void)
      * not on the menu is a key that does nothing, quietly. */
     /* The FM key too when the tuner did not answer: see ui_fm_tuner_answered(). */
     if (source == AUDIO_SOURCE_FM && !ui_fm_tuner_answered()) return;
+    if (source == AUDIO_SOURCE_BLUETOOTH && !bt_link_alive()) {
+        ESP_LOGW(TAG, "remote: Bluetooth key, but the module does not answer on its UART");
+        return;
+    }
     if (ui_menu_select_source(&s_menu, source)) ui_remote_open_source(source);
 }
 
@@ -8695,7 +8714,8 @@ static void ui_handle_input(board_input_action_t action)
             const ui_feed_item_t item = ui_feed_model_selected(&s_feed_model);
             if (item == UI_FEED_SETTINGS) {
                 ui_show_settings();
-            } else if (ui_network_source_blocked((ui_menu_item_t)item, s_feed_notice)) {
+            } else if (ui_network_source_blocked((ui_menu_item_t)item, s_feed_notice) ||
+                       ui_bluetooth_source_blocked((ui_menu_item_t)item, s_feed_notice)) {
                 return;
             } else if (item == UI_FEED_YANDEX) {
                 /* Not a source yet - the account is linked here, and playback
@@ -8725,8 +8745,9 @@ static void ui_handle_input(board_input_action_t action)
             ui_show_settings();
             return;
         }
-        if (ui_network_source_blocked((ui_menu_item_t)ui_menu_selected_index(&s_menu),
-                                      s_menu_notice)) {
+        const ui_menu_item_t item = (ui_menu_item_t)ui_menu_selected_index(&s_menu);
+        if (ui_network_source_blocked(item, s_menu_notice) ||
+            ui_bluetooth_source_blocked(item, s_menu_notice)) {
             return;
         }
         if (ui_menu_selected_index(&s_menu) == (uint8_t)UI_MENU_ITEM_YANDEX_MUSIC) {

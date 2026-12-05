@@ -2454,7 +2454,8 @@ static void player_control_task(void *arg)
         case PLAYER_OPERATION_NONE:
             break;
         case PLAYER_OPERATION_INVALID:
-            ESP_LOGW(TAG, "invalid player command kind=%d", (int)command.kind);
+            ESP_LOGW(TAG, "invalid player command kind=%d source=%d", (int)command.kind,
+                     (int)command.source);
             break;
         }
         atomic_store_explicit(&s_selecting, false, memory_order_release);

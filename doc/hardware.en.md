@@ -389,9 +389,10 @@ page](https://jmper-ha.github.io/jradio-bt/) has a WROOM/WROVER switch for it.
 The I2S bus is the same.
 
 The resistors on the I2S lines are needed: when the bus master changes (the
-S3 or the module), both sides can be outputs for an instant. The module
-appears in the menu only while it answers over UART - a disconnected or
-reflashing module is simply not offered.
+S3 or the module), both sides can be outputs for an instant. The Bluetooth
+item is on the menu whenever the board describes the module. If the module
+does not answer over UART (disconnected, being reflashed, TX and RX swapped),
+selecting it says "Bluetooth module not answering".
 
 For the built-in DAC to stay silent while the sound goes to a Bluetooth
 speaker, wire its XSMT pin to a free GPIO:

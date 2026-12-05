@@ -140,6 +140,8 @@ static const device_text_entry_t k_text[DEVICE_TEXT_COUNT] = {
      * than one answered the search. */
     [DEVICE_TEXT_DLNA_SERVER_LIST] = {"Медиасерверы", "Media servers"},
     [DEVICE_TEXT_NO_NETWORK] = {"Нет сети — см. Настройки", "No network — see Settings"},
+    [DEVICE_TEXT_BT_NOT_ANSWERING] = {"Модуль Bluetooth не отвечает",
+                                      "Bluetooth module not answering"},
     /* Carries the network name, so it stays a format string. */
     [DEVICE_TEXT_JOIN_NETWORK] = {"Подключитесь к сети %s", "join %s"},
     [DEVICE_TEXT_WIFI_CONNECTING] = {"Подключение к сети...", "connecting to Wi-Fi..."},

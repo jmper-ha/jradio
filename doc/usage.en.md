@@ -130,7 +130,8 @@ Bluetooth, settings. Only what is on the board and enabled is shown.
 No stick or card inserted - instead of an empty list, a screen with a hint:
 insert the drive, it cannot be read, or there is no music on it. Without a
 network the radio and Yandex Music stay in the list, but a press answers "No
-network - see Settings". If the network is lost for good while playing, the
+network - see Settings". Bluetooth likewise: with the module not answering, a
+press answers "Bluetooth module not answering". If the network is lost for good while playing, the
 device returns to the home screen by itself.
 
 ### Lists

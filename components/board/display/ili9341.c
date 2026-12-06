@@ -18,10 +18,14 @@ static const char *TAG = "board.ili9341";
  * set after. Only the gamma and VCOM went over the vendor's until
  * 2026-12-05: an IPS module on the forum showed a whitish halo that took
  * fifteen minutes to fade, and Adafruit's power registers cut that to five.
- * The VCOM offset (C7) is 0x80 rather than Adafruit's 0x86: of 0x80, 0x86,
- * 0x90 and 0x9A the owner found 0x80 the cleanest, and the bench's TN
- * module looks no worse on it. MADCTL, the inversion and display-on are
- * board.c's, the same register on every controller in the catalogue. */
+ * The VCOM offset (C7) is 0x60 rather than Adafruit's 0x86: of 0x9A, 0x90,
+ * 0x86, 0x80, 0x70 and 0x60 the owner found 0x80 the cleanest first and then
+ * 0x60 - deep black and no halo at all, 2026-12-06 - and the bench's TN
+ * module looks no worse on it. The halo fading by itself over minutes is a
+ * VCOM that does not suit the glass, not the panel's power: a cheap module's
+ * OTP holds no tuned value to fall back on. MADCTL, the inversion and
+ * display-on are board.c's, the same register on every controller in the
+ * catalogue. */
 static const struct {
     uint8_t command;
     uint8_t length;
@@ -38,7 +42,7 @@ static const struct {
     {0xC0, 1, {0x23}, 0},
     {0xC1, 1, {0x10}, 0},
     {0xC5, 2, {0x3E, 0x28}, 0},
-    {0xC7, 1, {0x80}, 0},
+    {0xC7, 1, {0x60}, 0},
     {0x37, 1, {0x00}, 0},
     {0x3A, 1, {0x55}, 0},
     {0xB1, 2, {0x00, 0x18}, 0},

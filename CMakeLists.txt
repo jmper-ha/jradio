@@ -2,6 +2,19 @@ cmake_minimum_required(VERSION 3.16)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
+# sdkconfig.defaults names the S3, but only a build with no target yet reads
+# it: an IDE that passes its own (VS Code's extension defaults to the plain
+# ESP32) or an old sdkconfig wins. A user's build then stopped in board.c on
+# ESP_EXT1_WAKEUP_ANY_LOW, which only the S3 has - an error that says nothing
+# about the cause. Stop here instead, before any component is configured.
+if(NOT IDF_TARGET STREQUAL "esp32s3")
+    message(FATAL_ERROR
+        "jradio runs on the ESP32-S3 only, and this build is for ${IDF_TARGET}.\n"
+        "Terminal: idf.py set-target esp32s3, then idf.py build.\n"
+        "VS Code: pick esp32s3 with the chip button in the status bar "
+        "(Set Espressif Device Target), then build again.")
+endif()
+
 # The version is `git describe`, which ESP-IDF runs for PROJECT_VER. A copy
 # downloaded as a ZIP has no .git, and ESP-IDF then stamps the firmware "1" -
 # a user building from one saw "1" on the web page where the release said

@@ -3238,13 +3238,26 @@ static void ui_update_source_row(void)
     }
 }
 
-// The source under a tap, or none: the frames only, not the air between them.
+/* The source under a tap, or none. Each frame reaches halfway to its
+ * neighbour and UI_SRC_SOURCE_SLACK_PX past its own edges otherwise: with the
+ * frames alone a finger a few pixels wide of one fell through to the pause
+ * underneath, and the music stopped instead of changing (Ден, 2026-12-06). */
+#define UI_SRC_SOURCE_SLACK_PX 12
 static audio_source_t ui_source_row_at(int x, int y)
 {
+    const int half_gap = (UI_SRC_SOURCE_PITCH - UI_SRC_SOURCE_W + 1) / 2;
     for (unsigned slot = 0U; !UI_SRC_SOURCE_LONE && slot < UI_SRC_SOURCE_MAX; ++slot) {
         if (s_source_row_source[slot] == AUDIO_SOURCE_NONE) continue;
-        if (x >= s_source_row_px[slot] && x < s_source_row_px[slot] + UI_SRC_SOURCE_W &&
-            y >= s_source_row_py[slot] && y < s_source_row_py[slot] + UI_SRC_SOURCE_H) {
+        const bool before = slot > 0U && s_source_row_source[slot - 1U] != AUDIO_SOURCE_NONE &&
+                            s_source_row_py[slot - 1U] == s_source_row_py[slot];
+        const bool after = slot + 1U < UI_SRC_SOURCE_MAX &&
+                           s_source_row_source[slot + 1U] != AUDIO_SOURCE_NONE &&
+                           s_source_row_py[slot + 1U] == s_source_row_py[slot];
+        const int left = s_source_row_px[slot] - (before ? half_gap : UI_SRC_SOURCE_SLACK_PX);
+        const int right =
+            s_source_row_px[slot] + UI_SRC_SOURCE_W + (after ? half_gap : UI_SRC_SOURCE_SLACK_PX);
+        if (x >= left && x < right && y >= s_source_row_py[slot] - UI_SRC_SOURCE_SLACK_PX &&
+            y < s_source_row_py[slot] + UI_SRC_SOURCE_H + UI_SRC_SOURCE_SLACK_PX) {
             return s_source_row_source[slot];
         }
     }
@@ -5511,6 +5524,19 @@ static void ui_submit_like_press(bool double_press)
     (void)ui_submit_player_command(&command);
 }
 
+/* The touch strip's buttons, one per mark and sent as named: the key's single
+ * press has to read the track's mark to know which it means, a button does
+ * not. */
+static void ui_submit_rating(player_command_kind_t kind)
+{
+    const player_command_t command = {
+        .kind = kind,
+        .source = AUDIO_SOURCE_YANDEX,
+        .item_index = PLAYER_ITEM_NONE,
+    };
+    (void)ui_submit_player_command(&command);
+}
+
 static void ui_settings_change_selected(void)
 {
     const ui_settings_row_id_t selected = ui_settings_model_selected(&s_settings_model);
@@ -7290,6 +7316,15 @@ static lv_obj_t *s_ota_running;
 static lv_obj_t *s_ota_incoming;
 static lv_obj_t *s_ota_line;
 static lv_obj_t *s_ota_hint;
+/* Install and Cancel under the question, on a panel with touch. Without them
+ * a board with no encoder - the JC3248W535 as it comes - could not install
+ * an upload at all: only the knob's press answered yes (2026-12-06). */
+static lv_obj_t *s_ota_buttons[2];
+#define UI_OTA_BUTTON_W 150
+#define UI_OTA_BUTTON_H 48
+#define UI_OTA_BUTTON_GAP 24
+// A finger a little off the edge still means that button; the gap is wider.
+#define UI_OTA_BUTTON_SLACK 8
 static bool s_ota_visible;
 static uint32_t s_ota_serial_shown;
 static unsigned s_ota_percent_shown = 101U;
@@ -7346,6 +7381,68 @@ static void ui_ota_create(void)
         lv_label_set_text(line, "");
         *lines[index] = line;
     }
+
+    if (!board_has_touch()) return;
+    // In place of the hint line and the blank one below it.
+    const int buttons_y = first_y + 3 * line_h;
+    const device_text_id_t texts[] = {DEVICE_TEXT_OTA_INSTALL, DEVICE_TEXT_OTA_CANCEL};
+    for (size_t index = 0U; index < 2U; ++index) {
+        lv_obj_t *button = lv_obj_create(s_ota_window);
+        lv_obj_remove_style_all(button);
+        lv_obj_remove_flag(button, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_size(button, UI_OTA_BUTTON_W, UI_OTA_BUTTON_H);
+        lv_obj_set_pos(button,
+                       TFT_WIDTH / 2 + (index == 0U ? -UI_OTA_BUTTON_GAP / 2 - UI_OTA_BUTTON_W
+                                                    : UI_OTA_BUTTON_GAP / 2),
+                       buttons_y);
+        ui_paint(button, UI_PAINT_BG, UI_ROLE_TILE, 0);
+        lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
+        ui_paint(button, UI_PAINT_BORDER, index == 0U ? UI_ROLE_ACCENT : UI_ROLE_TILE_EDGE, 0);
+        lv_obj_set_style_border_width(button, 2, 0);
+        lv_obj_set_style_radius(button, 6, 0);
+        lv_obj_t *label = lv_label_create(button);
+        lv_obj_set_style_text_font(label, UI_FONT_BODY, 0);
+        ui_paint(label, UI_PAINT_TEXT, UI_ROLE_TEXT, 0);
+        lv_label_set_text(label, "");
+        lv_obj_center(label);
+        lv_obj_set_user_data(button, (void *)(uintptr_t)texts[index]);
+        lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
+        s_ota_buttons[index] = button;
+    }
+}
+
+/* Which button a tap landed on: 0 Install, 1 Cancel, -1 neither. A tap
+ * beside them answers nothing - the window is the whole screen, and a finger
+ * resting on it is not a decision either way. */
+static int ui_ota_button_at(int x, int y)
+{
+    for (int index = 0; index < 2; ++index) {
+        const lv_obj_t *button = s_ota_buttons[index];
+        if (button == NULL || lv_obj_has_flag(button, LV_OBJ_FLAG_HIDDEN)) continue;
+        const int left = lv_obj_get_x(button);
+        const int top = lv_obj_get_y(button);
+        if (x >= left - UI_OTA_BUTTON_SLACK && x < left + UI_OTA_BUTTON_W + UI_OTA_BUTTON_SLACK &&
+            y >= top - UI_OTA_BUTTON_SLACK && y < top + UI_OTA_BUTTON_H + UI_OTA_BUTTON_SLACK) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+static void ui_ota_show_buttons(bool shown, device_language_t language)
+{
+    for (size_t index = 0U; index < 2U; ++index) {
+        lv_obj_t *button = s_ota_buttons[index];
+        if (button == NULL) continue;
+        if (shown) {
+            lv_label_set_text(lv_obj_get_child(button, 0),
+                              device_text((device_text_id_t)(uintptr_t)lv_obj_get_user_data(button),
+                                          language));
+            lv_obj_clear_flag(button, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
 }
 
 static void ui_ota_poll(uint32_t now_ms)
@@ -7391,9 +7488,14 @@ static void ui_ota_poll(uint32_t now_ms)
     }
     lv_label_set_text(s_ota_running, esp_app_get_description()->version);
     lv_label_set_text_fmt(s_ota_incoming, "\xC2\xBB %s", status.version);
+    ui_ota_show_buttons(status.state == OTA_STATE_CONFIRM, language);
     if (status.state == OTA_STATE_RECEIVING) {
         lv_label_set_text_fmt(s_ota_line, "%s %u%%",
                               device_text(DEVICE_TEXT_OTA_WRITING, language), percent);
+        lv_label_set_text(s_ota_hint, "");
+    } else if (status.state == OTA_STATE_CONFIRM && s_ota_buttons[0] != NULL) {
+        // The knob still answers, but the buttons say it for a touch panel.
+        lv_label_set_text(s_ota_line, device_text(DEVICE_TEXT_OTA_TOUCH_ASK, language));
         lv_label_set_text(s_ota_hint, "");
     } else if (status.state == OTA_STATE_CONFIRM) {
         lv_label_set_text(s_ota_line, device_text(DEVICE_TEXT_OTA_PRESS, language));
@@ -9814,6 +9916,7 @@ typedef enum {
     UI_TOUCH_TARGET_SETTINGS,
     // The address's code or About over the settings: a touch only closes them.
     UI_TOUCH_TARGET_OVERLAY,
+    UI_TOUCH_TARGET_OTA,
     UI_TOUCH_TARGET_PLAYER,
     UI_TOUCH_TARGET_QUICK,
     UI_TOUCH_TARGET_STRIP,
@@ -9860,6 +9963,15 @@ static bool s_touch_quick_bar;
  * silent hang, and on a gesture it would come on some random evening. */
 #define UI_TOUCH_STRIP_H 60
 #define UI_TOUCH_STRIP_IDLE_MS 5000U
+/* The heart's own strip: Like and Dislike only, a cell a quarter of the panel
+ * wide each, standing over the heart. The likes were the strip's two cells
+ * nobody went to it for, and a finger on the heart is where one looks for
+ * them (Ден, 2026-12-06). Shorter-lived than the full strip: two answers,
+ * nothing to read. */
+#define UI_TOUCH_RATE_CELL_W (TFT_WIDTH / 4)
+#define UI_TOUCH_RATE_IDLE_MS 3000U
+// Around the 16 px heart: a finger aimed at a mark that small lands wide of it.
+#define UI_TOUCH_HEART_SLACK_PX 24
 static lv_obj_t *s_strip;
 static lv_obj_t *s_strip_label[UI_TOUCH_STRIP_MAX_ITEMS];
 // The two marks the footer already shows for a track, in place of a word.
@@ -9868,6 +9980,9 @@ static lv_obj_t *s_strip_divider[UI_TOUCH_STRIP_MAX_ITEMS - 1U];
 static ui_touch_strip_item_t s_strip_items[UI_TOUCH_STRIP_MAX_ITEMS];
 static unsigned s_strip_count;
 static uint32_t s_strip_opened_ms;
+static int s_strip_x;
+static int s_strip_w = TFT_WIDTH;
+static uint32_t s_strip_idle_ms = UI_TOUCH_STRIP_IDLE_MS;
 
 static void ui_strip_create(void)
 {
@@ -9928,6 +10043,8 @@ static device_text_id_t ui_strip_text(ui_touch_strip_item_t item)
     }
 }
 
+static void ui_strip_show(int x, int width, uint32_t idle_ms);
+
 static void ui_strip_open(void)
 {
     const audio_source_t source = ui_player_state_source(&s_player_ui);
@@ -9940,8 +10057,35 @@ static void ui_strip_open(void)
     const bool tunable =
         fm && (playback == PLAYER_PLAYBACK_PLAYING || playback == PLAYER_PLAYBACK_PAUSED);
     s_strip_count = ui_touch_strip_items(has_list, !fm && ui_seek_available(), tunable,
-                                         source == AUDIO_SOURCE_YANDEX, s_strip_items);
-    const int cell = TFT_WIDTH / (int)s_strip_count;
+                                         s_strip_items);
+    ui_strip_show(0, TFT_WIDTH, UI_TOUCH_STRIP_IDLE_MS);
+}
+
+// The heart's strip, centred over it as far as the panel's edges let it.
+static void ui_rate_open(void)
+{
+    s_strip_items[0] = UI_TOUCH_STRIP_LIKE;
+    s_strip_items[1] = UI_TOUCH_STRIP_DISLIKE;
+    s_strip_count = 2U;
+    const int width = 2 * UI_TOUCH_RATE_CELL_W;
+    int x = UI_SRC_LIKE_X + 8 - width / 2;
+    if (x < 0) x = 0;
+    if (x > TFT_WIDTH - width) x = TFT_WIDTH - width;
+    ui_strip_show(x, width, UI_TOUCH_RATE_IDLE_MS);
+}
+
+static void ui_strip_show(int x, int width, uint32_t idle_ms)
+{
+    s_strip_x = x;
+    s_strip_w = width;
+    s_strip_idle_ms = idle_ms;
+    lv_obj_set_size(s_strip, width, UI_TOUCH_STRIP_H);
+    lv_obj_set_pos(s_strip, x, TFT_HEIGHT - UI_TOUCH_STRIP_H);
+    lv_obj_set_style_border_side(
+        s_strip, width < TFT_WIDTH ? LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT
+                                   : LV_BORDER_SIDE_TOP,
+        0);
+    const int cell = width / (int)s_strip_count;
     for (unsigned index = 0U; index < UI_TOUCH_STRIP_MAX_ITEMS; ++index) {
         lv_obj_t *label = s_strip_label[index];
         lv_obj_t *icon = s_strip_icon[index];
@@ -9979,10 +10123,39 @@ static void ui_strip_open(void)
     lv_obj_remove_flag(s_strip, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* The weather's picture and reading at the strip's left end, a little wider
+ * and taller than drawn: the face with the forecast for three seconds. */
+#define UI_TOUCH_WEATHER_SLACK_PX 10
+#define UI_TOUCH_WEATHER_PEEK_MS 3000U
+static bool ui_touch_tap_weather(ui_touch_target_t target, int x, int y)
+{
+    const ui_status_strip_t *strip = target == UI_TOUCH_TARGET_PLAYER ? &s_source_strip
+                                     : target == UI_TOUCH_TARGET_MENU ? &s_menu_strip
+                                     : target == UI_TOUCH_TARGET_FEED ? &s_feed_strip
+                                                                      : NULL;
+    if (strip == NULL || !strip->weather_shown) return false;
+    const int right = UI_STRIP_WEATHER_TEXT_X + (int)lv_obj_get_width(strip->weather_text) +
+                      UI_TOUCH_WEATHER_SLACK_PX;
+    if (x >= right || y >= UI_STRIP_H + UI_TOUCH_WEATHER_SLACK_PX) return false;
+    weather_report_t report;
+    if (!weather_current(&report)) return false;
+    ui_peek_show(&s_peek, UI_PEEK_WEATHER, UI_TOUCH_WEATHER_PEEK_MS, ui_tick_get_ms());
+    return true;
+}
+
+// The heart under the player, while the track can carry a mark.
+static bool ui_touch_on_heart(int x, int y)
+{
+    if (lv_obj_has_flag(s_source_like, LV_OBJ_FLAG_HIDDEN)) return false;
+    return x >= UI_SRC_LIKE_X - UI_TOUCH_HEART_SLACK_PX &&
+           x < UI_SRC_LIKE_X + 16 + UI_TOUCH_HEART_SLACK_PX &&
+           y >= UI_SRC_FOOT_Y - UI_TOUCH_HEART_SLACK_PX;
+}
+
 static void ui_touch_tap_strip(int x, int y)
 {
     const int cell = y >= TFT_HEIGHT - UI_TOUCH_STRIP_H
-                         ? ui_touch_strip_cell(x, TFT_WIDTH, s_strip_count)
+                         ? ui_touch_strip_cell(x - s_strip_x, s_strip_w, s_strip_count)
                          : -1;
     ui_strip_close();
     if (cell < 0) return;
@@ -9997,10 +10170,10 @@ static void ui_touch_tap_strip(int x, int y)
         ui_begin_fm_tune();
         break;
     case UI_TOUCH_STRIP_LIKE:
-        ui_submit_like_press(false);
+        ui_submit_rating(PLAYER_COMMAND_TOGGLE_LIKE);
         break;
     case UI_TOUCH_STRIP_DISLIKE:
-        ui_submit_like_press(true);
+        ui_submit_rating(PLAYER_COMMAND_TOGGLE_DISLIKE);
         break;
     case UI_TOUCH_STRIP_EXIT:
         ui_handle_input(BOARD_INPUT_ACTION_ENCODER_LONG);
@@ -10012,7 +10185,7 @@ static void ui_touch_tap_strip(int x, int y)
  * the update's question above all, where the press this would send is a yes. */
 static ui_touch_target_t ui_touch_target(void)
 {
-    if (s_ota_visible) return UI_TOUCH_TARGET_NONE;
+    if (s_ota_visible) return UI_TOUCH_TARGET_OTA;
     if (s_quick.open) return UI_TOUCH_TARGET_QUICK;
     if (s_yandex_open) return UI_TOUCH_TARGET_YANDEX;
     if (s_settings_open) {
@@ -10225,6 +10398,8 @@ static void ui_touch_drag_quick(const ui_touch_event_t *event)
 
 static void ui_touch_drag(ui_touch_target_t target, const ui_touch_event_t *event)
 {
+    // The update's question takes taps on its buttons and nothing else.
+    if (target == UI_TOUCH_TARGET_OTA) return;
     if (target == UI_TOUCH_TARGET_PLAYER) {
         ui_touch_drag_player(event);
         return;
@@ -10481,7 +10656,7 @@ static void ui_touch_poll(void)
     // Gone the moment it stops being the screen it was opened over.
     if (ui_strip_is_open() &&
         (target != UI_TOUCH_TARGET_STRIP ||
-         (uint32_t)(ui_tick_get_ms() - s_strip_opened_ms) >= UI_TOUCH_STRIP_IDLE_MS)) {
+         (uint32_t)(ui_tick_get_ms() - s_strip_opened_ms) >= s_strip_idle_ms)) {
         ui_strip_close();
     }
     const bool sideways = ui_touch_gesture_axis(&s_touch) == UI_TOUCH_AXIS_HORIZONTAL;
@@ -10559,6 +10734,7 @@ static void ui_touch_poll(void)
         ui_touch_drag(target, &event);
         break;
     case UI_TOUCH_EVENT_TAP:
+        if (ui_touch_tap_weather(target, event.x, event.y)) break;
         switch (target) {
         case UI_TOUCH_TARGET_FEED:
             ui_touch_tap_feed(event.x, event.y);
@@ -10578,11 +10754,23 @@ static void ui_touch_poll(void)
         case UI_TOUCH_TARGET_OVERLAY:
             ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
             break;
+        case UI_TOUCH_TARGET_OTA:
+            if (s_ota_state == OTA_STATE_CONFIRM) {
+                const int button = ui_ota_button_at(event.x, event.y);
+                if (button == 0) {
+                    (void)ota_update_confirm();
+                } else if (button == 1) {
+                    ota_update_cancel();
+                }
+            }
+            break;
         case UI_TOUCH_TARGET_PLAYER:
             /* At once, unlike the press: the press has to wait to tell itself
              * from a double and a triple, and nothing here looks like either. */
             if (ui_fm_tune_is_active(&s_fm_tune)) {
                 ui_touch_tap_fm_tune(event.x);
+            } else if (ui_touch_on_heart(event.x, event.y)) {
+                ui_rate_open();
             } else if (ui_touch_player_in_mode()) {
                 ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
 #if UI_SRC_SOURCE_ROW

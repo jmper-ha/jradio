@@ -110,6 +110,21 @@ static void test_the_face_is_laid_over_the_view(void)
     assert(!view.cover && view.backlight == 50U);
 }
 
+static void test_one_face_for_a_while(void)
+{
+    ui_peek_t peek;
+    ui_peek_init(&peek);
+    ui_peek_show(&peek, UI_PEEK_WEATHER, 3000U, 1000U);
+    assert(ui_peek_face(&peek, 3999U) == UI_PEEK_WEATHER);
+    assert(ui_peek_face(&peek, 4000U) == UI_PEEK_NONE);
+
+    // Over a face already up it is the one asked for, with a wait of its own.
+    ui_peek_show(&peek, UI_PEEK_CLOCK, 5000U, 0U);
+    ui_peek_show(&peek, UI_PEEK_WEATHER, 3000U, 100U);
+    assert(ui_peek_face(&peek, 3099U) == UI_PEEK_WEATHER);
+    assert(ui_peek_face(&peek, 3100U) == UI_PEEK_NONE);
+}
+
 int main(void)
 {
     test_from_the_player_clock_weather_back();
@@ -118,6 +133,7 @@ int main(void)
     test_a_saver_face_is_skipped();
     test_another_input_takes_it_down();
     test_the_face_is_laid_over_the_view();
+    test_one_face_for_a_while();
     puts("ui_peek tests passed");
     return 0;
 }

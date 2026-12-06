@@ -40,6 +40,10 @@ void ui_peek_init(ui_peek_t *peek);
 void ui_peek_press(ui_peek_t *peek, const ui_screensaver_view_t *saver, bool have_weather,
                    uint32_t now_ms);
 
+/* One face for `ms`, whatever was up: a finger on the weather's reading in the
+ * status strip, which asks for that face and no other (Ден, 2026-12-06). */
+void ui_peek_show(ui_peek_t *peek, ui_peek_face_t face, uint32_t ms, uint32_t now_ms);
+
 // The face up now, NONE once the wait has run out.
 ui_peek_face_t ui_peek_face(ui_peek_t *peek, uint32_t now_ms);
 

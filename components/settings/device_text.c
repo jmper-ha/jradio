@@ -239,6 +239,9 @@ static const device_text_entry_t k_text[DEVICE_TEXT_COUNT] = {
     [DEVICE_TEXT_OTA_PRESS] = {"Нажмите энкодер, чтобы установить", "Press the encoder to install"},
     [DEVICE_TEXT_OTA_OTHER_CANCELS] = {"Другая кнопка — отмена", "Any other button cancels"},
     [DEVICE_TEXT_OTA_RESTARTING] = {"Перезагрузка…", "Restarting…"},
+    [DEVICE_TEXT_OTA_TOUCH_ASK] = {"Установить обновление?", "Install the update?"},
+    [DEVICE_TEXT_OTA_INSTALL] = {"Установить", "Install"},
+    [DEVICE_TEXT_OTA_CANCEL] = {"Отмена", "Cancel"},
 };
 
 /* An id added to the enum without a string here does not compile. That is the

@@ -620,7 +620,11 @@ either way:
 
 After the change pins 1 and 7 should read over 2.5 V. It is safe: CTRL takes
 up to the amplifier's own supply. The amplifier is mono, and after the change
-it plays the right stereo channel.
+it plays the right stereo channel, so the firmware mixes the two down and
+sends (L+R)/2 on both: the whole recording is heard, not its right half. In
+the flasher it is "Plays one channel (mix to mono)" on the DAC's card, switched
+on by itself when the JC3248W535 display is chosen; in `board_options.h`,
+`#define AUDIO_DAC_MONO 1`. S/PDIF stays stereo.
 
 NS4168 pins (ESOP-8, top view): 1 CTRL, 2 LRCLK, 3 BCLK, 4 SDATA, 5 VoN,
 6 VDD, 7 GND, 8 VoP.

@@ -2467,7 +2467,10 @@ void board_peripheral_power(bool on)
     };
     (void)gpio_config(&config);
     (void)gpio_set_level(pin, level);
-    ESP_LOGI(TAG, "peripheral power %s", on ? "on" : "off");
+    /* The pin and its level, not just the word: a user whose GPIO stayed put
+     * had a log that said "on" and no way to see which pin that was - the
+     * flasher's description, not his board_options.h, chose it (2026-12-06). */
+    ESP_LOGI(TAG, "peripheral power %s (GPIO %d at %d)", on ? "on" : "off", (int)pin, level);
     if (on) {
         /* Rails settle, and the panel and the card want a moment before
          * their first transaction. */

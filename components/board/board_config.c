@@ -439,6 +439,7 @@ static bool signal_live(const board_config_t *config, const field_t *field)
     const bool adc = device_enabled(config, DEV_ADC) && config->adc_i2s == 0U;
     if (strcmp(field->key, "i2s0_din") == 0) return tuner_i2s || adc;
     if (strcmp(field->key, "i2s0_mclk") == 0) return adc;
+    if (strcmp(field->key, "tft_dc") == 0) return config->display != DISPLAY_AXS15231B_480_320;
     return true;
 }
 
@@ -461,13 +462,28 @@ typedef struct {
     bool required;
 } signal_t;
 
-#define SIGNALS_MAX (FIELD_COUNT + 2U)
+#define SIGNALS_MAX (FIELD_COUNT + 5U)
+
+/* The JC3248W535's glass is on the board's own QSPI tracks, not on SPI2's
+ * IOMUX pair, and has no D/C line: see board_parts.h. */
+static bool display_on_qspi(const board_config_t *config)
+{
+    return config->display == DISPLAY_AXS15231B_480_320;
+}
 
 static size_t collect_signals(const board_config_t *config, signal_t *signals)
 {
     size_t count = 0U;
-    signals[count++] = (signal_t){"spi2_sclk", DEV_SPI2, config->spi2_sclk, false};
-    signals[count++] = (signal_t){"spi2_mosi", DEV_SPI2, config->spi2_mosi, false};
+    if (display_on_qspi(config)) {
+        signals[count++] = (signal_t){"tft_qspi_sclk", DEV_SPI2, AXS15231B_QSPI_SCLK_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d0", DEV_SPI2, AXS15231B_QSPI_D0_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d1", DEV_SPI2, AXS15231B_QSPI_D1_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d2", DEV_SPI2, AXS15231B_QSPI_D2_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d3", DEV_SPI2, AXS15231B_QSPI_D3_GPIO, false};
+    } else {
+        signals[count++] = (signal_t){"spi2_sclk", DEV_SPI2, config->spi2_sclk, false};
+        signals[count++] = (signal_t){"spi2_mosi", DEV_SPI2, config->spi2_mosi, false};
+    }
     for (size_t i = 0U; i < FIELD_COUNT; ++i) {
         const field_t *field = &k_fields[i];
         if (!signal_live(config, field)) continue;
@@ -654,7 +670,7 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
                   config->peripheral_power);
     }
     // The panel's 40 MHz bus holds on SPI2's own pins; the select may stray.
-    if (config->tft_cs >= 0 && config->tft_cs != SPI2_IOMUX_CS) {
+    if (!display_on_qspi(config) && config->tft_cs >= 0 && config->tft_cs != SPI2_IOMUX_CS) {
         add_issue(report, true, BOARD_ISSUE_SPI_NOT_IOMUX, "tft_cs", NULL, config->tft_cs);
     }
 

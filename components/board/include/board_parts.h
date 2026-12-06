@@ -87,6 +87,14 @@
  * a 480-column picture (datasheet V0.5, p.7 item 13), so the firmware keeps
  * the frame itself and sends it whole: see display/axs15231b.h. */
 #define DISPLAY_AXS15231B_480_320 11
+/* Its five bus lines are the board's tracks, not a wiring choice: here, so
+ * the profile drives them and the board check counts them as taken. Data
+ * line order as the board's ESPHome configs give it. */
+#define AXS15231B_QSPI_SCLK_GPIO 47
+#define AXS15231B_QSPI_D0_GPIO 21
+#define AXS15231B_QSPI_D1_GPIO 48
+#define AXS15231B_QSPI_D2_GPIO 40
+#define AXS15231B_QSPI_D3_GPIO 39
 
 #define DAC_NONE 0
 /* PCM5102 / PCM5102A I2S stereo DAC, no MCLK input, line level out. */

@@ -31,7 +31,15 @@ void board_touch_set_mirror(bool mirror_x, bool mirror_y)
 
 static bool s_axs;
 static int64_t s_axs_seen_us;
+static int64_t s_axs_asked_us;
 #define TOUCH_AXS_LIFT_US (80 * 1000)
+/* The touch is in the cells: the same electrodes drive the picture and sense
+ * the finger, in turns the controller keeps. Asked every pass of the UI loop
+ * at 100 kHz, it spent a fifth of its time answering, and the picture went
+ * pale and kept ghosts a little more with every touch (2026-12-06). Once in
+ * 20 ms at 400 kHz is FusionEdge's pace on this board. */
+#define TOUCH_AXS_PERIOD_US (20 * 1000)
+#define TOUCH_AXS_I2C_HZ 400000U
 
 /* The AXS15231B's touch has no chip id to read: a probe of its address is
  * the whole check, and it is polled - its interrupt line is not known to be
@@ -50,7 +58,7 @@ static esp_err_t board_touch_init_axs(i2c_master_bus_handle_t bus, const board_c
     const i2c_device_config_t config = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = TOUCH_AXS_I2C_ADDRESS,
-        .scl_speed_hz = TOUCH_I2C_HZ,
+        .scl_speed_hz = TOUCH_AXS_I2C_HZ,
     };
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(bus, &config, &s_device), TAG, "device");
     s_axs = true;
@@ -117,6 +125,12 @@ bool board_touch_read(board_touch_point_t *point)
         return false;
     }
     if (s_axs) {
+        const int64_t asked_us = esp_timer_get_time();
+        if (asked_us - s_axs_asked_us < TOUCH_AXS_PERIOD_US) {
+            if (s_down) *point = s_point;
+            return s_down;
+        }
+        s_axs_asked_us = asked_us;
         uint8_t report[TOUCH_AXS_REPORT_BYTES];
         esp_err_t err = i2c_master_transmit(s_device, touch_axs_command,
                                             TOUCH_AXS_COMMAND_BYTES, TOUCH_I2C_TIMEOUT_MS);

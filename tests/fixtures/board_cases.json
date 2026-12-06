@@ -573,6 +573,24 @@
       "warnings": [],
       "unknown_keys": 0,
       "bad_lines": 0
+    },
+    {
+      "name": "the JC3248W535: its glass on the board's own QSPI tracks, no D/C, the card on 10-13",
+      "csv": "display,axs15231b_480_320\ntft_cs,45\ntft_dc,none\ntft_backlight,1\nencoder_right,6\nencoder_left,7\nencoder_button,9\nbutton_sleep,none\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\ni2s0_bclk,42\ni2s0_lrck,2\ni2s0_dout,41\nsd_cs,10\nspi3_sclk,12\nspi3_mosi,11\nspi3_miso,13\nusb_dp,none\nusb_dm,none\n",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "a button on one of the JC3248W535's display lines",
+      "csv": "display,axs15231b_480_320\ntft_cs,45\ntft_dc,none\ntft_backlight,2\nbutton_sleep,21\nbutton_quick_menu,none\nsd_cs,none\n",
+      "errors": [
+        "pin_conflict 21"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
     }
   ]
 }

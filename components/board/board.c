@@ -19,6 +19,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_timer.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
@@ -2144,6 +2145,16 @@ void board_display_present(void)
 {
 #if TFT_SHADOW_FRAME
     if (s_panel == NULL || s_frame == NULL) return;
+    /* No closer than 50 ms apart, FusionEdge's pace on this board. Back to
+     * back - a volume drag sends one per step - the glass grew a pale halo
+     * round its edges (2026-12-06). Waited out here rather than skipped, so
+     * the last frame of a change always goes. */
+    static int64_t s_sent_us;
+    const int64_t gap_us = esp_timer_get_time() - s_sent_us;
+    if (gap_us < TFT_FRAME_MIN_INTERVAL_US) {
+        vTaskDelay(pdMS_TO_TICKS((TFT_FRAME_MIN_INTERVAL_US - gap_us + 999) / 1000));
+    }
+    s_sent_us = esp_timer_get_time();
     /* Full-width strips top down, the first from row 0 - the only order this
      * controller takes in QSPI mode - each through the band buffer in
      * internal RAM. Straight out of PSRAM the DMA ran dry once the Wi-Fi was

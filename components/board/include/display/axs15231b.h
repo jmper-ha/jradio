@@ -23,6 +23,8 @@
  * four lines. The hardware scroll is not used: the clock screensaver stands
  * still on this board (Ден, 2026-12-05). */
 #define TFT_SHADOW_FRAME 1
+// See board_display_present().
+#define TFT_FRAME_MIN_INTERVAL_US (50 * 1000)
 #define TFT_NATIVE_WIDTH 320
 #define TFT_NATIVE_HEIGHT 480
 
@@ -49,12 +51,12 @@
 #define DISPLAY_PIN_DRIVE 2
 
 /* The board's own wiring: the glass is behind the S3 on the same PCB, so none
- * of this is a choice. Data line order as the board's ESPHome configs give it. */
-#define TFT_QSPI_SCLK_GPIO 47
-#define TFT_QSPI_D0_GPIO 21
-#define TFT_QSPI_D1_GPIO 48
-#define TFT_QSPI_D2_GPIO 40
-#define TFT_QSPI_D3_GPIO 39
+ * of this is a choice. See board_parts.h. */
+#define TFT_QSPI_SCLK_GPIO AXS15231B_QSPI_SCLK_GPIO
+#define TFT_QSPI_D0_GPIO AXS15231B_QSPI_D0_GPIO
+#define TFT_QSPI_D1_GPIO AXS15231B_QSPI_D1_GPIO
+#define TFT_QSPI_D2_GPIO AXS15231B_QSPI_D2_GPIO
+#define TFT_QSPI_D3_GPIO AXS15231B_QSPI_D3_GPIO
 
 #define TFT_SCROLL_REVERSED 0
 

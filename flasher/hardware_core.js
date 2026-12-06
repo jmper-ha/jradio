@@ -74,8 +74,13 @@
   const DISPLAYS = [
     'st7796s_480_320', 'st7796s_320_480', 'ili9488_480_320', 'ili9488_320_480',
     'ili9341_320_240', 'ili9341_240_320', 'st7789_320_240', 'st7789_240_320',
-    'st7789_320_170', 'nv3007_428_142',
+    'st7789_320_170', 'nv3007_428_142', 'axs15231b_480_320',
   ];
+  /* The JC3248W535's glass: on the board's own QSPI tracks rather than SPI2's
+     IOMUX pair, and with no D/C line. Not a choice, so not fields - only
+     pins the check counts as taken. As board_parts.h has them. */
+  const QSPI_DISPLAY = 'axs15231b_480_320';
+  const QSPI_PINS = {tft_qspi_sclk: 47, tft_qspi_d0: 21, tft_qspi_d1: 48, tft_qspi_d2: 40, tft_qspi_d3: 39};
 
   /* Every key of the file, in the order it is written, with what it holds:
        pin      a GPIO number, required
@@ -134,7 +139,8 @@
     {key: 'tft_spi', kind: 'text', device: 'tft', fixed: '2', bus: 'spi', define: 'DISPLAY_SPI_PERIPHERAL'},
     /* The display has no switch: the firmware does not boot without one. */
     {key: 'tft_cs', kind: 'pin', device: 'tft', dflt: 10, define: 'TFT_CS_GPIO'},
-    {key: 'tft_dc', kind: 'pin', device: 'tft', dflt: 47, define: 'TFT_DC_GPIO'},
+    {key: 'tft_dc', kind: 'pin', device: 'tft', dflt: 47, define: 'TFT_DC_GPIO',
+     when: (values) => values.display !== QSPI_DISPLAY},
     /* The display's RST is most often tied to the module's own RST pad - the
        README board does that - so the field takes RESET besides a GPIO or
        "none" (a module with no reset pin at all). */
@@ -465,8 +471,15 @@
      the buses they are on. */
   function signals(values) {
     const list = [];
+    const qspi = values.display === QSPI_DISPLAY;
+    if (qspi) {
+      for (const [key, gpio] of Object.entries(QSPI_PINS)) {
+        list.push({key, device: 'spi2', gpio, required: false, reset: false});
+      }
+    }
     for (const field of FIELDS) {
       if (!['pin', 'opt_pin', 'fixed'].includes(field.kind)) continue;
+      if (qspi && field.device === 'spi2') continue;
       if (!deviceEnabled(values, field.device)) continue;
       if (BUSES.includes(field.device) && !busUsed(values, field.device)) continue;
       if (field.when && !field.when(values)) continue;
@@ -588,7 +601,7 @@
        cannot stray any more, the chip select still can. */
     {
       const gpio = pinValue(values.tft_cs);
-      if (gpio !== null && gpio !== SPI2_IOMUX.cs) warnings.push({code: 'spi_not_iomux', key: 'tft_cs', gpio});
+      if (values.display !== QSPI_DISPLAY && gpio !== null && gpio !== SPI2_IOMUX.cs) warnings.push({code: 'spi_not_iomux', key: 'tft_cs', gpio});
     }
 
     for (const field of FIELDS) {

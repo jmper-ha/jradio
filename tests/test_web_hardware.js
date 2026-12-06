@@ -323,6 +323,14 @@ function test_the_es9038q2m_is_another_dac_choice() {
      and the PCM5102's, not this board's. */
   assert.strictEqual(hw.FIELDS.find((item) => item.key === 'dac_mute').when(values), false);
   assert.strictEqual(hw.FIELDS.find((item) => item.key === 'dac_i2c').when(values), false);
+  /* The JC3248W535's one-channel amplifier comes with its display and goes
+     with it; the header carries the switch both ways. */
+  const jc = hw.changeValue(hw.defaults(), 'display', 'axs15231b_480_320');
+  assert.strictEqual(jc.dac_mono, 1);
+  assert.strictEqual(hw.changeValue(jc, 'display', 'st7796s_480_320').dac_mono, 0);
+  assert.ok(hw.toHeader(jc).includes('#define AUDIO_DAC_MONO 1'));
+  assert.ok(!hw.toHeader(hw.defaults()).includes('AUDIO_DAC_MONO'));
+  assert.strictEqual(Number(hw.parseHeader(hw.toHeader(jc)).values.dac_mono), 1);
   /* A mute wire left from the PCM5102 goes with the chip. */
   const withMute = {...hw.defaults(), dac_mute: 15};
   assert.strictEqual(hw.changeValue(withMute, 'dac', 'es9038q2m').dac_mute, hw.NONE);

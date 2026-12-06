@@ -166,6 +166,7 @@ def board_csv(macros):
         ("dac_i2s", "0"),
         ("dac_mute", pin(macros, "AUDIO_DAC_MUTE_GPIO")),
         ("spdif_out", pin(macros, "AUDIO_SPDIF_GPIO")),
+        ("dac_mono", switch(macros, "AUDIO_DAC_MONO", 0)),
         ("dac_i2c", "0"),
         ("dac_address", f"0x{0x10 if address is None else address:02x}"),
         ("dac_gain", str(gain)),

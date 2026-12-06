@@ -1028,9 +1028,9 @@ static esp_err_t board_audio_create_channel(uint32_t sample_rate)
     }
     const unsigned slot_bits = wide_slots ? 32U : (unsigned)I2S_SLOT_BIT_WIDTH;
     ESP_LOGI(TAG,
-             "%s I2S: Philips, 16-bit stereo in %u-bit slots, BCLK=%uxFs, "
+             "%s I2S: Philips, 16-bit %s in %u-bit slots, BCLK=%uxFs, "
              "DMA=%ux%u frames (%lu ms)",
-             board_dac_name(), slot_bits,
+             board_dac_name(), board_dac_mono() ? "stereo mixed to mono" : "stereo", slot_bits,
              slot_bits * AUDIO_CHANNEL_COUNT,
              (unsigned)s_dma_desc_num, I2S_DMA_FRAME_NUM,
              (unsigned long)((s_dma_desc_num * I2S_DMA_FRAME_NUM * 1000U) /
@@ -1320,7 +1320,11 @@ static const void *board_audio_shaped_block(const void *pcm, size_t pcm_length)
                           balance_right_start != AUDIO_VOLUME_UNITY ||
                           balance_left != AUDIO_VOLUME_UNITY ||
                           balance_right != AUDIO_VOLUME_UNITY;
-    if (!shaped && !balanced && gain_start == AUDIO_VOLUME_UNITY &&
+    /* A one-channel amplifier gets (L+R)/2 on both, after the volume, the
+     * tone and the balance, so none of them needs to know. Not on S/PDIF:
+     * what is at the far end of the cable has two speakers. */
+    const bool mono = board_dac_mono() && !s_spdif_on;
+    if (!shaped && !balanced && !mono && gain_start == AUDIO_VOLUME_UNITY &&
         gain_end == AUDIO_VOLUME_UNITY) {
         // Full volume, fade over: bit-exact, and no copy.
         board_audio_remember_tail(pcm, pcm_length);
@@ -1357,6 +1361,7 @@ static const void *board_audio_shaped_block(const void *pcm, size_t pcm_length)
         audio_balance_apply((int16_t *)s_audio_gain_scratch, frames, balance_left_start,
                             balance_left, balance_right_start, balance_right);
     }
+    if (mono) audio_pcm_mix_mono_s16(s_audio_gain_scratch, pcm_length);
     board_audio_remember_tail(s_audio_gain_scratch, pcm_length);
     return s_audio_gain_scratch;
 }

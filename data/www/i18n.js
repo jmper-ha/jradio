@@ -372,6 +372,7 @@
     'hw.f.button_sleep': ['Sleep — сон', 'Sleep'], 'hw.f.button_quick_menu': ['Quick_menu — быстрые настройки', 'Quick_menu - quick panel'],
     'hw.f.button_prev': ['Prev — назад', 'Prev'], 'hw.f.button_next': ['Next — вперёд', 'Next'],
     'hw.f.dac': ['Микросхема', 'Chip'], 'hw.f.dac_i2s': ['Шина', 'Bus'], 'hw.f.dac_mute': ['Mute (XSMT)', 'Mute (XSMT)'],
+    'hw.f.dac_mono': ['Играет один канал (смешать в моно)', 'Plays one channel (mix to mono)'],
     'hw.f.spdif_out': ['Выход S/PDIF', 'S/PDIF out'],
     'hw.f.dac_i2c': ['Управление', 'Control'], 'hw.f.dac_address': ['Адрес I2C (ADDR0/ADDR1)', 'I2C address (ADDR0/ADDR1)'],
     'hw.f.dac_gain': ['Усиление', 'Gain'],

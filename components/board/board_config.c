@@ -124,6 +124,7 @@ static const field_t k_fields[] = {
     {"dac_i2s", KIND_CHOICE, DEV_DAC, AT(dac_i2s), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"dac_mute", KIND_OPT_PIN, DEV_DAC, AT(dac_mute), false, NULL, {{NULL, 0}}},
     {"spdif_out", KIND_OPT_PIN, DEV_DAC, AT(spdif_out), false, NULL, {{NULL, 0}}},
+    {"dac_mono", KIND_BOOL, DEV_DAC, AT(dac_mono), false, NULL, {{NULL, 0}}},
     {"dac_i2c", KIND_CHOICE, DEV_DAC, AT(dac_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"dac_address", KIND_CHOICE, DEV_DAC, AT(dac_address), false, NULL,
      {{"0x10", 0x10}, {"0x11", 0x11}, {"0x12", 0x12}, {"0x13", 0x13}, {"0x14", 0x14},

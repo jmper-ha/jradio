@@ -356,8 +356,25 @@ static void test_upsampling_fills_in_on_a_line(void)
     assert(out[0] == 0x5A);
 }
 
+static void test_mono_mix_halves_the_sum_into_both_channels(void)
+{
+    const int16_t source[] = {1000, 3000, 32767, 32767, -32768, -32768, 32767, -32768, -3, 0};
+    uint8_t block[sizeof(source) + 1U];
+    memcpy(block, source, sizeof(source));
+    block[sizeof(source)] = 0x5A;
+    // Four whole frames and a stray byte: the byte is not a frame.
+    audio_pcm_mix_mono_s16(block, sizeof(source) - 2U);
+    int16_t mixed[10];
+    memcpy(mixed, block, sizeof(mixed));
+    const int16_t expected[] = {2000, 2000, 32767, 32767, -32768, -32768, -1, -1, -3, 0};
+    for (size_t i = 0U; i < 10U; ++i) assert(mixed[i] == expected[i]);
+    assert(block[sizeof(source)] == 0x5A);
+    audio_pcm_mix_mono_s16(NULL, 4U);
+}
+
 int main(void)
 {
+    test_mono_mix_halves_the_sum_into_both_channels();
     test_upsampling_fills_in_on_a_line();
     test_mono_is_duplicated_into_both_channels();
     test_stereo_passes_through_unchanged();

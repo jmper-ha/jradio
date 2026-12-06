@@ -184,6 +184,10 @@
      when: (values) => values.dac === 'pcm5102'},
     /* S/PDIF on its own pin, encoded on I2S0; the settings choose it or the DAC. */
     {key: 'spdif_out', kind: 'opt_pin', device: 'dac', dflt: NONE, define: 'AUDIO_SPDIF_GPIO'},
+    /* An amplifier that plays one channel of the two, like the JC3248W535's
+       NS4168: both then carry (L+R)/2. */
+    {key: 'dac_mono', kind: 'bool', device: 'dac', dflt: 0, define: 'AUDIO_DAC_MONO',
+     when: (values) => values.dac !== 'none'},
     {key: 'dac_i2c', kind: 'choice', device: 'dac', options: ['0'], dflt: '0', bus: 'i2c',
      when: (values) => values.dac === 'ssm3582'},
     {key: 'dac_address', kind: 'choice', device: 'dac', dflt: '0x10', define: 'SSM3582_I2C_ADDRESS',
@@ -435,6 +439,10 @@
     if (field && field.virtual) return field.write(values, value);
     const next = {...values, [key]: value};
     // Going with its card: nothing on the page could switch it off afterwards.
+    /* The JC3248W535 comes with its one-channel amplifier, and goes with it. */
+    if (key === 'display' && (value === QSPI_DISPLAY) !== (values.display === QSPI_DISPLAY)) {
+      next.dac_mono = value === QSPI_DISPLAY ? 1 : 0;
+    }
     if (key === 'display' && !deviceOffered(next, 'touch')) return setDeviceEnabled(next, 'touch', false);
     /* The mute line is the PCM5102's; another DAC has no such pin to drive, so
        a wire left from it goes with the chip. */
@@ -691,6 +699,7 @@
       ...gpio('I2S_LRCK_GPIO', 'i2s0_lrck'),
       ...(pin('dac_mute') === null ? [] : gpio('AUDIO_DAC_MUTE_GPIO', 'dac_mute')),
       ...(pin('spdif_out') === null ? [] : gpio('AUDIO_SPDIF_GPIO', 'spdif_out')),
+      ...(on('dac_mono') === 1 ? ['#define AUDIO_DAC_MONO 1'] : []),
       ...(values.dac === 'ssm3582'
         ? ['/* Set up over I2C0 - the tuner\'s two pin defines, named here when nothing else on the bus names them. */',
            `#define SSM3582_I2C_ADDRESS ${values.dac_address}`,
@@ -846,6 +855,7 @@
     take('AUDIO_DAC_HAS_MCLK');
     asPin('dac_mute', 'AUDIO_DAC_MUTE_GPIO');
     asPin('spdif_out', 'AUDIO_SPDIF_GPIO');
+    asBool('dac_mono', 'AUDIO_DAC_MONO');
     asPin('amp_enable', 'AUDIO_AMP_GPIO'); asBool('amp_on_level', 'AUDIO_AMP_ON_LEVEL');
     asPin('peripheral_power', 'PERIPHERAL_POWER_GPIO'); asBool('peripheral_power_on_level', 'PERIPHERAL_POWER_ON_LEVEL');
     /* USB is on or off by its pins being named; the numbers are fixed. */

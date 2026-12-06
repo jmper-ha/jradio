@@ -83,6 +83,9 @@ void board_config_compiled(board_config_t *config)
 #ifdef AUDIO_SPDIF_GPIO
     config->spdif_out = PIN(AUDIO_SPDIF_GPIO);
 #endif
+#if defined(AUDIO_DAC_MONO) && AUDIO_DAC_MONO
+    config->dac_mono = 1U;
+#endif
 #ifdef AUDIO_AMP_GPIO
     config->amp_enable = PIN(AUDIO_AMP_GPIO);
 #endif

@@ -592,6 +592,41 @@ Without `TOUCH_INT_GPIO` the panel is polled over the bus. With it, while nobody
 is touching the screen the bus is left alone and the firmware only looks at the
 pin.
 
+## The Guition JC3248W535 board
+
+### Clicks from the on-board amplifier
+
+The NS4168 amplifier on this board clicks and crackles now and then: once in
+a few minutes, on any source and under any firmware (FusionEdge does it too).
+Quieter at a low volume, none at zero; another power supply or speaker does
+not help. No firmware can fix it - it is one resistor.
+
+The NS4168's pin 1 (CTRL) picks the stereo channel it plays: 0.9-1.15 V is
+the left, 1.5 V up to the supply the right, the level between them is
+undefined, and short pulses on it are read as commands. On the board CTRL
+goes to 5 V (VOUT-BAT) through R23, 1 MOhm, with no capacitor, and sits at
+1.1 V - 50 mV from the threshold. Supply ripple and pickup push it across,
+and the amplifier trips for a moment. A finger on pin 1 makes the speaker
+crackle without a pause.
+
+The cure is to move CTRL to the right channel, well clear of the thresholds,
+either way:
+
+- **100 kOhm across R23** (pin 1 to the same 5 V line) - the pin then reads
+  about 4.4 V; tried, and the clicks were gone;
+- or **10 kOhm from pin 1 to 3.3 V** - what a user did in a
+  [Home Assistant thread](https://community.home-assistant.io/t/guition-3-5-320x480-jc3248w535en-lcd-dev-board-working-example/774022),
+  where it cured a very quiet sound.
+
+After the change pins 1 and 7 should read over 2.5 V. It is safe: CTRL takes
+up to the amplifier's own supply. The amplifier is mono, and after the change
+it plays the right stereo channel.
+
+NS4168 pins (ESOP-8, top view): 1 CTRL, 2 LRCLK, 3 BCLK, 4 SDATA, 5 VoN,
+6 VDD, 7 GND, 8 VoP.
+
+One click at power-on remains - it was there before the change.
+
 ## What the home screen shows
 
 The home screen shows exactly what is on the board and enabled in the build:

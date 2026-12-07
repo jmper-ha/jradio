@@ -2133,6 +2133,20 @@ cleanup:
 static void board_frame_put(int x1, int y1, int x2, int y2, const uint16_t *pixels, bool swap)
 {
     const int width = x2 - x1;
+#if BOARD_DISPLAY_PORTRAIT
+    // Standing up: the glass's own rows, only the flips to make.
+    for (int y = y1; y < y2; ++y) {
+        const int ly = s_frame_flip_y ? TFT_HEIGHT - 1 - y : y;
+        const int lx = s_frame_flip_x ? TFT_WIDTH - 1 - x1 : x1;
+        uint16_t *out = s_frame + (size_t)ly * TFT_NATIVE_WIDTH + (size_t)lx;
+        const ptrdiff_t step = s_frame_flip_x ? -1 : 1;
+        const uint16_t *in = pixels + (size_t)(y - y1) * (size_t)width;
+        for (int x = 0; x < width; ++x, out += step) {
+            *out = swap ? __builtin_bswap16(in[x]) : in[x];
+        }
+    }
+    return;
+#endif
     const ptrdiff_t step = s_frame_flip_x ? -TFT_NATIVE_WIDTH : TFT_NATIVE_WIDTH;
     for (int y = y1; y < y2; ++y) {
         const int ly = s_frame_flip_y ? TFT_HEIGHT - 1 - y : y;

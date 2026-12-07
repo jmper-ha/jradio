@@ -26,7 +26,7 @@
 #include "display/st7796s.h"
 #elif DISPLAY == DISPLAY_NV3007_428_142
 #include "display/nv3007.h"
-#elif DISPLAY == DISPLAY_AXS15231B_480_320
+#elif DISPLAY == DISPLAY_AXS15231B_480_320 || DISPLAY == DISPLAY_AXS15231B_320_480
 #include "display/axs15231b.h"
 #else
 #error "unsupported DISPLAY - see board_parts.h for the parts with drivers"

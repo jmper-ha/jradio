@@ -87,6 +87,8 @@
  * a 480-column picture (datasheet V0.5, p.7 item 13), so the firmware keeps
  * the frame itself and sends it whole: see display/axs15231b.h. */
 #define DISPLAY_AXS15231B_480_320 11
+// The same board standing up: the glass's own 320x480, with no turn to make.
+#define DISPLAY_AXS15231B_320_480 12
 /* Its five bus lines are the board's tracks, not a wiring choice: here, so
  * the profile drives them and the board check counts them as taken. Data
  * line order as the board's ESPHome configs give it. */

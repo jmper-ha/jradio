@@ -434,6 +434,7 @@
     'hw.opt.st7789_320_170': ['ST7789 320×170', 'ST7789 320×170'],
     'hw.opt.nv3007_428_142': ['NV3007 428×142', 'NV3007 428×142'],
     'hw.opt.axs15231b_480_320': ['AXS15231B 480×320 (плата JC3248W535)', 'AXS15231B 480×320 (JC3248W535 board)'],
+    'hw.opt.axs15231b_320_480': ['AXS15231B 320×480 (плата JC3248W535, вертикально)', 'AXS15231B 320×480 (JC3248W535 board, portrait)'],
     'hw.opt.rst': ['RST модуля', 'The module\'s RST'],
     'hw.f.module': ['Модуль', 'Module'],
     'hw.opt.esp32s3_n16r8': ['ESP32-S3 N16R8', 'ESP32-S3 N16R8'],

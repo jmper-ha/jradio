@@ -33,7 +33,7 @@ static void test_display_group_is_complete_and_consistent(void)
            DISPLAY == DISPLAY_ILI9488_480_320 || DISPLAY == DISPLAY_ILI9488_320_480 ||
            DISPLAY == DISPLAY_ST7796S_480_320 || DISPLAY == DISPLAY_ST7796S_320_480 ||
            DISPLAY == DISPLAY_ST7789_320_170 || DISPLAY == DISPLAY_NV3007_428_142 ||
-           DISPLAY == DISPLAY_AXS15231B_480_320);
+           DISPLAY == DISPLAY_AXS15231B_480_320 || DISPLAY == DISPLAY_AXS15231B_320_480);
     /* Only SPI2 and SPI3 can drive a panel on this part; SPI1 is the flash bus. */
     assert(DISPLAY_SPI_PERIPHERAL == 2 || DISPLAY_SPI_PERIPHERAL == 3);
     assert(TFT_CS_GPIO == 10);
@@ -115,6 +115,7 @@ static void test_every_panel_in_the_catalogue_has_its_own_number(void)
         DISPLAY_ILI9488_480_320, DISPLAY_ILI9488_320_480,
         DISPLAY_ST7796S_480_320, DISPLAY_ST7796S_320_480,
         DISPLAY_ST7789_320_170, DISPLAY_NV3007_428_142, DISPLAY_AXS15231B_480_320,
+        DISPLAY_AXS15231B_320_480,
     };
     const size_t count = sizeof(panels) / sizeof(panels[0]);
     for (size_t i = 0; i < count; ++i) {

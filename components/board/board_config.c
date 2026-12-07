@@ -82,6 +82,7 @@ static const field_t k_fields[] = {
       {"st7789_320_170", DISPLAY_ST7789_320_170},
       {"nv3007_428_142", DISPLAY_NV3007_428_142},
       {"axs15231b_480_320", DISPLAY_AXS15231B_480_320},
+      {"axs15231b_320_480", DISPLAY_AXS15231B_320_480},
       {NULL, 0}}},
     // SPI2's pins are the chip's own; a file cannot move them.
     {"spi2_sclk", KIND_IGNORED, DEV_SPI2, AT(spi2_sclk), false, "12", {{NULL, 0}}},
@@ -173,6 +174,12 @@ static const field_t k_fields[] = {
 
 // The pins of the chip that reach the DevKitC-1's headers: 22-34 are the
 // flash's and the PSRAM's and are not brought out.
+// The JC3248W535's glass, either way up: on its own QSPI tracks, no D/C.
+static bool board_config_display_qspi(uint8_t display)
+{
+    return display == DISPLAY_AXS15231B_480_320 || display == DISPLAY_AXS15231B_320_480;
+}
+
 static bool on_header(int gpio)
 {
     return (gpio >= 0 && gpio <= 21) || (gpio >= 35 && gpio <= 48);
@@ -440,7 +447,7 @@ static bool signal_live(const board_config_t *config, const field_t *field)
     const bool adc = device_enabled(config, DEV_ADC) && config->adc_i2s == 0U;
     if (strcmp(field->key, "i2s0_din") == 0) return tuner_i2s || adc;
     if (strcmp(field->key, "i2s0_mclk") == 0) return adc;
-    if (strcmp(field->key, "tft_dc") == 0) return config->display != DISPLAY_AXS15231B_480_320;
+    if (strcmp(field->key, "tft_dc") == 0) return !board_config_display_qspi(config->display);
     return true;
 }
 
@@ -469,7 +476,7 @@ typedef struct {
  * IOMUX pair, and has no D/C line: see board_parts.h. */
 static bool display_on_qspi(const board_config_t *config)
 {
-    return config->display == DISPLAY_AXS15231B_480_320;
+    return board_config_display_qspi(config->display);
 }
 
 static size_t collect_signals(const board_config_t *config, signal_t *signals)

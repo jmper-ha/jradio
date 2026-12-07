@@ -28,9 +28,17 @@
 #define TFT_NATIVE_WIDTH 320
 #define TFT_NATIVE_HEIGHT 480
 
+/* Standing up (DISPLAY_AXS15231B_320_480) the screen is the glass's own
+ * shape and the frame takes it as it is; only lying down is there a turn. */
+#if DISPLAY == DISPLAY_AXS15231B_320_480
+#define TFT_WIDTH 320
+#define TFT_HEIGHT 480
+#define BOARD_DISPLAY_PORTRAIT 1
+#else
 #define TFT_WIDTH 480
 #define TFT_HEIGHT 320
 #define BOARD_DISPLAY_PORTRAIT 0
+#endif
 // The turn is the firmware's (see above); MADCTL stays as the controller wakes.
 #define TFT_SWAP_XY 0
 /* The baseline of the user's two flips. Which way round the turn lands is

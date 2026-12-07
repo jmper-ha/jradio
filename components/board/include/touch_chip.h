@@ -44,9 +44,10 @@ bool touch_axs_decode(const uint8_t report[TOUCH_AXS_REPORT_BYTES], touch_chip_p
 /* A native portrait point on a glass the firmware turns a quarter itself
  * (TFT_SHADOW_FRAME): the glass's rows are the screen's columns, its column
  * 0 the screen's bottom row - the same turn board.c gives the picture - then
- * the user's two flips on the screen's axes, as the frame takes them. */
+ * the user's two flips on the screen's axes, as the frame takes them.
+ * `turned` false is the glass standing up, its own axes the screen's. */
 touch_chip_point_t touch_axs_place(touch_chip_point_t chip, uint16_t width, uint16_t height,
-                                   bool mirror_x, bool mirror_y);
+                                   bool turned, bool mirror_x, bool mirror_y);
 
 /* The chip's point in the screen's pixels: `width` by `height` as drawn, with
  * the display's swap and its two effective mirrors, the same three the panel

@@ -74,12 +74,13 @@
   const DISPLAYS = [
     'st7796s_480_320', 'st7796s_320_480', 'ili9488_480_320', 'ili9488_320_480',
     'ili9341_320_240', 'ili9341_240_320', 'st7789_320_240', 'st7789_240_320',
-    'st7789_320_170', 'nv3007_428_142', 'axs15231b_480_320',
+    'st7789_320_170', 'nv3007_428_142', 'axs15231b_480_320', 'axs15231b_320_480',
   ];
   /* The JC3248W535's glass: on the board's own QSPI tracks rather than SPI2's
      IOMUX pair, and with no D/C line. Not a choice, so not fields - only
      pins the check counts as taken. As board_parts.h has them. */
-  const QSPI_DISPLAY = 'axs15231b_480_320';
+  const QSPI_DISPLAYS = ['axs15231b_480_320', 'axs15231b_320_480'];
+  const isQspi = (display) => QSPI_DISPLAYS.includes(String(display));
   const QSPI_PINS = {tft_qspi_sclk: 47, tft_qspi_d0: 21, tft_qspi_d1: 48, tft_qspi_d2: 40, tft_qspi_d3: 39};
 
   /* Every key of the file, in the order it is written, with what it holds:
@@ -140,7 +141,7 @@
     /* The display has no switch: the firmware does not boot without one. */
     {key: 'tft_cs', kind: 'pin', device: 'tft', dflt: 10, define: 'TFT_CS_GPIO'},
     {key: 'tft_dc', kind: 'pin', device: 'tft', dflt: 47, define: 'TFT_DC_GPIO',
-     when: (values) => values.display !== QSPI_DISPLAY},
+     when: (values) => !isQspi(values.display)},
     /* The display's RST is most often tied to the module's own RST pad - the
        README board does that - so the field takes RESET besides a GPIO or
        "none" (a module with no reset pin at all). */
@@ -440,8 +441,8 @@
     const next = {...values, [key]: value};
     // Going with its card: nothing on the page could switch it off afterwards.
     /* The JC3248W535 comes with its one-channel amplifier, and goes with it. */
-    if (key === 'display' && (value === QSPI_DISPLAY) !== (values.display === QSPI_DISPLAY)) {
-      next.dac_mono = value === QSPI_DISPLAY ? 1 : 0;
+    if (key === 'display' && isQspi(value) !== isQspi(values.display)) {
+      next.dac_mono = isQspi(value) ? 1 : 0;
     }
     if (key === 'display' && !deviceOffered(next, 'touch')) return setDeviceEnabled(next, 'touch', false);
     /* The mute line is the PCM5102's; another DAC has no such pin to drive, so
@@ -479,7 +480,7 @@
      the buses they are on. */
   function signals(values) {
     const list = [];
-    const qspi = values.display === QSPI_DISPLAY;
+    const qspi = isQspi(values.display);
     if (qspi) {
       for (const [key, gpio] of Object.entries(QSPI_PINS)) {
         list.push({key, device: 'spi2', gpio, required: false, reset: false});
@@ -609,7 +610,7 @@
        cannot stray any more, the chip select still can. */
     {
       const gpio = pinValue(values.tft_cs);
-      if (values.display !== QSPI_DISPLAY && gpio !== null && gpio !== SPI2_IOMUX.cs) warnings.push({code: 'spi_not_iomux', key: 'tft_cs', gpio});
+      if (!isQspi(values.display) && gpio !== null && gpio !== SPI2_IOMUX.cs) warnings.push({code: 'spi_not_iomux', key: 'tft_cs', gpio});
     }
 
     for (const field of FIELDS) {

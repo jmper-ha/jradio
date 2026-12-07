@@ -1,7 +1,7 @@
 #include "board_display_profile.h"
 #include "board_options.h"
 
-#if DISPLAY == DISPLAY_AXS15231B_480_320
+#if DISPLAY == DISPLAY_AXS15231B_480_320 || DISPLAY == DISPLAY_AXS15231B_320_480
 
 #include "esp_check.h"
 #include "esp_lcd_axs15231b.h"

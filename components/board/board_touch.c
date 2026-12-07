@@ -153,7 +153,8 @@ bool board_touch_read(board_touch_point_t *point)
             }
             if (s_down && s_axs_seen_us == now_us) {
                 const touch_chip_point_t screen =
-                    touch_axs_place(chip, TFT_WIDTH, TFT_HEIGHT, s_mirror_x, s_mirror_y);
+                    touch_axs_place(chip, TFT_WIDTH, TFT_HEIGHT, !BOARD_DISPLAY_PORTRAIT, s_mirror_x,
+                                    s_mirror_y);
                 s_point = (board_touch_point_t){screen.x, screen.y};
             }
         }

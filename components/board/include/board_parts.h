@@ -97,6 +97,10 @@
 #define AXS15231B_QSPI_D1_GPIO 48
 #define AXS15231B_QSPI_D2_GPIO 40
 #define AXS15231B_QSPI_D3_GPIO 39
+/* Soldered to the S3 as well though the firmware does not read it: the
+ * glass's tearing line. The board check counts it as taken. (The touch
+ * chip's interrupt is on 3, which board.csv names as touch_int.) */
+#define AXS15231B_TE_GPIO 38
 
 #define DAC_NONE 0
 /* PCM5102 / PCM5102A I2S stereo DAC, no MCLK input, line level out. */
@@ -122,6 +126,11 @@
  * time from board.csv. The chip's 32-bit and DSD modes stay the board's own -
  * jRadio only sends 16-bit PCM in those slots. */
 #define DAC_ES9038Q2M 4
+/* NS4168 class-D mono amplifier with an I2S input, the JC3248W535's speaker
+ * amplifier. The PCM5102's wires and format, no MCLK and no setup; it plays
+ * one channel of the two, chosen by its CTRL pin, so its boards want
+ * AUDIO_DAC_MONO. Named for the log and the flasher rather than different. */
+#define DAC_NS4168 5
 
 #define FM_TUNER_NONE 0
 /* RDA5807 receiver: FM band, I2C control (components/fm_tuner). The M module

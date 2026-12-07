@@ -112,6 +112,8 @@ static const char *board_dac_name(void)
     if (!board_has_dac()) return "I2S bus";
     if (board_dac_is_ssm3582()) return "SSM3582";
     if (board_dac_is_es9038q2m()) return "ES9038Q2M";
+    if (wiring()->dac == DAC_NS4168) return "NS4168";
+    if (wiring()->dac == DAC_PCM5102) return "PCM5102";
     return BOARD_DAC_NAME;
 }
 

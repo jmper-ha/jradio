@@ -120,7 +120,7 @@ static const field_t k_fields[] = {
     {"ir_receiver", KIND_OPT_PIN, DEV_IR, AT(ir_receiver), false, NULL, {{NULL, 0}}},
     {"dac", KIND_CHOICE, DEV_DAC, AT(dac), false, NULL,
      // The UDA1334A has a driver but has not been tried on a board yet.
-     {{"pcm5102", DAC_PCM5102}, {"ssm3582", DAC_SSM3582},
+     {{"pcm5102", DAC_PCM5102}, {"ns4168", DAC_NS4168}, {"ssm3582", DAC_SSM3582},
       {"es9038q2m", DAC_ES9038Q2M}, {"none", DAC_NONE}, {NULL, 0}}},
     {"dac_i2s", KIND_CHOICE, DEV_DAC, AT(dac_i2s), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"dac_mute", KIND_OPT_PIN, DEV_DAC, AT(dac_mute), false, NULL, {{NULL, 0}}},
@@ -376,9 +376,9 @@ bool board_config_dac_fits(uint8_t wired, uint8_t built)
 {
     if (wired == built) return true;
     // No DAC is S/PDIF alone, which any of these builds makes.
-    const bool wired_pcm = wired == DAC_PCM5102 || wired == DAC_SSM3582 ||
+    const bool wired_pcm = wired == DAC_PCM5102 || wired == DAC_NS4168 || wired == DAC_SSM3582 ||
                            wired == DAC_ES9038Q2M || wired == DAC_NONE;
-    const bool built_pcm = built == DAC_PCM5102 || built == DAC_SSM3582 ||
+    const bool built_pcm = built == DAC_PCM5102 || built == DAC_NS4168 || built == DAC_SSM3582 ||
                            built == DAC_ES9038Q2M;
     return wired_pcm && built_pcm;
 }
@@ -475,7 +475,7 @@ typedef struct {
     bool required;
 } signal_t;
 
-#define SIGNALS_MAX (FIELD_COUNT + 5U)
+#define SIGNALS_MAX (FIELD_COUNT + 6U)
 
 /* The JC3248W535's glass is on the board's own QSPI tracks, not on SPI2's
  * IOMUX pair, and has no D/C line: see board_parts.h. */
@@ -493,6 +493,7 @@ static size_t collect_signals(const board_config_t *config, signal_t *signals)
         signals[count++] = (signal_t){"tft_qspi_d1", DEV_SPI2, AXS15231B_QSPI_D1_GPIO, false};
         signals[count++] = (signal_t){"tft_qspi_d2", DEV_SPI2, AXS15231B_QSPI_D2_GPIO, false};
         signals[count++] = (signal_t){"tft_qspi_d3", DEV_SPI2, AXS15231B_QSPI_D3_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_te", DEV_SPI2, AXS15231B_TE_GPIO, false};
     } else {
         signals[count++] = (signal_t){"spi2_sclk", DEV_SPI2, config->spi2_sclk, false};
         signals[count++] = (signal_t){"spi2_mosi", DEV_SPI2, config->spi2_mosi, false};

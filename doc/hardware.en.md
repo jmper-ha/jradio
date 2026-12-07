@@ -594,6 +594,34 @@ pin.
 
 ## The Guition JC3248W535 board
 
+### In the flasher
+
+On the "Hardware" page, choose "Guition JC3248W535" under "Board" (in place
+of "ESP32-S3 (DevKitC-1)") and the description fills in with what is soldered
+on the board: the display (lying down or standing up - that choice stays) on
+QSPI 47, 21, 48, 40, 39 with CS 45, TE 38 and the backlight on 1; the touch
+panel on I2C 4/8 with its INT on 3; the NS4168 amplifier on I2S 42/2/41 with
+the mono mix; the SD card on 10-13; the battery divider on 5. What is
+soldered is grey and does not change.
+
+The board has no encoder, buttons or the rest - they are off, and the touch
+panel drives the menus. In the plain mode the lists offer only the free
+connector pins: 6, 7, 9, 14-18 and 46 - for an encoder, buttons, an infrared
+receiver. A Bluetooth module goes on P3/P4 in the plain mode: UART TX on 17,
+RX on 18; without the module 17 and 18 are free. The board brings no I2C out
+(its bus is the touch panel's, inside), so the FM tuner, the clock and the
+SSM3582 are there in the expert mode only - once P4 is rewired onto 4/8.
+
+Another DAC can be chosen in the plain mode: the NS4168 stays on its pins
+and the new DAC goes on free ones; choosing the NS4168 again brings its pins
+back.
+
+"Expert mode" on the board's card opens up what is soldered but can come
+off: the SD card can be switched off and 10-13 are free, the battery
+divider's GPIO 5, the Bluetooth module's UART pins. While the card is on it
+is on 10-13, and the NS4168 on 42/2/41, in either mode. A row that differs from the board is marked with
+an asterisk; a description with such changes opens in the expert mode.
+
 ### Clicks from the on-board amplifier
 
 The NS4168 amplifier on this board clicks and crackles now and then: once in
@@ -623,7 +651,7 @@ up to the amplifier's own supply. The amplifier is mono, and after the change
 it plays the right stereo channel, so the firmware mixes the two down and
 sends (L+R)/2 on both: the whole recording is heard, not its right half. In
 the flasher it is "Plays one channel (mix to mono)" on the DAC's card, switched
-on by itself when the JC3248W535 display is chosen; in `board_options.h`,
+on by itself when the JC3248W535 board is chosen; in `board_options.h`,
 `#define AUDIO_DAC_MONO 1`. S/PDIF stays stereo.
 
 NS4168 pins (ESOP-8, top view): 1 CTRL, 2 LRCLK, 3 BCLK, 4 SDATA, 5 VoN,

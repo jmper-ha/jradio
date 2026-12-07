@@ -87,6 +87,7 @@ function render() {
   };
   const name = String(wiring.values.board_name || '').trim();
   if (name) add(t('hw.f.board_name'), name);
+  if (hw.boardOf(wiring.values) !== 'devkitc') add(t('hw.f.board_kind'), t(`hw.opt.${hw.boardOf(wiring.values)}`));
   add(t('hw.dev.tft'), t(`hw.opt.${wiring.values.display}`));
   const parts = ['ir', 'amp', 'power', 'usb', 'sd', 'bluetooth']
     .filter((device) => hw.deviceEnabled(wiring.values, device))

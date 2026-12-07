@@ -2321,6 +2321,9 @@ a.secondary-button { text-decoration: none; color: inherit; }
   font-size: .85rem;
 }
 .hw-row.is-picking { background: var(--accent-soft); }
+/* A row a known board decides, and one a file moved off the board's own. */
+.hw-row.is-board > label { color: var(--muted); }
+.hw-row.is-changed > label::after { content: " *"; color: var(--accent-2); }
 .hw-arm {
   flex: none;
   width: 28px;

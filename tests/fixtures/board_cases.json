@@ -620,6 +620,26 @@
       "bad_lines": 0
     },
     {
+      "name": "the JC3248W535's display TE is soldered, so taken",
+      "csv": "display,axs15231b_480_320\ntft_cs,45\ntft_dc,none\ntft_backlight,1\nbutton_sleep,38\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\nsd_cs,none\n",
+      "errors": [
+        "pin_conflict 38"
+      ],
+      "warnings": [
+        "sleep_not_rtc button_sleep 38"
+      ],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "the NS4168 amplifier in the DAC's place, mixed to mono",
+      "csv": "dac,ns4168\ndac_mono,1",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
       "name": "a button on one of the JC3248W535's display lines",
       "csv": "display,axs15231b_480_320\ntft_cs,45\ntft_dc,none\ntft_backlight,2\nbutton_sleep,21\nbutton_quick_menu,none\nsd_cs,none\n",
       "errors": [

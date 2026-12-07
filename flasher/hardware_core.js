@@ -81,7 +81,54 @@
      pins the check counts as taken. As board_parts.h has them. */
   const QSPI_DISPLAYS = ['axs15231b_480_320', 'axs15231b_320_480'];
   const isQspi = (display) => QSPI_DISPLAYS.includes(String(display));
-  const QSPI_PINS = {tft_qspi_sclk: 47, tft_qspi_d0: 21, tft_qspi_d1: 48, tft_qspi_d2: 40, tft_qspi_d3: 39};
+  /* With the glass's tearing line, which the firmware does not read but
+     which is soldered to 38 all the same: nothing else can have it. */
+  const QSPI_PINS = {tft_qspi_sclk: 47, tft_qspi_d0: 21, tft_qspi_d1: 48, tft_qspi_d2: 40, tft_qspi_d3: 39,
+                     tft_qspi_te: 38};
+
+  /* The boards the page knows whole. The JC3248W535 is told apart by its
+     display, which no other board has, so the choice is no key of the file:
+     a file written for it reopens as it, and the firmware has nothing new to
+     read (.scratch/flasher-board-presets, 2026-12-07). */
+  const BOARDS = ['devkitc', 'jc3248w535'];
+  const boardOf = (values) => (isQspi(values.display) ? 'jc3248w535' : 'devkitc');
+  /* The JC3248W535 as it comes. What is soldered behind the glass and never
+     moves - the glass, its touch half, the module - is BOARD_LOCKED; the
+     card, the speaker's amplifier and the battery divider on GPIO 5 are the
+     board's too, held as they are in the plain mode and free to rewire in
+     the expert one (Ден, 2026-12-07). Nothing is wired to the free pins: the
+     encoder, the buttons and the rest start off. The touch chip's interrupt
+     is on 3; the firmware asks the chip over the bus rather than read it. */
+  const BOARD_535 = {
+    module: 'esp32s3_n16r8', display: 'axs15231b_480_320',
+    tft_cs: 45, tft_dc: NONE, tft_reset: RESET, tft_backlight: 1,
+    touch: 'axs15231b', touch_i2c: '0', touch_int: 3, i2c0_sda: 4, i2c0_scl: 8,
+    dac: 'ns4168', dac_mute: NONE, dac_mono: 1, i2s0_bclk: 42, i2s0_lrck: 2, i2s0_dout: 41,
+    sd_cs: 10, spi3_sclk: 12, spi3_mosi: 11, spi3_miso: 13,
+    encoder_right: NONE, encoder_left: NONE, encoder_button: NONE,
+    button_sleep: NONE, button_quick_menu: NONE, button_prev: NONE, button_next: NONE,
+    usb_dp: NONE,
+  };
+  const BOARD_LOCKED = ['module', 'tft_cs', 'tft_reset', 'tft_backlight', 'touch', 'touch_int', 'i2c0_sda', 'i2c0_scl',
+                        ...Object.keys(QSPI_PINS)];
+  // Held in the plain mode, the expert's to change; "changed" is against these.
+  const BOARD_OWN = ['i2s0_bclk', 'i2s0_lrck', 'i2s0_dout', 'dac_mono', 'sd_cs', 'spi3_sclk', 'spi3_mosi', 'spi3_miso'];
+  /* The amplifier's: held while the NS4168 is the DAC. Another DAC chosen in
+     the plain mode goes on free pins, the NS4168 left as it is soldered. */
+  const BOARD_AMP = ['i2s0_bclk', 'i2s0_lrck', 'i2s0_dout', 'dac_mono'];
+  /* The pins on the board's connectors that nothing on it uses - all a plain
+     board can wire - and what the expert mode adds: the card's, the
+     amplifier's and the battery divider's (5), each freed by taking the part
+     off the board. */
+  const BOARD_535_FREE = [6, 7, 9, 14, 15, 16, 17, 18, 46];
+  /* The Bluetooth module's UART on P3/P4 (GND, 3V3, IO17, IO18) in the plain
+     mode, those pins going back to the free ones without it. */
+  const BOARD_535_BT = {uart1_tx: 17, uart1_rx: 18};
+  /* The plain board has no I2C out: its bus is the touch panel's, inside.
+     What would hang off it waits for the expert mode - P4 rewired onto 4/8. */
+  const BOARD_535_I2C_PARTS = ['fm', 'rtc', 'adc'];
+  const BOARD_535_EXPERT = [5, 10, 11, 12, 13, 2, 41, 42];
+  const BATTERY_535_GPIO = 5;
 
   /* Every key of the file, in the order it is written, with what it holds:
        pin      a GPIO number, required
@@ -98,6 +145,18 @@
   const FIELDS = [
     {key: 'board_format', kind: 'text', device: 'board', fixed: FORMAT},
     {key: 'board_name', kind: 'text', device: 'board', dflt: '', hint: true},
+    /* Which board: one of one's own on a DevKitC, or one the page knows
+       whole. Read from the display - see BOARDS - and in no file. */
+    {key: 'board_kind', kind: 'choice', device: 'board', options: BOARDS, virtual: true,
+     read: (values) => boardOf(values),
+     write: (values, choice) => chooseBoard(values, choice)},
+    /* The expert mode of a known board: its card, its amplifier and its
+       battery divider's pin become the person's to rewire. Kept by the page,
+       not the file; a file that already differs opens in it. */
+    {key: 'board_expert', kind: 'bool', device: 'board', virtual: true,
+     when: (values) => boardOf(values) !== 'devkitc',
+     read: (values) => (boardExpert(values) ? 1 : 0),
+     write: (values, on) => setBoardExpert(values, Number(on) === 1)},
     {key: 'module', kind: 'choice', device: 'board', options: Object.keys(MODULES), dflt: 'esp32s3_n16r8'},
     {key: 'display', kind: 'choice', device: 'board', options: DISPLAYS, dflt: 'st7796s_480_320', define: 'DISPLAY'},
 
@@ -140,6 +199,11 @@
     {key: 'tft_spi', kind: 'text', device: 'tft', fixed: '2', bus: 'spi', define: 'DISPLAY_SPI_PERIPHERAL'},
     /* The display has no switch: the firmware does not boot without one. */
     {key: 'tft_cs', kind: 'pin', device: 'tft', dflt: 10, define: 'TFT_CS_GPIO'},
+    /* The JC3248W535's other glass lines: shown with the rest of the display,
+       in no file - board_parts.h has them. */
+    ...Object.entries(QSPI_PINS).map(([key, gpio]) => ({
+      key, kind: 'fixed', device: 'tft', virtual: true, read: () => gpio,
+      when: (values) => isQspi(values.display)})),
     {key: 'tft_dc', kind: 'pin', device: 'tft', dflt: 47, define: 'TFT_DC_GPIO',
      when: (values) => !isQspi(values.display)},
     /* The display's RST is most often tied to the module's own RST pad - the
@@ -177,7 +241,7 @@
        ES9038Q2M is a decoder board on four wires, with its own clock and no
        setup bus. "none" is S/PDIF alone, for a board that goes to a receiver. */
     {key: 'dac', kind: 'choice', device: 'dac',
-     options: ['pcm5102', 'ssm3582', 'es9038q2m', 'none'], dflt: 'pcm5102', define: 'AUDIO_DAC'},
+     options: ['pcm5102', 'ns4168', 'ssm3582', 'es9038q2m', 'none'], dflt: 'pcm5102', define: 'AUDIO_DAC'},
     {key: 'dac_i2s', kind: 'choice', device: 'dac', options: ['0'], dflt: '0', bus: 'i2s',
      when: (values) => values.dac !== 'none'},
     /* The SSM3582 is powered down over I2C and has no such pin. */
@@ -262,7 +326,7 @@
     /* A touch panel on the same I2C0. Its interrupt line is optional: without
        it the chip is asked over the bus. The card's switch says none, so the
        chip's list (`picks`) has no dash in it. */
-    {key: 'touch', kind: 'choice', device: 'touch', options: [NONE, 'ft6336u'], picks: ['ft6336u'], dflt: NONE, enables: true, define: 'TOUCH_CHIP'},
+    {key: 'touch', kind: 'choice', device: 'touch', options: [NONE, 'ft6336u', 'axs15231b'], picks: ['ft6336u', 'axs15231b'], dflt: NONE, enables: true, define: 'TOUCH_CHIP'},
     {key: 'touch_i2c', kind: 'choice', device: 'touch', options: ['0'], dflt: '0', bus: 'i2c'},
     {key: 'touch_int', kind: 'opt_pin', device: 'touch', dflt: NONE, define: 'TOUCH_INT_GPIO'},
 
@@ -406,13 +470,109 @@
      maps it by the display's own size and mirrors, so either works. */
   function deviceOffered(values, device) {
     const display = String(values.display);
-    return device !== 'touch' || display.startsWith('st7796s_') || display.startsWith('ili9488_');
+    if (device === 'spi2') return !isQspi(display);
+    if (boardOf(values) === 'jc3248w535' && !boardExpert(values)) {
+      if (BOARD_535_I2C_PARTS.includes(device)) return false;
+      // The module's bus only with the module: nothing to choose without it.
+      if (device === 'uart1') return deviceEnabled(values, 'bluetooth');
+    }
+    return device !== 'touch' || display.startsWith('st7796s_') || display.startsWith('ili9488_') ||
+           isQspi(display);
+  }
+
+  /* The choices a row offers on this board: the JC3248W535's display either
+     way up and its own touch chip, the DevKitC everything but those. */
+  function choicesFor(values, key) {
+    const field = FIELD_BY_KEY[key];
+    const all = field.picks || field.options;
+    const own = boardOf(values) === 'jc3248w535';
+    if (key === 'display') return all.filter((value) => isQspi(value) === own);
+    if (key === 'touch') return all.filter((value) => (value === 'axs15231b') === own);
+    // Set up over I2C, which the plain JC3248W535 does not bring out.
+    if (key === 'dac' && own && !boardExpert(values)) return all.filter((value) => value !== 'ssm3582');
+    return all;
+  }
+
+  /* On by its switch, or by a file that already rewired the board's own
+     parts: its card taken off, a pin of theirs moved, GPIO 5 given away. */
+  function boardExpert(values, wired = partSignals(values)) {
+    if (boardOf(values) === 'devkitc') return false;
+    return Number(values.board_expert) === 1 || boardDiffers(values).length > 0 ||
+           !deviceEnabled(values, 'sd') || wired.some((signal) => signal.gpio === BATTERY_535_GPIO) ||
+           BOARD_535_I2C_PARTS.some((device) => deviceEnabled(values, device)) || values.dac === 'ssm3582';
+  }
+
+  /* Leaving the expert mode puts the board's own parts back as they are
+     soldered; whatever was wired to their pins is the check's to report. */
+  function setBoardExpert(values, on) {
+    if (boardOf(values) === 'devkitc') return values;
+    const next = {...values, board_expert: on ? 1 : 0};
+    if (on) return next;
+    for (const key of BOARD_OWN) next[key] = BOARD_535[key];
+    next.dac = BOARD_535.dac;
+    let plain = next;
+    for (const device of BOARD_535_I2C_PARTS) plain = setDeviceEnabled(plain, device, false);
+    if (deviceEnabled(plain, 'bluetooth')) Object.assign(plain, BOARD_535_BT);
+    return plain;
+  }
+
+  // A row the board decides: shown, never changed.
+  function lockedByBoard(values, key) {
+    if (boardOf(values) !== 'jc3248w535') return false;
+    if (BOARD_LOCKED.includes(key)) return true;
+    /* In either mode a part of the board that is on sits on its own pins:
+       the card on 10-13, the NS4168 on 42/2/41. Off, or another DAC, and
+       they are free - which only the expert mode lets go of for the card. */
+    if (BOARD_AMP.includes(key)) return values.dac === 'ns4168';
+    if (BOARD_OWN.includes(key)) return deviceEnabled(values, 'sd');
+    return key in BOARD_535_BT && !boardExpert(values);
+  }
+
+  /* The pins a known board can wire: its free connector pins, and in the
+     expert mode those of its own parts as well. null on a DevKitC - all of
+     its header. */
+  function pinsFor(values) {
+    if (boardOf(values) === 'devkitc') return null;
+    return boardExpert(values) ? [...BOARD_535_FREE, ...BOARD_535_EXPERT] : [...BOARD_535_FREE];
+  }
+
+  /* The rows where a file for a known board says otherwise than the board:
+     for a part that is still on it, a pin moved; the board's own fixed rows
+     can only differ in a file written by hand. */
+  function boardDiffers(values) {
+    if (boardOf(values) !== 'jc3248w535') return [];
+    return [...BOARD_LOCKED, ...BOARD_OWN, ...Object.keys(BOARD_535_BT)].filter((key) => {
+      const field = FIELD_BY_KEY[key];
+      if (field.virtual) return false;
+      if (key in BOARD_535_BT) return deviceEnabled(values, 'bluetooth') && String(values[key]) !== String(BOARD_535_BT[key]);
+      if (BOARD_AMP.includes(key) && values.dac !== 'ns4168') return false;
+      if (key.startsWith('sd_') || key.startsWith('spi3_')) {
+        if (!deviceEnabled(values, 'sd')) return false;
+      }
+      if (field.when && !field.when(values)) return false;
+      return String(values[key]) !== String(BOARD_535[key]);
+    });
+  }
+
+  /* A board chosen whole: the DevKitC goes back to the README board, the
+     JC3248W535 comes as it is made, keeping which way up and the name. */
+  function chooseBoard(values, board) {
+    const next = defaults();
+    next.board_name = values.board_name;
+    if (board !== 'jc3248w535') return next;
+    Object.assign(next, BOARD_535);
+    if (isQspi(values.display)) next.display = values.display;
+    return next;
   }
 
   /* Whether the page shows a device's switch. The encoder's only next to a
      touch panel - without one the board would have nothing to drive it -
      and while it is off, so a board left with neither can get it back. */
   function deviceSwitchable(values, device) {
+    // The JC3248W535's touch half is the glass's; there is no board without it.
+    if (device === 'touch') return boardOf(values) !== 'jc3248w535';
+    // The JC3248W535's card is soldered; only the expert takes it off.
+    if (device === 'sd' && boardOf(values) === 'jc3248w535') return boardExpert(values);
     return device !== 'encoder' || deviceEnabled(values, 'touch') || !deviceEnabled(values, 'encoder');
   }
 
@@ -442,6 +602,13 @@
       return next;
     }
     for (const [key, value] of Object.entries(ENABLE_VALUES[device] || {})) next[key] = value;
+    if (device === 'bluetooth' && boardOf(values) === 'jc3248w535' && !boardExpert(values)) {
+      Object.assign(next, BOARD_535_BT);
+    }
+    // The card of a known board comes back to its own pins.
+    if (device === 'sd' && boardOf(values) === 'jc3248w535') {
+      for (const key of ['sd_cs', 'spi3_sclk', 'spi3_mosi', 'spi3_miso']) next[key] = BOARD_535[key];
+    }
     return next;
   }
 
@@ -450,16 +617,26 @@
   function changeValue(values, key, value) {
     const field = FIELD_BY_KEY[key];
     if (field && field.virtual) return field.write(values, value);
+    if (lockedByBoard(values, key)) return values;
+    if (key === 'display' && !choicesFor(values, 'display').includes(String(value))) return values;
     const next = {...values, [key]: value};
     // Going with its card: nothing on the page could switch it off afterwards.
     /* The JC3248W535 comes with its one-channel amplifier, and goes with it. */
-    if (key === 'display' && isQspi(value) !== isQspi(values.display)) {
-      next.dac_mono = isQspi(value) ? 1 : 0;
-    }
     if (key === 'display' && !deviceOffered(next, 'touch')) return setDeviceEnabled(next, 'touch', false);
     /* The mute line is the PCM5102's; another DAC has no such pin to drive, so
        a wire left from it goes with the chip. */
     if (key === 'dac' && value !== 'pcm5102') next.dac_mute = NONE;
+    // One channel of the two is all this amplifier plays.
+    if (key === 'dac' && value === 'ns4168') next.dac_mono = 1;
+    /* On the JC3248W535 the NS4168 is its own, on its own pins; another DAC
+       leaves those to it and is wired to free ones. */
+    if (key === 'dac' && boardOf(values) === 'jc3248w535') {
+      if (value === 'ns4168') {
+        for (const amp of BOARD_AMP) next[amp] = BOARD_535[amp];
+      } else if (values.dac === 'ns4168') {
+        next.i2s0_bclk = NONE; next.i2s0_lrck = NONE; next.i2s0_dout = NONE; next.dac_mono = 0;
+      }
+    }
     if (key !== 'fm_i2s') return next;
     if (isNone(value)) {
       if (!deviceEnabled(next, 'adc')) next.i2s0_din = NONE;
@@ -484,6 +661,8 @@
      file for the day the device comes back, but on the picture and in the
      conflict check they are free. */
   function busUsed(values, bus) {
+    // The JC3248W535's glass is on QSPI tracks of its own; SPI2 is nobody's there.
+    if (bus === 'spi2' && isQspi(values.display)) return false;
     return FIELDS.some((field) => field.bus && deviceEnabled(values, field.device) &&
                                   busOf(values, field.device, field.bus) === bus);
   }
@@ -491,14 +670,26 @@
   /* Every signal that owns a pin right now: the devices on the board and
      the buses they are on. */
   function signals(values) {
+    const list = partSignals(values);
+    /* The JC3248W535's battery divider holds GPIO 5 until the expert
+       takes it off the board. */
+    if (boardOf(values) === 'jc3248w535' && !boardExpert(values, list)) {
+      list.push({key: 'board_battery', device: 'board', gpio: BATTERY_535_GPIO, required: false, reset: false});
+    }
+    return list;
+  }
+
+  // The signals of the parts in the file, without what a known board adds.
+  function partSignals(values) {
     const list = [];
     const qspi = isQspi(values.display);
     if (qspi) {
       for (const [key, gpio] of Object.entries(QSPI_PINS)) {
-        list.push({key, device: 'spi2', gpio, required: false, reset: false});
+        list.push({key, device: 'tft', gpio, required: false, reset: false});
       }
     }
     for (const field of FIELDS) {
+      if (field.virtual) continue;
       if (!['pin', 'opt_pin', 'fixed'].includes(field.kind)) continue;
       if (qspi && field.device === 'spi2') continue;
       if (!deviceEnabled(values, field.device)) continue;
@@ -687,7 +878,7 @@
       `#define DISPLAY ${HEADER_DISPLAY(values)}`,
       `#define DISPLAY_SPI_PERIPHERAL ${values.tft_spi}`,
       ...gpio('TFT_CS_GPIO', 'tft_cs'),
-      ...gpio('TFT_DC_GPIO', 'tft_dc'),
+      ...(isQspi(values.display) ? ['#define TFT_DC_GPIO -1  /* QSPI: no D/C line */'] : gpio('TFT_DC_GPIO', 'tft_dc')),
       ...(pin('tft_reset') === null
         ? ["/* TFT_RESET_GPIO: the panel's RST is tied to the module's RST pad. */"]
         : gpio('TFT_RESET_GPIO', 'tft_reset')),
@@ -980,7 +1171,8 @@
 
   return {
     NONE, RESET, UNSET, FORMAT, FIELDS, FIELD_BY_KEY, DEVICES, BUSES, HEADER, MODULES, DISPLAYS,
-    RTC_GPIO_MAX, USB_PINS,
+    RTC_GPIO_MAX, USB_PINS, BOARDS, BOARD_535,
+    boardOf, choicesFor, lockedByBoard, boardDiffers, chooseBoard, boardExpert, setBoardExpert, pinsFor,
     defaults, headerPins, headerGpios, pinNote, fieldPinRefusal, deviceEnabled, deviceOffered, deviceSwitchable, setDeviceEnabled, changeValue, valueOf,
     busOf, busUsed, signals, pinMap, validate, toCsv, parseCsv, toHeader, parseHeader, isNone, pinValue,
   };

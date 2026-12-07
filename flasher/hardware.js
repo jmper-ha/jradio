@@ -424,7 +424,10 @@
          pins are not taken, so there is nothing to set on it. */
       const enabled = hw.deviceEnabled(values, device) &&
                       (!hw.BUSES.includes(device) || hw.busUsed(values, device));
-      if (toggle) toggle.checked = enabled;
+      if (toggle) {
+        toggle.checked = enabled;
+        toggle.hidden = !hw.deviceSwitchable(values, device);
+      }
       section.classList.toggle('is-off', !enabled);
       /* Still shown when a loaded file has it on: a card that is gone could not
          be switched off, and the file would go on claiming the part. */

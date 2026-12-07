@@ -148,9 +148,9 @@
     {key: 'tft_reset', kind: 'opt_pin', device: 'tft', dflt: RESET, resetOk: true, define: 'TFT_RESET_GPIO'},
     {key: 'tft_backlight', kind: 'pin', device: 'tft', dflt: 2, define: 'TFT_BACKLIGHT_GPIO'},
 
-    /* The encoder has no switch either: the firmware does not run without
-       one. A web-only board is for the day it does. */
-    {key: 'encoder_right', kind: 'pin', device: 'encoder', dflt: 5, define: 'ENCODER_RIGHT_GPIO'},
+    /* The encoder can be left off only where a touch panel drives the menus
+       (the JC3248W535); off is its three lines none - see deviceEnabled. */
+    {key: 'encoder_right', kind: 'pin', device: 'encoder', dflt: 5, enables: true, define: 'ENCODER_RIGHT_GPIO'},
     {key: 'encoder_left', kind: 'pin', device: 'encoder', dflt: 7, define: 'ENCODER_LEFT_GPIO'},
     {key: 'encoder_button', kind: 'pin', device: 'encoder', dflt: 6, define: 'ENCODER_BUTTON_GPIO'},
     /* The internal pull-ups are always on (2026-10-20): a button wired with
@@ -320,7 +320,9 @@
     adc: {adc: 'pcm1808'},
     rtc: {rtc: 'ds3231'},
     touch: {touch: 'ft6336u'},
+    encoder: {encoder_right: UNSET, encoder_left: UNSET, encoder_button: UNSET},
   };
+  const ENCODER_KEYS = ['encoder_right', 'encoder_left', 'encoder_button'];
 
   function isNone(value) {
     return value === NONE || value === '' || value === undefined || value === null;
@@ -389,8 +391,10 @@
 
   /* A device is on the board when its enabling key is not "none" - a type for
      the chips, the defining pin for the rest. The buses, the display, the
-     encoder, the DAC and the buttons are always there. */
+     DAC and the buttons are always there. */
   function deviceEnabled(values, device) {
+    // Off is all three lines none; one left is an encoder half wired.
+    if (device === 'encoder') return ENCODER_KEYS.some((key) => !isNone(values[key]));
     const field = FIELDS.find((item) => item.device === device && item.enables);
     if (!field) return true;
     return !isNone(values[field.key]);
@@ -405,12 +409,20 @@
     return device !== 'touch' || display.startsWith('st7796s_') || display.startsWith('ili9488_');
   }
 
+  /* Whether the page shows a device's switch. The encoder's only next to a
+     touch panel - without one the board would have nothing to drive it -
+     and while it is off, so a board left with neither can get it back. */
+  function deviceSwitchable(values, device) {
+    return device !== 'encoder' || deviceEnabled(values, 'touch') || !deviceEnabled(values, 'encoder');
+  }
+
   function setDeviceEnabled(values, device, enabled) {
     const next = {...values};
     const field = FIELDS.find((item) => item.device === device && item.enables);
     if (!field) return next;
     if (!enabled) {
       next[field.key] = NONE;
+      if (device === 'encoder') for (const key of ENCODER_KEYS) next[key] = NONE;
       /* The tuner's sound goes with it: a data line into the S3 for a tuner
          that is not there is a wire the file would still claim. */
       /* The ADC is the tuner's now - the page offers it only with an M - so
@@ -524,6 +536,10 @@
     /* A part switched on with its pin still to choose. */
     for (const field of FIELDS) {
       if (field.enables && values[field.key] === UNSET) errors.push({code: 'pin_missing', key: field.key});
+    }
+    // Something has to drive the menus; the web alone cannot set up the Wi-Fi.
+    if (!deviceEnabled(values, 'encoder') && !deviceEnabled(values, 'touch')) {
+      errors.push({code: 'pin_missing', key: 'encoder_right'});
     }
 
     for (const signal of signals(values)) {
@@ -680,9 +696,12 @@
       ...gpio('TFT_BACKLIGHT_GPIO', 'tft_backlight'),
       '',
       '/* The encoder and the buttons. A button that is not wired has no line. */',
-      ...gpio('ENCODER_RIGHT_GPIO', 'encoder_right'),
-      ...gpio('ENCODER_LEFT_GPIO', 'encoder_left'),
-      ...gpio('ENCODER_BUTTON_GPIO', 'encoder_button'),
+      ...(deviceEnabled(values, 'encoder')
+        ? [...gpio('ENCODER_RIGHT_GPIO', 'encoder_right'), ...gpio('ENCODER_LEFT_GPIO', 'encoder_left'),
+           ...gpio('ENCODER_BUTTON_GPIO', 'encoder_button')]
+        : ['/* No encoder: the touch panel drives the menus. */',
+           '#define ENCODER_RIGHT_GPIO -1', '#define ENCODER_LEFT_GPIO -1',
+           '#define ENCODER_BUTTON_GPIO -1']),
       ...gpio('BUTTON_SLEEP_GPIO', 'button_sleep'),
       ...gpio('BUTTON_QUICK_MENU_GPIO', 'button_quick_menu'),
       ...gpio('BUTTON_PREV_GPIO', 'button_prev'),
@@ -808,7 +827,8 @@
     const asPin = (key, name) => {
       const value = take(name);
       if (value === undefined) values[key] = FIELD_BY_KEY[key].resetOk ? RESET : NONE;
-      else if (Number.isInteger(Number(value))) values[key] = Number(value);
+      // -1 is how a header says "not wired" where a line must be defined.
+      else if (Number.isInteger(Number(value))) values[key] = Number(value) < 0 ? NONE : Number(value);
       else unknown.push({key: name, value});
     };
     const asBool = (key, name) => {
@@ -961,7 +981,7 @@
   return {
     NONE, RESET, UNSET, FORMAT, FIELDS, FIELD_BY_KEY, DEVICES, BUSES, HEADER, MODULES, DISPLAYS,
     RTC_GPIO_MAX, USB_PINS,
-    defaults, headerPins, headerGpios, pinNote, fieldPinRefusal, deviceEnabled, deviceOffered, setDeviceEnabled, changeValue, valueOf,
+    defaults, headerPins, headerGpios, pinNote, fieldPinRefusal, deviceEnabled, deviceOffered, deviceSwitchable, setDeviceEnabled, changeValue, valueOf,
     busOf, busUsed, signals, pinMap, validate, toCsv, parseCsv, toHeader, parseHeader, isNone, pinValue,
   };
 });

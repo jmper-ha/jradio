@@ -183,6 +183,35 @@
       "bad_lines": 0
     },
     {
+      "name": "no encoder where the touch panel drives the menus",
+      "csv": "touch,ft6336u\ni2c0_sda,8\ni2c0_scl,3\nencoder_right,none\nencoder_left,none\nencoder_button,none",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "no encoder and no touch panel: nothing to drive the menus",
+      "csv": "encoder_right,none\nencoder_left,none\nencoder_button,none",
+      "errors": [
+        "pin_missing encoder_right"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "an encoder half wired next to a touch panel",
+      "csv": "touch,ft6336u\ni2c0_sda,8\ni2c0_scl,3\nencoder_left,none\nencoder_button,none",
+      "errors": [
+        "pin_missing encoder_button",
+        "pin_missing encoder_left"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
       "name": "the touch panel with no I2C wired",
       "csv": "touch,ft6336u",
       "errors": [

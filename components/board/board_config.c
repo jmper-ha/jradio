@@ -398,6 +398,11 @@ static bool device_enabled(const board_config_t *config, device_t device)
     case DEV_ADC: return config->adc != AUDIO_ADC_NONE;
     case DEV_RTC: return config->rtc != RTC_CHIP_NONE;
     case DEV_TOUCH: return config->touch != TOUCH_CHIP_NONE;
+    /* Off is all three lines none: a board run from its touch panel alone,
+     * the JC3248W535's way. One line left is an encoder half wired. */
+    case DEV_ENCODER:
+        return config->encoder_right != BOARD_PIN_NONE || config->encoder_left != BOARD_PIN_NONE ||
+               config->encoder_button != BOARD_PIN_NONE;
     default: return true;
     }
 }
@@ -660,6 +665,12 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
         if (device_enabled(config, DEV_FM) && config->fm_i2s == 0U) {
             add_issue(report, false, BOARD_ISSUE_ADC_WITH_FM_I2S, "adc", "fm_i2s", -1);
         }
+    }
+
+    /* Something has to drive the menus: a board with neither could only be
+     * reached from the web, and not at all before its Wi-Fi is set. */
+    if (!device_enabled(config, DEV_ENCODER) && !device_enabled(config, DEV_TOUCH)) {
+        add_issue(report, false, BOARD_ISSUE_PIN_MISSING, "encoder_right", NULL, -1);
     }
 
     // Only RTC pins can wake the chip.

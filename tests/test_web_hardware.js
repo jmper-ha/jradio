@@ -157,6 +157,25 @@ function test_the_header_round_trips_and_names_every_option() {
   assert.deepStrictEqual(hw.parseHeader(hw.toHeader(touch)).unknown, []);
   assert.deepStrictEqual(hw.validate(touch).errors, []);
   assert.strictEqual(hw.busUsed(hw.setDeviceEnabled(touch, 'touch', false), 'i2c0'), false);
+  /* With the panel the encoder can go: its switch shows, off is all three
+     lines none, and the header carries that as -1 and back. */
+  assert.ok(!hw.deviceSwitchable(hw.defaults(), 'encoder'));
+  assert.ok(hw.deviceSwitchable(touch, 'encoder'));
+  const knobless = hw.setDeviceEnabled(touch, 'encoder', false);
+  assert.deepStrictEqual([knobless.encoder_right, knobless.encoder_left, knobless.encoder_button],
+                         [hw.NONE, hw.NONE, hw.NONE]);
+  assert.ok(!hw.deviceEnabled(knobless, 'encoder'));
+  assert.deepStrictEqual(hw.validate(knobless).errors, []);
+  assert.match(hw.toHeader(knobless), /#define ENCODER_RIGHT_GPIO -1/);
+  assert.deepStrictEqual(hw.parseHeader(hw.toHeader(knobless)).values, knobless);
+  // Without the panel nothing drives the menus; the switch stays to bring it back.
+  const lost = hw.setDeviceEnabled(knobless, 'touch', false);
+  assert.ok(hw.deviceSwitchable(lost, 'encoder'));
+  assert.deepStrictEqual(hw.validate(lost).errors.map((e) => `${e.code} ${e.key}`),
+                         ['pin_missing encoder_right']);
+  const knobAgain = hw.setDeviceEnabled(knobless, 'encoder', true);
+  assert.ok(hw.deviceEnabled(knobAgain, 'encoder'));
+  assert.ok(hw.validate(knobAgain).errors.some((e) => e.code === 'pin_missing' && e.key === 'encoder_left'));
   // Offered on the ST7796S only, and leaving that display takes it off the board.
   assert.ok(hw.deviceOffered(hw.defaults(), 'touch'));
   assert.ok(hw.deviceOffered({...hw.defaults(), display: 'st7796s_320_480'}, 'touch'));
@@ -299,9 +318,10 @@ function test_switching_a_device_off_and_on() {
   values = hw.setDeviceEnabled(values, 'bluetooth', true);
   assert.strictEqual(values.uart1_tx, 15);
   assert.strictEqual(values.bluetooth, 'jradio_bt');
-  /* The parts that are always there have no switch: the display and the
-     encoder, which the firmware does not run without, and the DAC. */
-  for (const device of ['tft', 'encoder', 'dac']) {
+  /* The parts that are always there have no switch: the display, which
+     the firmware does not run without, and the DAC. The encoder has one,
+     offered only beside a touch panel - see deviceSwitchable. */
+  for (const device of ['tft', 'dac']) {
     assert.ok(hw.deviceEnabled(values, device));
     assert.deepStrictEqual(hw.setDeviceEnabled(values, device, false), values);
   }
@@ -523,7 +543,8 @@ function test_the_page_builds_every_part_and_follows_the_clicks() {
   const tft = sections.find((section) => section.dataset.device === 'tft');
   const dac = sections.find((section) => section.dataset.device === 'dac');
   assert.ok(sd.querySelector('.hw-group-toggle'));
-  assert.strictEqual(encoder.querySelector('.hw-group-toggle'), null);
+  // The encoder's is there but hidden until a touch panel can stand in for it.
+  assert.ok(encoder.querySelector('.hw-group-toggle').hidden);
   assert.strictEqual(tft.querySelector('.hw-group-toggle'), null);
   assert.strictEqual(dac.querySelector('.hw-group-toggle'), null);
   /* A device with one possible bus names it and points at the bus's card

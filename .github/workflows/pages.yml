@@ -62,6 +62,10 @@ jobs:
           - st7789_240_320
           - st7789_320_170
           - nv3007_428_142
+          # The JC3248W535 board. Built on the README board's options like
+          # the rest; its pins come from the board.csv the page writes.
+          - axs15231b_480_320
+          - axs15231b_320_480
     steps:
       - uses: actions/checkout@v7
         with:

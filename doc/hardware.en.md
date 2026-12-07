@@ -138,6 +138,7 @@ and the cover stands above the titles rather than beside them.
 | ST7789 320×170 (1.9") | `DISPLAY_ST7789_320_170` | landscape only; its own compact layout |
 | ILI9488 480×320 | `DISPLAY_ILI9488_480_320`, `DISPLAY_ILI9488_320_480` | 18-bit colour over SPI; the driver from the component registry installs itself; both orientations verified |
 | ST7796S 480×320 | `DISPLAY_ST7796S_480_320`, `DISPLAY_ST7796S_320_480` | the project default; landscape verified |
+| NV3007 428×142 (bar) | `DISPLAY_NV3007_428_142` | landscape only; its own layout; RES - see below |
 
 All panels connect with the same six wires (CS, DC, MOSI, SCLK, backlight,
 power). Drivers that are not selected do not go into the firmware.
@@ -155,6 +156,15 @@ mirrored vertically and horizontally in the device's settings - no rebuild.
 driver starts the chip with the IPS set, and a TN glass looks the same with
 it. One thing differs: an IPS glass shows a negative without inversion, so for
 it "Invert colours" is switched on in the settings.
+
+**NV3007: RES not on EN.** The module's reset tied to the ESP32-S3 module's EN
+gave a user a garbled picture after power-on (and a clean one after waking
+from sleep): the reset came while the panel's supply was still rising. The
+firmware resets the panel by command at every start anyway, so RES can be
+left unconnected - if the module pulls it up itself (about 3.3 V on the bare
+pin). If it floats (zero, or wandering), put 10 kOhm from RES to the panel's
+3.3 V, better with 1 uF from RES to GND. A GPIO of its own on RES works too.
+The display's RESET in the description is then "-" (or that GPIO).
 
 ## Audio
 

@@ -59,6 +59,8 @@ typedef enum {
     REMOTE_SOURCE_FM,
     // The clock, then the weather, for a few seconds (ui_peek.h).
     REMOTE_PEEK,
+    // The sound to the S/PDIF output and back, on a board that has one.
+    REMOTE_SPDIF,
     REMOTE_FUNCTION_COUNT,
 } remote_function_t;
 

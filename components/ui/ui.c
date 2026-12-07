@@ -5066,6 +5066,25 @@ static void ui_apply_audio_output(void)
     board_audio_set_spdif(s_device_settings.spdif_output && board_has_spdif());
 }
 
+/* The remote's S/PDIF key: the settings' switch, saved and shown the same
+ * way - the mark on the player says which output is on. A board without the
+ * pin has nothing to switch to, and the key does nothing. */
+static void ui_toggle_spdif_output(void)
+{
+    if (!board_has_spdif()) {
+        ESP_LOGI(TAG, "remote: S/PDIF key, but this board has no S/PDIF output");
+        return;
+    }
+    if (!device_settings_set_spdif_output(&s_device_settings, !s_device_settings.spdif_output)) {
+        ESP_LOGW(TAG, "remote: S/PDIF key, but the setting could not be saved");
+        return;
+    }
+    ui_apply_audio_output();
+    device_settings_publish(&s_device_settings);
+    ui_update_settings();
+    ESP_LOGI(TAG, "remote: sound to %s", s_device_settings.spdif_output ? "S/PDIF" : "the DAC");
+}
+
 static void ui_reload_settings(void)
 {
     /* A knob being turned right now has not reached the file yet - the write
@@ -8192,6 +8211,9 @@ static bool ui_handle_remote_action(board_input_action_t action)
         ESP_LOGI(TAG, "remote: sleep timer %u min", (unsigned)next);
         return true;
     }
+    case BOARD_INPUT_ACTION_SPDIF_TOGGLE:
+        ui_toggle_spdif_output();
+        return true;
     case BOARD_INPUT_ACTION_LIKE:
         ui_submit_like_press(false);
         return true;

@@ -157,6 +157,9 @@ static void test_what_each_function_does_on_the_board(void)
     assert(remote_function_action(REMOTE_PEEK) == BOARD_INPUT_ACTION_PEEK);
     remote_function_t peek;
     assert(remote_function_from_name("peek", &peek) && peek == REMOTE_PEEK);
+    assert(remote_function_action(REMOTE_SPDIF) == BOARD_INPUT_ACTION_SPDIF_TOGGLE);
+    remote_function_t spdif;
+    assert(remote_function_from_name("spdif", &spdif) && spdif == REMOTE_SPDIF);
     assert(remote_function_action(REMOTE_BACK) == BOARD_INPUT_ACTION_SOURCE_PREVIOUS);
     assert(remote_function_action(REMOTE_QUICK) == BOARD_INPUT_ACTION_QUICK_MENU);
     assert(remote_function_action(REMOTE_DIGIT_0) == BOARD_INPUT_ACTION_DIGIT_0);

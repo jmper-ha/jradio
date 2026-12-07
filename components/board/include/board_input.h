@@ -101,6 +101,8 @@ typedef enum {
     /* The remote's look at the time and the weather (ui_peek.h): not a
      * press at the screen, so it wakes nothing. */
     BOARD_INPUT_ACTION_PEEK,
+    // The S/PDIF output on or off - the settings' switch, from the sofa.
+    BOARD_INPUT_ACTION_SPDIF_TOGGLE,
 } board_input_action_t;
 
 typedef struct {

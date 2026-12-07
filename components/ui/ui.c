@@ -60,6 +60,7 @@
 #include "device_clock.h"
 #include "dlna_source.h"
 #include "ui_files_notice.h"
+#include "ui_dlna_fallback.h"
 #include "album_art.h"
 #include "ui_vu_meter.h"
 #include "ui_fm_tune.h"
@@ -724,6 +725,9 @@ static bool s_waiting_for_source_item;
  * pick from, either of which is something to act on where a silent player
  * screen is not. */
 static bool s_dlna_resume_waiting;
+/* What played before the media server was chosen, started again when no
+ * server answers - see ui_dlna_fallback.h. */
+static ui_dlna_fallback_t s_dlna_fallback;
 static uint32_t s_dlna_resume_started_ms;
 static bool s_dlna_resume_settled;
 static uint32_t s_dlna_resume_settled_ms;
@@ -6401,6 +6405,15 @@ static bool ui_bluetooth_source_blocked(ui_menu_item_t item, lv_obj_t *notice)
     return true;
 }
 
+/* At a select of the media server: what plays now is what to go back to. */
+static void ui_dlna_fallback_arm_now(void)
+{
+    player_snapshot_t snapshot;
+    player_control_get_snapshot(&snapshot);
+    ui_dlna_fallback_arm(&s_dlna_fallback, snapshot.active_source, ui_playback_running(&snapshot),
+                         player_control_listing_revision());
+}
+
 static void ui_show_source(void)
 {
     const audio_source_t selected_source = ui_menu_activate(&s_menu);
@@ -6445,6 +6458,7 @@ static void ui_show_source(void)
         s_files_list_open_revision = player_control_listing_revision();
         s_files_list_open_requested = true;
     }
+    if (selected_source == AUDIO_SOURCE_DLNA) ui_dlna_fallback_arm_now();
     if (!ui_submit_player_command(&command)) return;
     /* The phone is not a list to choose from: the player screen is the whole
      * of this source, and while no phone is on it the screen says where to
@@ -6628,8 +6642,13 @@ static void ui_reset_list_from_snapshot(const player_snapshot_t *snapshot)
         if (count == 0U) {
             ui_set_label_text_if_changed(s_station_list_title, "DLNA");
             const bool searching = dlna_source_is_searching();
-            ui_set_label_text_if_changed(s_station_list_notice,
-                                         searching ? "" : ui_text(DEVICE_TEXT_NO_SERVER_FOUND));
+            /* Open with nothing at the root is a server that answered the
+             * search and then not the browse - switched off since. */
+            ui_set_label_text_if_changed(
+                s_station_list_notice,
+                searching            ? ""
+                : dlna_source_is_open() ? ui_text(DEVICE_TEXT_SERVER_NOT_ANSWERING)
+                                        : ui_text(DEVICE_TEXT_NO_SERVER_FOUND));
             const lv_image_dsc_t *icon = ui_source_icon(AUDIO_SOURCE_DLNA);
             if (icon != NULL) lv_image_set_src(s_station_list_notice_icon, icon);
             if (searching) {
@@ -9060,6 +9079,29 @@ static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
         ui_show_station_list();
     }
 
+    /* No server, or one that stopped answering, with something playing
+     * before it: the notice for a moment, then that source again. Ahead of
+     * the resume wait below, whose answer to the same nothing is the
+     * browser, left up for good. */
+    const ui_dlna_fallback_failure_t dlna_failure = ui_dlna_fallback_note(
+        &s_dlna_fallback, snapshot->active_source, player_control_listing_revision(),
+        dlna_source_is_searching(), dlna_source_is_open(), dlna_source_at_root(),
+        dlna_source_entry_count(), ui_tick_get_ms());
+    if (dlna_failure != UI_DLNA_FALLBACK_NOTHING) {
+        ESP_LOGI(TAG, "media server %s; back to source %d in %u ms",
+                 dlna_failure == UI_DLNA_FALLBACK_NOT_FOUND ? "not found" : "not answering",
+                 (int)s_dlna_fallback.back_to, (unsigned)UI_DLNA_FALLBACK_MS);
+        s_dlna_resume_waiting = false;
+        if (lv_screen_active() != s_station_list_screen) ui_show_station_list();
+    }
+    const audio_source_t dlna_back_to =
+        ui_dlna_fallback_due(&s_dlna_fallback, snapshot->active_source, ui_tick_get_ms());
+    if (dlna_back_to != AUDIO_SOURCE_NONE) {
+        // The way its own key would start it: its place, not its list.
+        s_remote_source_waiting = dlna_back_to;
+        ui_remote_source_poll();
+    }
+
     if (s_dlna_resume_waiting) {
         if (snapshot->active_source != AUDIO_SOURCE_DLNA) {
             /* The select is still in the queue: a snapshot read on the pass
@@ -9448,6 +9490,7 @@ static void ui_autoplay_step(const player_snapshot_t *snapshot)
             .source = AUDIO_SOURCE_DLNA,
             .item_index = PLAYER_ITEM_NONE,
         };
+        ui_dlna_fallback_arm_now();
         if (!ui_submit_player_command(&select)) return;
         const player_command_t play = {
             .kind = PLAYER_COMMAND_PLAY,

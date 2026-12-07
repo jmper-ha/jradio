@@ -136,6 +136,9 @@ static const device_text_entry_t k_text[DEVICE_TEXT_COUNT] = {
     [DEVICE_TEXT_SEARCHING_SERVER] = {"Поиск медиасервера", "Looking for a media server"},
     [DEVICE_TEXT_NO_SERVER_FOUND] = {"Медиасервер не найден в сети",
      "No media server on the network"},
+    /* It answered the search and then not the browse: switched off since. */
+    [DEVICE_TEXT_SERVER_NOT_ANSWERING] = {"Медиасервер не отвечает",
+     "The media server does not answer"},
     /* The level above every server's own tree, which exists only when more
      * than one answered the search. */
     [DEVICE_TEXT_DLNA_SERVER_LIST] = {"Медиасерверы", "Media servers"},

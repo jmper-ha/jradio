@@ -418,6 +418,10 @@ esp_err_t dlna_source_open(void)
     const bool resume = s_resume_wanted;
     s_resume_wanted = false;
     if (!s_open) {
+        /* Nothing to stand in: the trail from the last server, left as it
+         * was, drew a ".." row over the "not found" line (2026-12-07). */
+        s_at_server_list = false;
+        dlna_browse_stack_reset(&s_stack, "");
         s_searching = false;
         unlock();
         return ESP_ERR_NOT_FOUND;

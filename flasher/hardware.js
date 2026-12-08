@@ -589,8 +589,46 @@
     return report;
   }
 
+  /* The known board's connectors, pin by pin, with what the file puts on
+     each GPIO now. Rebuilt whole: four short tables. */
+  function syncConnectors() {
+    const connectors = hw.connectorsOf(values);
+    $('hw-connectors-card').hidden = connectors === null;
+    const box = $('hw-connectors');
+    box.replaceChildren();
+    if (connectors === null) return;
+    const map = hw.pinMap(values);
+    const deviceOf = Object.fromEntries(hw.signals(values).map((signal) => [signal.key, signal.device]));
+    for (const connector of connectors) {
+      const table = document.createElement('table');
+      table.className = 'hw-connector';
+      const caption = document.createElement('caption');
+      caption.textContent = connector.name;
+      table.append(caption);
+      connector.pins.forEach((pin, index) => {
+        const row = document.createElement('tr');
+        const number = document.createElement('td');
+        number.className = 'hw-connector-pin';
+        number.textContent = String(index + 1);
+        const name = document.createElement('td');
+        name.textContent = pin.gpio === undefined ? pin.label :
+          (pin.label ? `GPIO ${pin.gpio} ${pin.label}` : `GPIO ${pin.gpio}`);
+        const use = document.createElement('td');
+        use.className = 'hw-connector-use';
+        const users = pin.gpio === undefined ? [] : (map[pin.gpio] || []);
+        use.textContent = users.map(shortSignal).join(' / ');
+        if (users.length > 0) use.classList.add(`hw-dev-${deviceOf[users[0]]}`);
+        if (pin.gpio === undefined) row.className = 'is-supply';
+        row.append(number, name, use);
+        table.append(row);
+      });
+      box.append(table);
+    }
+  }
+
   function sync() {
     syncControls();
+    syncConnectors();
     syncSvg();
     syncLegend();
     syncReport();

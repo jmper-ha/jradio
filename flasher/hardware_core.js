@@ -129,6 +129,15 @@
   const BOARD_535_I2C_PARTS = ['fm', 'rtc', 'adc'];
   const BOARD_535_EXPERT = [5, 10, 11, 12, 13, 2, 41, 42];
   const BATTERY_535_GPIO = 5;
+  /* The JC3248W535's connectors as the board comes (schematic, "Extended
+     IO"), pin 1 first. Only a reference beside the module's picture: a board
+     with a connector added or rewired is still wired by the module's pins. */
+  const CONNECTORS_535 = [
+    {name: 'P1', pins: [{label: '5V'}, {gpio: 43, label: 'TX'}, {gpio: 44, label: 'RX'}, {label: 'GND'}]},
+    {name: 'P2', pins: [5, 6, 7, 15, 16, 46, 9, 14].map((gpio) => ({gpio}))},
+    {name: 'P3', pins: [{label: 'GND'}, {label: '3V3'}, {gpio: 17}, {gpio: 18}]},
+    {name: 'P4', pins: [{label: 'GND'}, {label: '3V3'}, {gpio: 17}, {gpio: 18}]},
+  ];
 
   /* Every key of the file, in the order it is written, with what it holds:
        pin      a GPIO number, required
@@ -543,6 +552,11 @@
     return notes;
   }
 
+  // A known board's standard connectors, or null for a DevKitC.
+  function connectorsOf(values) {
+    return boardOf(values) === 'jc3248w535' ? CONNECTORS_535 : null;
+  }
+
   /* The pins a known board can wire: its free connector pins, and in the
      expert mode those of its own parts as well. null on a DevKitC - all of
      its header. */
@@ -617,8 +631,11 @@
       return next;
     }
     for (const [key, value] of Object.entries(ENABLE_VALUES[device] || {})) next[key] = value;
-    if (device === 'bluetooth' && boardOf(values) === 'jc3248w535' && !boardExpert(values)) {
-      Object.assign(next, BOARD_535_BT);
+    /* The module's own place on P3/P4: held in the plain mode, offered first
+       in the expert one, where a line already chosen stays where it is. */
+    if (device === 'bluetooth' && boardOf(values) === 'jc3248w535') {
+      const expert = boardExpert(values);
+      for (const [key, gpio] of Object.entries(BOARD_535_BT)) if (!expert || isNone(next[key])) next[key] = gpio;
     }
     // The card of a known board comes back to its own pins.
     if (device === 'sd' && boardOf(values) === 'jc3248w535') {
@@ -1187,7 +1204,7 @@
   return {
     NONE, RESET, UNSET, FORMAT, FIELDS, FIELD_BY_KEY, DEVICES, BUSES, HEADER, MODULES, DISPLAYS,
     RTC_GPIO_MAX, USB_PINS, BOARDS, BOARD_535,
-    boardOf, choicesFor, lockedByBoard, boardDiffers, chooseBoard, boardExpert, setBoardExpert, pinsFor, boardNotes,
+    boardOf, choicesFor, lockedByBoard, boardDiffers, chooseBoard, boardExpert, setBoardExpert, pinsFor, boardNotes, connectorsOf,
     defaults, headerPins, headerGpios, pinNote, fieldPinRefusal, deviceEnabled, deviceOffered, deviceSwitchable, setDeviceEnabled, changeValue, valueOf,
     busOf, busUsed, signals, pinMap, validate, toCsv, parseCsv, toHeader, parseHeader, isNone, pinValue,
   };

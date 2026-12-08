@@ -2268,6 +2268,25 @@ a.secondary-button { text-decoration: none; color: inherit; }
   }
 }
 .hw-parts-column, .hw-module-column { display: grid; gap: 1rem; align-content: start; }
+/* A known board's connectors take a third column where there is room: the
+   page grows by it, so the module's picture keeps its width. Where there is
+   no room they go under both. */
+.hw-board-column { grid-column: 1 / -1; }
+.hw-board-column:has(> [hidden]) { display: none; }
+@media (min-width: 1240px) {
+  .page-shell:has(.hw-board-column > :not([hidden])) { width: min(100% - 1.5rem, calc(900px + 15rem)); }
+  .hw-layout:has(.hw-board-column > :not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 14rem;
+  }
+  .hw-board-column { grid-column: auto; position: sticky; top: calc(var(--bar) + 1rem); }
+}
+.hw-connectors { display: grid; gap: .75rem; padding: 0 1rem 1rem; }
+.hw-connector { border-collapse: collapse; width: 100%; font-size: .85rem; }
+.hw-connector caption { text-align: left; font-weight: 600; padding-bottom: .25rem; }
+.hw-connector td { padding: .15rem .4rem; border-top: 1px solid var(--line); }
+.hw-connector-pin { color: var(--muted); width: 1.5rem; }
+.hw-connector .is-supply td { color: var(--muted); }
+.hw-connector-use { font-weight: 600; color: var(--dev, var(--text)); }
 
 /* One colour per part, shared by its heading, its legend entry and its pins
    on the picture, so the eye can follow a part from the list to the header. */

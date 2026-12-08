@@ -352,6 +352,9 @@
 
     'hw.f.board_name': ['Название платы', 'Board name'],
     'hw.f.board_kind': ['Плата', 'Board'],
+    'hw.connectors': ['Разъёмы платы', 'Board connectors'],
+    'hw.connectors_note': ['Как на плате с завода. Если разъёмы переделаны или добавлены свои — выводы всё равно выбираются по модулю.',
+                           'As the board comes. If the connectors are rewired or new ones added, the pins are still picked on the module.'],
     'hw.opt.devkitc': ['ESP32-S3 (DevKitC-1)', 'ESP32-S3 (DevKitC-1)'],
     'hw.opt.jc3248w535': ['Guition JC3248W535', 'Guition JC3248W535'],
     'hw.board_locked': ['Распаяно на плате, не меняется', 'Soldered on the board, does not change'],

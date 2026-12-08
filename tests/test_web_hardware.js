@@ -401,6 +401,13 @@ function test_the_jc3248w535_is_chosen_whole() {
   const expert = hw.changeValue(jc, 'board_expert', 1);
   assert.ok(hw.deviceOffered(expert, 'fm') && hw.choicesFor(expert, 'dac').includes('ssm3582'));
   assert.ok(!hw.lockedByBoard(hw.setDeviceEnabled(expert, 'bluetooth', true), 'uart1_tx'));
+  // The Bluetooth module comes to P3/P4 in the expert mode too, but can move.
+  const expertBt = hw.setDeviceEnabled(expert, 'bluetooth', true);
+  assert.strictEqual(String(expertBt.uart1_tx), '17');
+  assert.strictEqual(String(expertBt.uart1_rx), '18');
+  assert.ok(!hw.lockedByBoard(expertBt, 'uart1_tx'));
+  const moved = hw.changeValue(expertBt, 'uart1_tx', 6);
+  assert.strictEqual(String(moved.uart1_tx), '6');
   /* The board's one USB-C goes to a drive in the expert mode only, and the
      page says what that costs; the rules have nothing against it. */
   assert.ok(!hw.deviceOffered(jc, 'usb') && hw.deviceOffered(expert, 'usb'));
@@ -586,7 +593,7 @@ function makeDocument() {
   body.setAttribute('data-i18n-page', 'title.hardware');
   const ids = ['hw-parts', 'hw-svg', 'hw-hint', 'hw-hint-stack', 'hw-hint-picking', 'hw-legend', 'hw-report', 'hw-csv', 'hw-status',
                'hw-download', 'hw-copy', 'hw-import', 'hw-import-apply', 'hw-reset', 'hw-import-status',
-               'hw-language'];
+               'hw-language', 'hw-connectors-card', 'hw-connectors'];
   for (const id of ids) {
     const element = new Element(id === 'hw-svg' ? 'svg' : 'div');
     element.id = id;
@@ -636,6 +643,8 @@ function loadPage(browserLanguage) {
 function test_the_page_takes_the_jc3248w535_whole() {
   const {document} = loadPage();
   const board = document.getElementById('hw-board_kind');
+  // The connectors' card is the known board's only; the module stays drawn.
+  assert.ok(document.getElementById('hw-connectors-card').hidden);
   board.value = 'jc3248w535';
   // The picture draws the glass's own lines, which have no row: it used to throw.
   board.emit('change');
@@ -643,6 +652,15 @@ function test_the_page_takes_the_jc3248w535_whole() {
   assert.strictEqual(display.value, 'axs15231b_480_320');
   assert.deepStrictEqual(display.children.filter((option) => !option.hidden).map((option) => option.value),
                          ['axs15231b_480_320', 'axs15231b_320_480']);
+  assert.ok(!document.getElementById('hw-connectors-card').hidden);
+  const connectors = document.getElementById('hw-connectors').children;
+  assert.deepStrictEqual(connectors.map((table) => table.children[0].textContent), ['P1', 'P2', 'P3', 'P4']);
+  // P2's first pin is the battery divider's in the plain mode.
+  const p2 = connectors[1].children.slice(1).map((row) => row.children.map((cell) => cell.textContent));
+  assert.deepStrictEqual(p2[0].slice(0, 2), ['1', 'GPIO 5']);
+  assert.ok(p2[0][2] !== '', JSON.stringify(p2[0]));
+  assert.deepStrictEqual(p2.map((row) => row[1]),
+                         ['GPIO 5', 'GPIO 6', 'GPIO 7', 'GPIO 15', 'GPIO 16', 'GPIO 46', 'GPIO 9', 'GPIO 14']);
   assert.ok(document.getElementById('hw-tft_cs').disabled);
   assert.ok(document.getElementById('hw-touch').disabled);
   assert.ok(document.getElementById('hw-enable-touch').hidden);

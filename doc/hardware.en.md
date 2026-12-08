@@ -603,6 +603,10 @@ QSPI 47, 21, 48, 40, 39 with CS 45, TE 38 and the backlight on 1; the touch
 panel on I2C 4/8 with its INT on 3; the NS4168 amplifier on I2S 42/2/41 with
 the mono mix; the SD card on 10-13; the battery divider on 5. What is
 soldered is grey and does not change.
+Beside the module's picture a "Board connectors" card appears: P1-P4 as the
+board comes, by its schematic, with what is on their pins now. It is a
+reference: the pins are still picked on the module, so a board with its
+connectors rewired or new ones added is described all the same.
 
 The board has no encoder, buttons or the rest - they are off, and the touch
 panel drives the menus. In the plain mode the lists offer only the free

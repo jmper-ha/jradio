@@ -103,6 +103,13 @@ function render() {
     item.textContent = text;
     problems.append(item);
   }
+  // Said before flashing too: after it the port they are about may be gone.
+  for (const note of hw.boardNotes(wiring.values)) {
+    const item = document.createElement('li');
+    item.className = 'hw-problem is-warning';
+    item.textContent = t(`hw.board_note.${note.code}`);
+    problems.append(item);
+  }
   const serial = fl.serialSupported(navigator);
   // Nothing is written while the Wi-Fi step holds the port.
   const portFree = wifi === null;

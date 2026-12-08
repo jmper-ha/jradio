@@ -401,6 +401,16 @@ function test_the_jc3248w535_is_chosen_whole() {
   const expert = hw.changeValue(jc, 'board_expert', 1);
   assert.ok(hw.deviceOffered(expert, 'fm') && hw.choicesFor(expert, 'dac').includes('ssm3582'));
   assert.ok(!hw.lockedByBoard(hw.setDeviceEnabled(expert, 'bluetooth', true), 'uart1_tx'));
+  /* The board's one USB-C goes to a drive in the expert mode only, and the
+     page says what that costs; the rules have nothing against it. */
+  assert.ok(!hw.deviceOffered(jc, 'usb') && hw.deviceOffered(expert, 'usb'));
+  const drive = hw.setDeviceEnabled(expert, 'usb', true);
+  assert.deepStrictEqual(hw.validate(drive).errors, []);
+  assert.deepStrictEqual(hw.boardNotes(drive), [{code: 'usb_535'}]);
+  assert.deepStrictEqual(hw.boardNotes(jc), []);
+  assert.deepStrictEqual(hw.boardNotes(hw.setDeviceEnabled(hw.defaults(), 'usb', true)), []);
+  assert.ok(hw.boardExpert({...drive, board_expert: 0}));
+  assert.ok(!hw.deviceEnabled(hw.changeValue(drive, 'board_expert', 0), 'usb'));
   // A file with a part on the I2C opens in the expert mode, and leaving it takes the part off.
   const tuned = {...hw.setDeviceEnabled(expert, 'fm', true), board_expert: 0};
   assert.ok(hw.boardExpert(tuned));
@@ -656,6 +666,12 @@ function test_the_page_takes_the_jc3248w535_whole() {
   card.checked = false;
   card.emit('change');
   assert.ok(!document.getElementById('hw-spi3_sclk').disabled);
+  // A drive on the one USB-C is allowed, and the report says what it costs.
+  const usb = document.getElementById('hw-enable-usb');
+  usb.checked = true;
+  usb.emit('change');
+  const report = document.getElementById('hw-report').children.map((item) => item.textContent);
+  assert.ok(report.some((text) => text.includes('USB-C')), report.join(' | '));
   assert.ok(offered().includes('5') && offered().includes('10'));
   assert.ok(document.getElementById('hw-csv').textContent.includes('DISPLAY_AXS15231B_480_320'));
   board.value = 'devkitc';

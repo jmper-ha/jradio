@@ -616,6 +616,15 @@ Another DAC can be chosen in the plain mode: the NS4168 stays on its pins
 and the new DAC goes on free ones; choosing the NS4168 again brings its pins
 back.
 
+A USB drive on this board is for the expert mode too, with a catch. The one
+USB-C is the chip's own USB, which carries flashing, the log and the Wi-Fi
+setup over Improv. A drive takes it over: the log and Improv are left on the
+USB-UART at connector P1 only (GPIO 43/44; P1 has no EN or IO0), and flashing
+over the USB-C is by hand - hold BOOT and press RST - or over the network.
+The USB-C gives the drive no power: by the schematic VBUS feeds the board
+through diode D1 and is not fed from it, so an OTG cable with its own power
+is needed.
+
 "Expert mode" on the board's card opens up what is soldered but can come
 off: the SD card can be switched off and 10-13 are free, the battery
 divider's GPIO 5, the Bluetooth module's UART pins. While the card is on it

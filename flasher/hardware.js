@@ -572,7 +572,14 @@
       item.textContent = describe(problem);
       list.append(item);
     }
-    if (report.errors.length === 0 && report.warnings.length === 0) {
+    const notes = hw.boardNotes(values);
+    for (const note of notes) {
+      const item = document.createElement('li');
+      item.className = 'hw-problem is-warning';
+      item.textContent = t(`hw.board_note.${note.code}`);
+      list.append(item);
+    }
+    if (report.errors.length === 0 && report.warnings.length === 0 && notes.length === 0) {
       const item = document.createElement('li');
       item.className = 'hw-problem is-ok';
       item.textContent = t('hw.report_ok');

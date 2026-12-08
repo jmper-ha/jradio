@@ -363,6 +363,8 @@
     'hw.f.board_expert': ['Экспертный режим', 'Expert mode'],
     'hw.f.board_battery': ['Делитель батареи на плате', 'The board\'s battery divider'],
     'hw.s.board_battery': ['BAT', 'BAT'],
+    'hw.board_note.usb_535': ['USB-флешка займёт единственный USB-C платы. Лог и настройка Wi-Fi через Improv останутся только на USB-UART разъёма P1 (GPIO 43/44); прошивать через USB-C можно, но вручную — держать BOOT и нажать RST, — или по сети. Питания 5 В на USB-C для флешки нет: VBUS идёт в плату через диод, поэтому нужен OTG-кабель с отдельным питанием.',
+                              'A USB drive takes the board\'s one USB-C. The log and the Wi-Fi setup over Improv are left on the USB-UART at connector P1 (GPIO 43/44) only; flashing over the USB-C still works by hand - hold BOOT and press RST - or over the network. The USB-C gives the drive no 5 V: VBUS goes into the board through a diode, so an OTG cable with its own power is needed.'],
     'hw.err.pin_not_on_board': ['Этого вывода нет на разъёмах платы', 'This pin is not on the board\'s connectors'],
     'hw.opt.ns4168': ['NS4168 (усилитель, моно)', 'NS4168 (amplifier, mono)'],
     'hw.f.display': ['Дисплей', 'Display'],

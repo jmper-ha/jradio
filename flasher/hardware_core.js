@@ -473,6 +473,8 @@
     if (device === 'spi2') return !isQspi(display);
     if (boardOf(values) === 'jc3248w535' && !boardExpert(values)) {
       if (BOARD_535_I2C_PARTS.includes(device)) return false;
+      // The board's one USB-C, which the expert alone gives to a drive.
+      if (device === 'usb') return false;
       // The module's bus only with the module: nothing to choose without it.
       if (device === 'uart1') return deviceEnabled(values, 'bluetooth');
     }
@@ -499,7 +501,8 @@
     if (boardOf(values) === 'devkitc') return false;
     return Number(values.board_expert) === 1 || boardDiffers(values).length > 0 ||
            !deviceEnabled(values, 'sd') || wired.some((signal) => signal.gpio === BATTERY_535_GPIO) ||
-           BOARD_535_I2C_PARTS.some((device) => deviceEnabled(values, device)) || values.dac === 'ssm3582';
+           BOARD_535_I2C_PARTS.some((device) => deviceEnabled(values, device)) || values.dac === 'ssm3582' ||
+           deviceEnabled(values, 'usb');
   }
 
   /* Leaving the expert mode puts the board's own parts back as they are
@@ -511,7 +514,7 @@
     for (const key of BOARD_OWN) next[key] = BOARD_535[key];
     next.dac = BOARD_535.dac;
     let plain = next;
-    for (const device of BOARD_535_I2C_PARTS) plain = setDeviceEnabled(plain, device, false);
+    for (const device of [...BOARD_535_I2C_PARTS, 'usb']) plain = setDeviceEnabled(plain, device, false);
     if (deviceEnabled(plain, 'bluetooth')) Object.assign(plain, BOARD_535_BT);
     return plain;
   }
@@ -526,6 +529,18 @@
     if (BOARD_AMP.includes(key)) return values.dac === 'ns4168';
     if (BOARD_OWN.includes(key)) return deviceEnabled(values, 'sd');
     return key in BOARD_535_BT && !boardExpert(values);
+  }
+
+  /* What a known board wants said about a choice that the rules allow: not
+     a fault in the file, so not in validate() - the firmware takes the same
+     file on any board - but the page's to tell. */
+  function boardNotes(values) {
+    const notes = [];
+    /* A drive on the JC3248W535 takes its one USB-C from the log and from
+       Improv, and gets no 5 V there: VBUS feeds the board through D1 and is
+       not fed from it (schematic, 2026-12-09). */
+    if (boardOf(values) === 'jc3248w535' && deviceEnabled(values, 'usb')) notes.push({code: 'usb_535'});
+    return notes;
   }
 
   /* The pins a known board can wire: its free connector pins, and in the
@@ -1172,7 +1187,7 @@
   return {
     NONE, RESET, UNSET, FORMAT, FIELDS, FIELD_BY_KEY, DEVICES, BUSES, HEADER, MODULES, DISPLAYS,
     RTC_GPIO_MAX, USB_PINS, BOARDS, BOARD_535,
-    boardOf, choicesFor, lockedByBoard, boardDiffers, chooseBoard, boardExpert, setBoardExpert, pinsFor,
+    boardOf, choicesFor, lockedByBoard, boardDiffers, chooseBoard, boardExpert, setBoardExpert, pinsFor, boardNotes,
     defaults, headerPins, headerGpios, pinNote, fieldPinRefusal, deviceEnabled, deviceOffered, deviceSwitchable, setDeviceEnabled, changeValue, valueOf,
     busOf, busUsed, signals, pinMap, validate, toCsv, parseCsv, toHeader, parseHeader, isNone, pinValue,
   };

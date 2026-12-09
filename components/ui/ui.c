@@ -10480,11 +10480,20 @@ static void ui_touch_quick_bar_move(int y)
 static void ui_touch_long(ui_touch_target_t target)
 {
     switch (target) {
-    case UI_TOUCH_TARGET_STATIONS:
+    case UI_TOUCH_TARGET_STATIONS: {
         /* Not the encoder's way out, which stops the music: a finger rests
-         * more easily than a thumb holds a knob down. */
-        ui_close_station_list_to_source();
+         * more easily than a thumb holds a knob down. With nothing playing
+         * there is no music to keep, and the player would only say
+         * "stopped" - a list opened from the home screen goes back there. */
+        player_snapshot_t snapshot;
+        player_control_get_snapshot(&snapshot);
+        if (snapshot.playback_state == PLAYER_PLAYBACK_STOPPED && ui_home_screen_exists()) {
+            ui_show_menu();
+        } else {
+            ui_close_station_list_to_source();
+        }
         break;
+    }
     case UI_TOUCH_TARGET_STRIP:
         ui_strip_close();
         break;

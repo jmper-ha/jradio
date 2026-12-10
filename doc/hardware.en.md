@@ -602,6 +602,11 @@ Without `TOUCH_INT_GPIO` the panel is polled over the bus. With it, while nobody
 is touching the screen the bus is left alone and the firmware only looks at the
 pin.
 
+The module's `CTP_RST` goes to 3.3 V. It is the touch chip's active-low reset,
+and the firmware does not drive it. Some modules pull it up on the board and
+work with it left open; on others it floats, the touch chip does not answer,
+and the log says `no FT6336U on SDA … / SCL …`.
+
 ## What the home screen shows
 
 The home screen shows exactly what is on the board and enabled in the build:

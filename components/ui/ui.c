@@ -681,6 +681,15 @@ static ui_list_decor_t s_menu_decor;
 /* The first visible item on the home list's top row. */
 static uint8_t s_menu_window_top;
 static lv_obj_t *s_station_list_progress;
+/* A scrollbar over the right end of the rows, for a finger: a folder of a few
+ * hundred files is a long way to push a row at a time (Ден, 2026-12-10). Only
+ * with a touch panel, and only on a list longer than the screen. */
+#define UI_LIST_BAR_W 6
+#define UI_LIST_BAR_X (UI_CONTENT_X + UI_CONTENT_W - UI_LIST_BAR_W - 2)
+#define UI_LIST_BAR_H ((int)(UI_STATION_LIST_MAX_ROWS - 1U) * UI_LIST_ROW_PITCH + UI_LIST_ROW_H)
+#define UI_LIST_BAR_THUMB_MIN_H 16
+static lv_obj_t *s_station_list_bar;
+static lv_obj_t *s_station_list_bar_thumb;
 static station_list_state_t s_station_list;
 static ui_player_state_t s_player_ui;
 // Only the player screen tells a single click from a double one, so only
@@ -4037,6 +4046,26 @@ static void ui_update_list_progress(void)
     }
 }
 
+static void ui_update_list_bar(void)
+{
+    if (s_station_list_bar == NULL) return;
+    const int count = (int)s_station_list.count;
+    const int rows = (int)UI_STATION_LIST_MAX_ROWS;
+    if (count <= rows) {
+        if (!lv_obj_has_flag(s_station_list_bar, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_add_flag(s_station_list_bar, LV_OBJ_FLAG_HIDDEN);
+        }
+        return;
+    }
+    // The cursor, not the window: the window keeps the cursor mid-screen and
+    // stops moving near either end, where the cursor still has rows to go.
+    const int thumb = LV_MAX(UI_LIST_BAR_H * rows / count, UI_LIST_BAR_THUMB_MIN_H);
+    const int index = (int)LV_MIN(s_station_list.selected_index, (size_t)(count - 1));
+    lv_obj_set_height(s_station_list_bar_thumb, thumb);
+    lv_obj_set_y(s_station_list_bar_thumb, (UI_LIST_BAR_H - thumb) * index / (count - 1));
+    lv_obj_remove_flag(s_station_list_bar, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void ui_update_station_list(void)
 {
     size_t cursor_row = 0U;
@@ -4127,6 +4156,7 @@ static void ui_update_station_list(void)
     }
     ui_list_decor_update(&s_station_list_decor, shown, cursor_row, UI_CONTENT_X);
     ui_update_list_progress();
+    ui_update_list_bar();
 }
 
 /* Whether there is a player screen worth returning to. The idle timers on the
@@ -5896,6 +5926,26 @@ static void ui_create_station_list_screen(void)
                          UI_LIST_ROW_Y, UI_LIST_ROW_PITCH, UI_LIST_ROW_H, UI_CONTENT_X + 8,
                          UI_CONTENT_W - 16);
 
+    // After the rows and their marks, so it is drawn over them.
+    if (board_has_touch()) {
+        s_station_list_bar = lv_obj_create(s_station_list_screen);
+        lv_obj_remove_style_all(s_station_list_bar);
+        lv_obj_remove_flag(s_station_list_bar, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_pos(s_station_list_bar, UI_LIST_BAR_X, UI_LIST_ROW_Y);
+        lv_obj_set_size(s_station_list_bar, UI_LIST_BAR_W, UI_LIST_BAR_H);
+        lv_obj_set_style_radius(s_station_list_bar, UI_LIST_BAR_W / 2, 0);
+        ui_paint(s_station_list_bar, UI_PAINT_BG, UI_ROLE_TRACK, 0);
+        lv_obj_set_style_bg_opa(s_station_list_bar, LV_OPA_COVER, 0);
+        lv_obj_add_flag(s_station_list_bar, LV_OBJ_FLAG_HIDDEN);
+        s_station_list_bar_thumb = lv_obj_create(s_station_list_bar);
+        lv_obj_remove_style_all(s_station_list_bar_thumb);
+        lv_obj_remove_flag(s_station_list_bar_thumb, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_width(s_station_list_bar_thumb, UI_LIST_BAR_W);
+        lv_obj_set_style_radius(s_station_list_bar_thumb, UI_LIST_BAR_W / 2, 0);
+        ui_paint(s_station_list_bar_thumb, UI_PAINT_BG, UI_ROLE_ACCENT, 0);
+        lv_obj_set_style_bg_opa(s_station_list_bar_thumb, LV_OPA_COVER, 0);
+    }
+
     /* Created last, after every row, for the same reason the folder marks are:
      * the rows are opaque, and LVGL paints children in creation order. The
      * notice used to be created first and was drawn underneath them - which is
@@ -7579,6 +7629,16 @@ static void ui_quick_set_y(void *target, int32_t value)
 static lv_obj_t *s_volume_overlay;
 static lv_obj_t *s_volume_overlay_text;
 static uint32_t s_volume_overlay_shown_ms;
+/* A plain line along the right edge, where the finger turns the volume:
+ * nothing on the player says that is where it is (Ден, 2026-12-10). Only a
+ * pointer, brought up by a tap on the footer's volume - not a second level,
+ * and not shown while the volume is being turned. */
+#define UI_VOLUME_HINT_W 6
+#define UI_VOLUME_HINT_EDGE 8
+#define UI_VOLUME_HINT_H (TFT_HEIGHT * 3 / 5)
+#define UI_VOLUME_HINT_MS 2000U
+static lv_obj_t *s_volume_hint;
+static uint32_t s_volume_hint_shown_ms;
 
 static void ui_volume_overlay_create(void)
 {
@@ -7609,6 +7669,26 @@ static void ui_volume_overlay_create(void)
     ui_paint(s_volume_overlay_text, UI_PAINT_TEXT, UI_ROLE_TEXT, 0);
     lv_label_set_text(s_volume_overlay_text, "");
     lv_obj_align(s_volume_overlay_text, LV_ALIGN_LEFT_MID, 54, 0);
+
+    s_volume_hint = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_volume_hint);
+    lv_obj_remove_flag(s_volume_hint, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(s_volume_hint, UI_VOLUME_HINT_W, UI_VOLUME_HINT_H);
+    lv_obj_set_pos(s_volume_hint, TFT_WIDTH - UI_VOLUME_HINT_EDGE - UI_VOLUME_HINT_W,
+                   (TFT_HEIGHT - UI_VOLUME_HINT_H) / 2);
+    lv_obj_set_style_radius(s_volume_hint, UI_VOLUME_HINT_W / 2, 0);
+    // The overlay's speaker's colour: the two say the same thing.
+    ui_paint(s_volume_hint, UI_PAINT_BG, UI_ROLE_TEXT, 0);
+    lv_obj_set_style_bg_opa(s_volume_hint, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void ui_volume_hint_show(void)
+{
+    if (lv_obj_has_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_remove_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN);
+    }
+    s_volume_hint_shown_ms = ui_tick_get_ms();
 }
 
 static void ui_volume_overlay_show(void)
@@ -10015,6 +10095,9 @@ typedef enum {
 /* The quick panel's scrollbar under a finger, from a little inside the window to
  * the screen's edge: the bar is 4 px and the switches stand just left of it. */
 #define UI_TOUCH_QUICK_BAR_INSIDE_PX 14
+/* The list's scrollbar under a finger: a fingertip's width in from the edge.
+ * The rows' right ends under it give up their tap while the bar is shown. */
+#define UI_TOUCH_LIST_BAR_INSIDE_PX 36
 
 static ui_touch_gesture_t s_touch;
 // The arrow held down, -1 up or 1 down, and when it last moved the list.
@@ -10022,6 +10105,8 @@ static int s_touch_arrow;
 static uint32_t s_touch_arrow_ms;
 // The finger came down on the quick panel's scrollbar and is working it.
 static bool s_touch_quick_bar;
+// And on the station or file list's.
+static bool s_touch_list_bar;
 
 /* The action strip over the bottom of the player. Built at init, like the quick
  * panel, for the same reason: an allocation that runs the LVGL pool out is a
@@ -10214,6 +10299,13 @@ static bool ui_touch_on_heart(int x, int y)
     if (lv_obj_has_flag(s_source_like, LV_OBJ_FLAG_HIDDEN)) return false;
     return x >= UI_SRC_LIKE_X - UI_TOUCH_HEART_SLACK_PX &&
            x < UI_SRC_LIKE_X + 16 + UI_TOUCH_HEART_SLACK_PX &&
+           y >= UI_SRC_FOOT_Y - UI_TOUCH_HEART_SLACK_PX;
+}
+
+// The footer's speaker, level and number, from a little left of the speaker.
+static bool ui_touch_on_footer_volume(int x, int y)
+{
+    return x >= UI_SRC_VOLUME_ICON_X - UI_TOUCH_HEART_SLACK_PX &&
            y >= UI_SRC_FOOT_Y - UI_TOUCH_HEART_SLACK_PX;
 }
 
@@ -10653,6 +10745,25 @@ static void ui_touch_quick_bar_move(int y)
                   BOARD_INPUT_ACTION_ENCODER_LEFT);
 }
 
+static bool ui_touch_on_list_bar(int x, int y)
+{
+    return s_station_list_bar != NULL &&
+           !lv_obj_has_flag(s_station_list_bar, LV_OBJ_FLAG_HIDDEN) &&
+           x >= TFT_WIDTH - UI_TOUCH_LIST_BAR_INSIDE_PX && y >= UI_LIST_ROW_Y &&
+           y < UI_LIST_ROW_Y + UI_LIST_BAR_H;
+}
+
+/* The cursor goes where the finger is on the bar; nothing plays until a row
+ * is tapped or the encoder pressed, as after a turn. */
+static void ui_touch_list_bar_move(int y)
+{
+    const int item = ui_touch_scrollbar_item(y, UI_LIST_ROW_Y, UI_LIST_BAR_H,
+                                             (int)s_station_list.count);
+    station_list_note_activity(&s_station_list, ui_tick_get_ms());
+    if ((size_t)item == s_station_list.selected_index) return;
+    if (station_list_select(&s_station_list, (size_t)item)) ui_update_station_list();
+}
+
 static void ui_touch_long(ui_touch_target_t target)
 {
     switch (target) {
@@ -10755,6 +10866,10 @@ static void ui_touch_poll(void)
         (!player || (uint32_t)(now_ms - s_volume_overlay_shown_ms) >= UI_VOLUME_OVERLAY_MS)) {
         lv_obj_add_flag(s_volume_overlay, LV_OBJ_FLAG_HIDDEN);
     }
+    if (!lv_obj_has_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN) &&
+        (!player || (uint32_t)(now_ms - s_volume_hint_shown_ms) >= UI_VOLUME_HINT_MS)) {
+        lv_obj_add_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN);
+    }
     if (ui_click_gesture_poll(&s_touch_fm_click, now_ms) == UI_CLICK_SINGLE &&
         ui_fm_tune_is_active(&s_fm_tune)) {
         ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
@@ -10772,6 +10887,11 @@ static void ui_touch_poll(void)
         s_touch_quick_bar = false;
     } else if (s_touch_quick_bar) {
         ui_touch_quick_bar_move(point.y);
+    }
+    if (!down || target != UI_TOUCH_TARGET_STATIONS) {
+        s_touch_list_bar = false;
+    } else if (s_touch_list_bar) {
+        ui_touch_list_bar_move(point.y);
     }
     if (!down || !settings) {
         s_touch_arrow = 0;
@@ -10801,6 +10921,10 @@ static void ui_touch_poll(void)
             s_touch_quick_bar = true;
             ui_touch_gesture_ignore(&s_touch);
             ui_touch_quick_bar_move(point.y);
+        } else if (target == UI_TOUCH_TARGET_STATIONS && ui_touch_on_list_bar(point.x, point.y)) {
+            s_touch_list_bar = true;
+            ui_touch_gesture_ignore(&s_touch);
+            ui_touch_list_bar_move(point.y);
         }
         ui_handle_input(BOARD_INPUT_ACTION_NONE);
         break;
@@ -10845,6 +10969,8 @@ static void ui_touch_poll(void)
                 ui_touch_tap_fm_tune(event.x);
             } else if (ui_touch_on_heart(event.x, event.y)) {
                 ui_rate_open();
+            } else if (ui_touch_on_footer_volume(event.x, event.y)) {
+                ui_volume_hint_show();
             } else if (ui_touch_player_in_mode()) {
                 ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
 #if UI_SRC_SOURCE_ROW

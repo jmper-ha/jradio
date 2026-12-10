@@ -137,6 +137,11 @@
 #define I2S_LRCK_GPIO 17
 /* No MCLK pin: the firmware drives none, and the DAC derives its clock from
  * BCLK. */
+/* 1 for an amplifier that plays one channel of the stereo - the NS4168 on
+ * the JC3248W535, left or right by its CTRL pin: both channels then carry
+ * (L+R)/2, so it plays the whole recording and not half of it. S/PDIF stays
+ * stereo. */
+/* #define AUDIO_DAC_MONO 1 */
 
 /* The amplifier's MUTE / SD / standby input, for boards that drive speakers
  * instead of (or beside) the line output. The firmware holds it at

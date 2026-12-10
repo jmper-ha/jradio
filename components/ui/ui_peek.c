@@ -45,6 +45,13 @@ ui_peek_face_t ui_peek_face(ui_peek_t *peek, uint32_t now_ms)
     return peek->face;
 }
 
+void ui_peek_show(ui_peek_t *peek, ui_peek_face_t face, uint32_t ms, uint32_t now_ms)
+{
+    if (peek == NULL) return;
+    peek->face = face;
+    peek->until_ms = now_ms + ms;
+}
+
 bool ui_peek_cancel(ui_peek_t *peek)
 {
     if (peek == NULL || peek->face == UI_PEEK_NONE) return false;

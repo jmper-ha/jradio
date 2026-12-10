@@ -124,7 +124,9 @@ typedef enum {
 #define UI_TOUCH_STRIP_MAX_ITEMS 5U
 
 // Fills `items`, in the order they stand on the strip, and says how many.
-unsigned ui_touch_strip_items(bool has_list, bool can_seek, bool can_tune, bool can_rate,
+/* LIKE and DISLIKE are not among them: they are a narrow strip of their own,
+ * opened from the heart. */
+unsigned ui_touch_strip_items(bool has_list, bool can_seek, bool can_tune,
                               ui_touch_strip_item_t items[UI_TOUCH_STRIP_MAX_ITEMS]);
 
 // Which of `count` equal cells across `width` is under `x`, or -1 outside them.

@@ -19,6 +19,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_timer.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
@@ -111,6 +112,8 @@ static const char *board_dac_name(void)
     if (!board_has_dac()) return "I2S bus";
     if (board_dac_is_ssm3582()) return "SSM3582";
     if (board_dac_is_es9038q2m()) return "ES9038Q2M";
+    if (wiring()->dac == DAC_NS4168) return "NS4168";
+    if (wiring()->dac == DAC_PCM5102) return "PCM5102";
     return BOARD_DAC_NAME;
 }
 
@@ -158,6 +161,14 @@ static bool s_scroll_flipped;
  * whichever way it is mounted. */
 #define BOARD_SCROLL_ROWS (TFT_WIDTH > TFT_HEIGHT ? TFT_WIDTH : TFT_HEIGHT)
 static SemaphoreHandle_t s_lcd_transfer_done;
+#if TFT_SHADOW_FRAME
+/* The whole picture in the glass's own order and in wire bytes, in PSRAM, for
+ * a controller that takes no rectangle and no turn of its own - see
+ * display/axs15231b.h. Every draw lands here; board_display_present() sends it. */
+static uint16_t *s_frame;
+static bool s_frame_flip_x;
+static bool s_frame_flip_y;
+#endif
 static i2s_chan_handle_t s_i2s_tx;
 /* The input half of the same controller, when i2s0_din is wired: the FM
  * tuner's sound. Created and deleted with the output. Beside S/PDIF it is
@@ -1019,9 +1030,9 @@ static esp_err_t board_audio_create_channel(uint32_t sample_rate)
     }
     const unsigned slot_bits = wide_slots ? 32U : (unsigned)I2S_SLOT_BIT_WIDTH;
     ESP_LOGI(TAG,
-             "%s I2S: Philips, 16-bit stereo in %u-bit slots, BCLK=%uxFs, "
+             "%s I2S: Philips, 16-bit %s in %u-bit slots, BCLK=%uxFs, "
              "DMA=%ux%u frames (%lu ms)",
-             board_dac_name(), slot_bits,
+             board_dac_name(), board_dac_mono() ? "stereo mixed to mono" : "stereo", slot_bits,
              slot_bits * AUDIO_CHANNEL_COUNT,
              (unsigned)s_dma_desc_num, I2S_DMA_FRAME_NUM,
              (unsigned long)((s_dma_desc_num * I2S_DMA_FRAME_NUM * 1000U) /
@@ -1311,7 +1322,11 @@ static const void *board_audio_shaped_block(const void *pcm, size_t pcm_length)
                           balance_right_start != AUDIO_VOLUME_UNITY ||
                           balance_left != AUDIO_VOLUME_UNITY ||
                           balance_right != AUDIO_VOLUME_UNITY;
-    if (!shaped && !balanced && gain_start == AUDIO_VOLUME_UNITY &&
+    /* A one-channel amplifier gets (L+R)/2 on both, after the volume, the
+     * tone and the balance, so none of them needs to know. Not on S/PDIF:
+     * what is at the far end of the cable has two speakers. */
+    const bool mono = board_dac_mono() && !s_spdif_on;
+    if (!shaped && !balanced && !mono && gain_start == AUDIO_VOLUME_UNITY &&
         gain_end == AUDIO_VOLUME_UNITY) {
         // Full volume, fade over: bit-exact, and no copy.
         board_audio_remember_tail(pcm, pcm_length);
@@ -1348,6 +1363,7 @@ static const void *board_audio_shaped_block(const void *pcm, size_t pcm_length)
         audio_balance_apply((int16_t *)s_audio_gain_scratch, frames, balance_left_start,
                             balance_left, balance_right_start, balance_right);
     }
+    if (mono) audio_pcm_mix_mono_s16(s_audio_gain_scratch, pcm_length);
     board_audio_remember_tail(s_audio_gain_scratch, pcm_length);
     return s_audio_gain_scratch;
 }
@@ -2112,8 +2128,100 @@ cleanup:
     return result;
 }
 
+#if TFT_SHADOW_FRAME
+/* A screen rectangle into the frame, turned a quarter: a screen row is a
+ * column of the glass, so the rows of a screen column follow one another
+ * along a glass row. The user's flips are done here too, since the turn is. */
+static void board_frame_put(int x1, int y1, int x2, int y2, const uint16_t *pixels, bool swap)
+{
+    const int width = x2 - x1;
+#if BOARD_DISPLAY_PORTRAIT
+    // Standing up: the glass's own rows, only the flips to make.
+    for (int y = y1; y < y2; ++y) {
+        const int ly = s_frame_flip_y ? TFT_HEIGHT - 1 - y : y;
+        const int lx = s_frame_flip_x ? TFT_WIDTH - 1 - x1 : x1;
+        uint16_t *out = s_frame + (size_t)ly * TFT_NATIVE_WIDTH + (size_t)lx;
+        const ptrdiff_t step = s_frame_flip_x ? -1 : 1;
+        const uint16_t *in = pixels + (size_t)(y - y1) * (size_t)width;
+        for (int x = 0; x < width; ++x, out += step) {
+            *out = swap ? __builtin_bswap16(in[x]) : in[x];
+        }
+    }
+    return;
+#endif
+    const ptrdiff_t step = s_frame_flip_x ? -TFT_NATIVE_WIDTH : TFT_NATIVE_WIDTH;
+    for (int y = y1; y < y2; ++y) {
+        const int ly = s_frame_flip_y ? TFT_HEIGHT - 1 - y : y;
+        const int lx = s_frame_flip_x ? TFT_WIDTH - 1 - x1 : x1;
+        uint16_t *out = s_frame + (size_t)lx * TFT_NATIVE_WIDTH + (TFT_NATIVE_WIDTH - 1 - ly);
+        const uint16_t *in = pixels + (size_t)(y - y1) * (size_t)width;
+        for (int x = 0; x < width; ++x, out += step) {
+            *out = swap ? __builtin_bswap16(in[x]) : in[x];
+        }
+    }
+}
+#endif
+
+void board_display_present(void)
+{
+#if TFT_SHADOW_FRAME
+    if (s_panel == NULL || s_frame == NULL) return;
+    /* No closer than 50 ms apart, FusionEdge's pace on this board. Back to
+     * back - a volume drag sends one per step - the glass grew a pale halo
+     * round its edges (2026-12-06). Waited out here rather than skipped, so
+     * the last frame of a change always goes. */
+    static int64_t s_sent_us;
+    const int64_t gap_us = esp_timer_get_time() - s_sent_us;
+    if (gap_us < TFT_FRAME_MIN_INTERVAL_US) {
+        vTaskDelay(pdMS_TO_TICKS((TFT_FRAME_MIN_INTERVAL_US - gap_us + 999) / 1000));
+    }
+    s_sent_us = esp_timer_get_time();
+    /* Full-width strips top down, the first from row 0 - the only order this
+     * controller takes in QSPI mode - each through the band buffer in
+     * internal RAM. Straight out of PSRAM the DMA ran dry once the Wi-Fi was
+     * up ("DMA TX underflow"); left to the SPI driver to copy, every queued
+     * piece held a copy of its own and the boot ran out of internal RAM. */
+    const int rows = (TFT_WIDTH * LCD_DRAW_LINES) / TFT_NATIVE_WIDTH;
+    for (int y = 0; y < TFT_NATIVE_HEIGHT; y += rows) {
+        const int end = (y + rows < TFT_NATIVE_HEIGHT) ? y + rows : TFT_NATIVE_HEIGHT;
+        memcpy(s_draw_buffer, s_frame + (size_t)y * TFT_NATIVE_WIDTH,
+               (size_t)(end - y) * TFT_NATIVE_WIDTH * sizeof(uint16_t));
+        if (esp_lcd_panel_draw_bitmap(s_panel, 0, y, TFT_NATIVE_WIDTH, end, s_draw_buffer) !=
+                ESP_OK ||
+            xSemaphoreTake(s_lcd_transfer_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
+            ESP_LOGE(TAG, "send frame failed at row %d", y);
+            return;
+        }
+    }
+#endif
+}
+
+/* A band out of s_draw_buffer, already in wire order: to the panel, or into
+ * the frame on a panel that keeps one. */
+static esp_err_t board_display_band(int x1, int y1, int x2, int y2)
+{
+#if TFT_SHADOW_FRAME
+    board_frame_put(x1, y1, x2, y2, s_draw_buffer, false);
+    return ESP_OK;
+#else
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_draw_bitmap(s_panel, x1, y1, x2, y2, s_draw_buffer), TAG,
+                        "draw display band failed");
+    if (LCD_WAIT_FOR_TRANSFER &&
+        xSemaphoreTake(s_lcd_transfer_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        ESP_LOGE(TAG, "timed out waiting for LCD DMA transfer");
+        return ESP_ERR_TIMEOUT;
+    }
+    return ESP_OK;
+#endif
+}
+
 static esp_err_t board_display_send(int x1, int y1, int x2, int y2, const uint16_t *pixels)
 {
+#if TFT_SHADOW_FRAME
+    board_frame_put(x1, y1, x2, y2, pixels, false);
+    board_display_present();
+    return ESP_OK;
+#endif
     ESP_RETURN_ON_ERROR(esp_lcd_panel_draw_bitmap(s_panel, x1, y1, x2, y2, pixels), TAG,
                         "draw display rectangle failed");
     if (LCD_WAIT_FOR_TRANSFER &&
@@ -2184,14 +2292,10 @@ esp_err_t board_display_fill(int x1, int y1, int x2, int y2, uint16_t wire_colou
             for (int index = filled; index < count; ++index) s_draw_buffer[index] = wire_colour;
             filled = count;
         }
-        ESP_RETURN_ON_ERROR(esp_lcd_panel_draw_bitmap(s_panel, x1, y, x2, y + lines, s_draw_buffer),
-                            TAG, "fill display rectangle failed");
-        if (LCD_WAIT_FOR_TRANSFER &&
-            xSemaphoreTake(s_lcd_transfer_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
-            ESP_LOGE(TAG, "timed out waiting for LCD DMA transfer");
-            return ESP_ERR_TIMEOUT;
-        }
+        ESP_RETURN_ON_ERROR(board_display_band(x1, y, x2, y + lines), TAG,
+                            "fill display rectangle failed");
     }
+    board_display_present();
     return ESP_OK;
 }
 
@@ -2225,13 +2329,8 @@ esp_err_t board_display_draw_rgb565(int x1, int y1, int x2, int y2, const uint16
         } else {
             memcpy(s_draw_buffer, source, (size_t)count * sizeof(uint16_t));
         }
-        ESP_RETURN_ON_ERROR(esp_lcd_panel_draw_bitmap(s_panel, x1, y, x2, y + lines, s_draw_buffer), TAG,
+        ESP_RETURN_ON_ERROR(board_display_band(x1, y, x2, y + lines), TAG,
                             "draw display rectangle failed");
-        if (LCD_WAIT_FOR_TRANSFER &&
-            xSemaphoreTake(s_lcd_transfer_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
-            ESP_LOGE(TAG, "timed out waiting for LCD DMA transfer");
-            return ESP_ERR_TIMEOUT;
-        }
     }
     return ESP_OK;
 }
@@ -2270,14 +2369,10 @@ static esp_err_t board_display_splash(void)
             s_draw_buffer[index] = TFT_PIXEL_BYTE_SWAP ? __builtin_bswap16(colour) : colour;
             --remaining;
         }
-        ESP_RETURN_ON_ERROR(esp_lcd_panel_draw_bitmap(s_panel, 0, y, TFT_WIDTH, y_end, s_draw_buffer),
-                            TAG, "draw boot splash failed");
-        if (LCD_WAIT_FOR_TRANSFER &&
-            xSemaphoreTake(s_lcd_transfer_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
-            ESP_LOGE(TAG, "timed out waiting for LCD DMA transfer");
-            return ESP_ERR_TIMEOUT;
-        }
+        ESP_RETURN_ON_ERROR(board_display_band(0, y, TFT_WIDTH, y_end), TAG,
+                            "draw boot splash failed");
     }
+    board_display_present();
     return ESP_OK;
 }
 
@@ -2288,6 +2383,26 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
         return ESP_ERR_NO_MEM;
     }
 
+#if TFT_SHADOW_FRAME
+    s_frame = heap_caps_aligned_calloc(BOARD_DISPLAY_WIRE_ALIGN,
+                                       (size_t)TFT_NATIVE_WIDTH * TFT_NATIVE_HEIGHT,
+                                       sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+    if (s_frame == NULL) {
+        ESP_LOGE(TAG, "no PSRAM for the display frame");
+        return ESP_ERR_NO_MEM;
+    }
+    // Four data lines on the board's own pins; nothing here is a wiring choice.
+    const spi_bus_config_t bus_config = {
+        .sclk_io_num = TFT_QSPI_SCLK_GPIO,
+        .data0_io_num = TFT_QSPI_D0_GPIO,
+        .data1_io_num = TFT_QSPI_D1_GPIO,
+        .data2_io_num = TFT_QSPI_D2_GPIO,
+        .data3_io_num = TFT_QSPI_D3_GPIO,
+        // One strip of board_display_present().
+        .max_transfer_sz = TFT_WIDTH * LCD_DRAW_LINES * sizeof(uint16_t),
+        .flags = SPICOMMON_BUSFLAG_QUAD,
+    };
+#else
     const spi_bus_config_t bus_config = {
         .sclk_io_num = wiring()->spi2_sclk,
         .mosi_io_num = wiring()->spi2_mosi,
@@ -2300,10 +2415,27 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
          * from sizeof(uint16_t) would cut such a transfer in half. */
         .max_transfer_sz = TFT_WIDTH * LCD_DRAW_LINES * TFT_PIXEL_WIRE_BYTES,
     };
+#endif
     ESP_RETURN_ON_ERROR(spi_bus_initialize(LCD_HOST, &bus_config, SPI_DMA_CH_AUTO), TAG,
                         "initialize LCD SPI bus failed");
 
     esp_lcd_panel_io_handle_t io_handle = NULL;
+#if TFT_SHADOW_FRAME
+    /* QSPI: the command goes as a 32-bit word with the opcode inside it, so
+     * there is no D/C line, and the controller wants mode 3. */
+    const esp_lcd_panel_io_spi_config_t io_config = {
+        .cs_gpio_num = wiring()->tft_cs,
+        .dc_gpio_num = -1,
+        .spi_mode = 3,
+        .pclk_hz = DISPLAY_PIXEL_CLOCK_HZ,
+        .trans_queue_depth = 4,
+        .on_color_trans_done = board_lcd_color_transfer_done,
+        .user_ctx = s_lcd_transfer_done,
+        .lcd_cmd_bits = 32,
+        .lcd_param_bits = 8,
+        .flags.quad_mode = 1,
+    };
+#else
     const esp_lcd_panel_io_spi_config_t io_config = {
         .dc_gpio_num = wiring()->tft_dc,
         .cs_gpio_num = wiring()->tft_cs,
@@ -2320,6 +2452,7 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
          * See board_display_draw_wire(). */
         .flags.psram_dma_direct = 1,
     };
+#endif
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_HOST,
                                                   &io_config, &io_handle), TAG,
                         "create LCD SPI I/O failed");
@@ -2338,8 +2471,13 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
      * profile asks for the default back (DISPLAY_PIN_DRIVE). The same remedy
      * as the PCM1808's master clock, which at full drive jammed the Wi-Fi. */
     {
+#if TFT_SHADOW_FRAME
+        const int lines[] = {TFT_QSPI_SCLK_GPIO, TFT_QSPI_D0_GPIO, TFT_QSPI_D1_GPIO,
+                             TFT_QSPI_D2_GPIO,   TFT_QSPI_D3_GPIO, wiring()->tft_cs};
+#else
         const int lines[] = {wiring()->spi2_sclk, wiring()->spi2_mosi, wiring()->tft_dc,
                              wiring()->tft_cs};
+#endif
         for (size_t index = 0; index < sizeof(lines) / sizeof(lines[0]); ++index) {
             if (lines[index] >= 0) {
                 (void)gpio_set_drive_capability(lines[index],
@@ -2355,6 +2493,11 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
     esp_lcd_panel_handle_t panel = NULL;
     ESP_RETURN_ON_ERROR(board_panel_create(io_handle, &panel), TAG,
                         "create " BOARD_PANEL_NAME " panel failed");
+#if TFT_SHADOW_FRAME
+    // No turn, no window and no scroll in the controller: see TFT_SHADOW_FRAME.
+    s_panel = panel;
+    s_panel_io = io_handle;
+#else
     ESP_RETURN_ON_ERROR(esp_lcd_panel_swap_xy(panel, TFT_SWAP_XY), TAG,
                         "set landscape rotation failed");
     /* Where the glass sits in the controller's memory; zero on every module
@@ -2373,6 +2516,7 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
     ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io_handle, 0x33, scroll_area, sizeof(scroll_area)),
                         TAG, "define scroll area failed");
     ESP_RETURN_ON_ERROR(board_display_scroll(0), TAG, "reset scroll failed");
+#endif
     /* Before the splash, and through the same call the settings screen uses:
      * the baseline mirror and the user's two switches compose in exactly one
      * place, and the picture is written under the mapping it will be read
@@ -2381,7 +2525,9 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
     ESP_RETURN_ON_ERROR(board_display_set_rotation(flip_vertical, flip_horizontal), TAG,
                         "set LCD mirror failed");
     ESP_RETURN_ON_ERROR(board_display_set_invert(invert_colors), TAG, "set LCD inversion failed");
+#ifndef TFT_SKIP_DISPON
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(panel, true), TAG, "turn LCD on failed");
+#endif
     return board_display_splash();
 }
 
@@ -2407,6 +2553,15 @@ static esp_err_t board_display_init(bool flip_vertical, bool flip_horizontal, bo
 esp_err_t board_display_set_rotation(bool flip_vertical, bool flip_horizontal)
 {
     if (s_panel == NULL) return ESP_ERR_INVALID_STATE;
+#if TFT_SHADOW_FRAME
+    /* Done in the turn, so the frame takes them from the next draw on: the
+     * same as a mirror in the controller, which moves nothing already there. */
+    board_touch_set_mirror(flip_horizontal != (bool)TFT_MIRROR_X,
+                           flip_vertical != (bool)TFT_MIRROR_Y);
+    s_frame_flip_x = flip_horizontal != (bool)TFT_MIRROR_X;
+    s_frame_flip_y = flip_vertical != (bool)TFT_MIRROR_Y;
+    return ESP_OK;
+#endif
     s_scroll_flipped = TFT_WIDTH > TFT_HEIGHT ? flip_horizontal : flip_vertical;
     board_touch_set_mirror(flip_horizontal != (bool)TFT_MIRROR_X,
                            flip_vertical != (bool)TFT_MIRROR_Y);
@@ -2432,6 +2587,11 @@ esp_err_t board_display_set_invert(bool invert_colors)
 esp_err_t board_display_scroll(int offset)
 {
     if (s_panel_io == NULL) return ESP_ERR_INVALID_STATE;
+#if TFT_SHADOW_FRAME
+    // The controller scrolls along its own rows, which are the screen's columns.
+    (void)offset;
+    return ESP_OK;
+#endif
     const int rows = BOARD_SCROLL_ROWS;
     /* The register names the memory row shown first, so moving the picture
      * forward by `offset` means starting `offset` rows earlier - unless the

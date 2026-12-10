@@ -173,7 +173,7 @@ static void board_input_task(void *arg)
             }
         }
         const board_input_action_t encoder_action =
-            s_encoder_pcnt != NULL || s_encoder_buttons
+            s_encoder_pcnt != NULL || s_encoder_buttons || s_encoder_left == BOARD_GPIO_NOT_WIRED
                 ? BOARD_INPUT_ACTION_NONE
                 : board_encoder_decoder_update(&s_encoder_decoder, gpio_get_level(s_encoder_left),
                                                gpio_get_level(s_encoder_right));
@@ -403,9 +403,12 @@ static esp_err_t board_encoder_pcnt_start(int left, int right)
 esp_err_t board_input_init(void)
 {
     const board_config_t *wiring = board_config_get();
-    s_encoder_left = wiring->encoder_left;
-    s_encoder_right = wiring->encoder_right;
-    s_encoder_buttons = wiring->encoder_buttons != 0U;
+    /* A board run from its touch panel has no encoder (BOARD_PIN_NONE on
+     * all three), and nothing here may read or count a line that is not. */
+    const bool turns = wiring->encoder_left >= 0 && wiring->encoder_right >= 0;
+    s_encoder_left = turns ? wiring->encoder_left : BOARD_GPIO_NOT_WIRED;
+    s_encoder_right = turns ? wiring->encoder_right : BOARD_GPIO_NOT_WIRED;
+    s_encoder_buttons = turns && wiring->encoder_buttons != 0U;
     // In s_channels' order.
     const int8_t buttons[] = {wiring->encoder_button, wiring->button_sleep,
                               wiring->button_quick_menu, wiring->button_prev,
@@ -419,8 +422,9 @@ esp_err_t board_input_init(void)
      * floating. It was a choice per group until 2026-10-20, and a Sleep
      * button wired with the choice off pressed itself on noise. */
     const gpio_config_t input_config = {
-        .pin_bit_mask = (1ULL << wiring->encoder_right) | (1ULL << wiring->encoder_left) |
-                        (1ULL << wiring->encoder_button) |
+        .pin_bit_mask = board_input_pin_bit(s_encoder_right) |
+                        board_input_pin_bit(s_encoder_left) |
+                        board_input_pin_bit(s_channels[0].gpio_num) |
                         board_input_pin_bit(s_channels[1].gpio_num) |
                         board_input_pin_bit(s_channels[2].gpio_num) |
                         board_input_pin_bit(s_channels[3].gpio_num) |
@@ -430,9 +434,14 @@ esp_err_t board_input_init(void)
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
-    const esp_err_t result = gpio_config(&input_config);
-    if (result != ESP_OK) {
-        return result;
+    /* No line at all on a board run from its touch panel alone, and
+     * gpio_config() refuses an empty mask - the JC3248W535's first boot
+     * without an encoder looped on exactly that. */
+    if (input_config.pin_bit_mask != 0ULL) {
+        const esp_err_t result = gpio_config(&input_config);
+        if (result != ESP_OK) {
+            return result;
+        }
     }
     if (s_event_queue != NULL) {
         return ESP_OK;
@@ -449,8 +458,10 @@ esp_err_t board_input_init(void)
                                               INPUT_DEBOUNCE_SAMPLES);
         board_button_gesture_init(&s_channels[index].gesture);
     }
-    board_encoder_decoder_init(&s_encoder_decoder, gpio_get_level(s_encoder_left),
-                               gpio_get_level(s_encoder_right));
+    if (turns) {
+        board_encoder_decoder_init(&s_encoder_decoder, gpio_get_level(s_encoder_left),
+                                   gpio_get_level(s_encoder_right));
+    }
     if (s_encoder_buttons) {
         const int lines[2] = {s_encoder_left, s_encoder_right};
         for (size_t index = 0U; index < 2U; ++index) {
@@ -459,7 +470,7 @@ esp_err_t board_input_init(void)
                                                   INPUT_DEBOUNCE_SAMPLES);
             board_button_repeat_init(&s_step_repeats[index]);
         }
-    } else if (s_encoder_left >= 0 && s_encoder_right >= 0) {
+    } else if (turns) {
         const esp_err_t counted = board_encoder_pcnt_start(s_encoder_left, s_encoder_right);
         if (counted != ESP_OK) {
             ESP_LOGW(TAG, "encoder pulse counter unavailable (%s); polling the lines instead",
@@ -474,7 +485,10 @@ esp_err_t board_input_init(void)
 
     ESP_LOGI(TAG, "input task started; poll=%d ms debounce=%d ms encoder=%s", INPUT_POLL_MS,
              INPUT_DEBOUNCE_MS,
-             s_encoder_buttons ? "three buttons" : s_encoder_pcnt != NULL ? "pcnt" : "polled");
+             !turns              ? "none"
+             : s_encoder_buttons ? "three buttons"
+             : s_encoder_pcnt != NULL ? "pcnt"
+                                      : "polled");
     /* The pins as the firmware took them from the wiring. A board that went to
      * sleep two seconds after every boot had its sleep button's pin floating -
      * no button soldered yet - and nothing in the log said which pin that was

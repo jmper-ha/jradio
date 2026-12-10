@@ -6,7 +6,7 @@
     "normalised as in both tests and sorted. Written by hand: a changed answer",
     "is a decision, made here, not a regeneration."
   ],
-  "base": "# key,value\nboard_format,1\nboard_name,\nmodule,esp32s3_n16r8\ndisplay,st7796s_480_320\nspi2_sclk,12\nspi2_mosi,11\nspi3_sclk,41\nspi3_mosi,42\nspi3_miso,40\ni2s0_bclk,18\ni2s0_lrck,17\ni2s0_dout,16\ni2s0_din,none\ni2s0_mclk,none\nuart1_tx,none\nuart1_rx,none\ni2c0_sda,none\ni2c0_scl,none\ntft_spi,2\ntft_cs,10\ntft_dc,47\ntft_reset,rst\ntft_backlight,2\nencoder_right,5\nencoder_left,7\nencoder_button,6\nencoder_pullups,1\nencoder_buttons,0\nbutton_sleep,21\nbutton_quick_menu,45\nbutton_prev,46\nbutton_next,9\nbuttons_pullups,1\nir_receiver,none\ndac,pcm5102\ndac_i2s,0\ndac_mute,none\nspdif_out,none\ndac_i2c,0\ndac_address,0x10\ndac_gain,13\namp_enable,none\namp_on_level,1\nperipheral_power,none\nperipheral_power_on_level,1\nusb_dp,20\nusb_dm,19\nsd_spi,3\nsd_cs,1\nbluetooth,none\nbt_uart,1\nbt_i2s,0\nbt_din,none\nfm_tuner,none\nfm_i2c,0\nfm_i2s,none\nadc,none\nadc_i2s,0\nrtc,none\nrtc_i2c,0\ntouch,none\ntouch_i2c,0\ntouch_int,none\nyandex_music,1\ndlna,1\n",
+  "base": "# key,value\nboard_format,1\nboard_name,\nmodule,esp32s3_n16r8\ndisplay,st7796s_480_320\nspi2_sclk,12\nspi2_mosi,11\nspi3_sclk,41\nspi3_mosi,42\nspi3_miso,40\ni2s0_bclk,18\ni2s0_lrck,17\ni2s0_dout,16\ni2s0_din,none\ni2s0_mclk,none\nuart1_tx,none\nuart1_rx,none\ni2c0_sda,none\ni2c0_scl,none\ntft_spi,2\ntft_cs,10\ntft_dc,47\ntft_reset,rst\ntft_backlight,2\nencoder_right,5\nencoder_left,7\nencoder_button,6\nencoder_pullups,1\nencoder_buttons,0\nbutton_sleep,21\nbutton_quick_menu,45\nbutton_prev,46\nbutton_next,9\nbuttons_pullups,1\nir_receiver,none\ndac,pcm5102\ndac_i2s,0\ndac_mute,none\nspdif_out,none\ndac_mono,0\ndac_i2c,0\ndac_address,0x10\ndac_gain,13\namp_enable,none\namp_on_level,1\nperipheral_power,none\nperipheral_power_on_level,1\nusb_dp,20\nusb_dm,19\nsd_spi,3\nsd_cs,1\nbluetooth,none\nbt_uart,1\nbt_i2s,0\nbt_din,none\nfm_tuner,none\nfm_i2c,0\nfm_i2s,none\nadc,none\nadc_i2s,0\nrtc,none\nrtc_i2c,0\ntouch,none\ntouch_i2c,0\ntouch_int,none\nyandex_music,1\ndlna,1\n",
   "cases": [
     {
       "name": "the README board as it is",
@@ -178,6 +178,35 @@
       "name": "the touch panel on I2C0 with its interrupt line",
       "csv": "touch,ft6336u\ni2c0_sda,8\ni2c0_scl,3\ntouch_int,38",
       "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "no encoder where the touch panel drives the menus",
+      "csv": "touch,ft6336u\ni2c0_sda,8\ni2c0_scl,3\nencoder_right,none\nencoder_left,none\nencoder_button,none",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "no encoder and no touch panel: nothing to drive the menus",
+      "csv": "encoder_right,none\nencoder_left,none\nencoder_button,none",
+      "errors": [
+        "pin_missing encoder_right"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "an encoder half wired next to a touch panel",
+      "csv": "touch,ft6336u\ni2c0_sda,8\ni2c0_scl,3\nencoder_left,none\nencoder_button,none",
+      "errors": [
+        "pin_missing encoder_button",
+        "pin_missing encoder_left"
+      ],
       "warnings": [],
       "unknown_keys": 0,
       "bad_lines": 0
@@ -569,6 +598,52 @@
       "csv": "dac,none\nspdif_out,38\ni2s0_bclk,none\nfm_tuner,rda5807\ni2c0_sda,8\ni2c0_scl,3\nfm_i2s,0\ni2s0_din,39",
       "errors": [
         "bus_unwired fm i2s0_bclk"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "the JC3248W535: its glass on the board's own QSPI tracks, no D/C, the card on 10-13",
+      "csv": "display,axs15231b_480_320\ntft_cs,45\ntft_dc,none\ntft_backlight,1\nencoder_right,6\nencoder_left,7\nencoder_button,9\nbutton_sleep,none\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\ni2s0_bclk,42\ni2s0_lrck,2\ni2s0_dout,41\nsd_cs,10\nspi3_sclk,12\nspi3_mosi,11\nspi3_miso,13\nusb_dp,none\nusb_dm,none\n",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "the JC3248W535 standing up: the same QSPI tracks and no D/C",
+      "csv": "display,axs15231b_320_480\ntft_cs,45\ntft_dc,none\ntft_backlight,1\nencoder_right,6\nencoder_left,7\nencoder_button,9\nbutton_sleep,none\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\ni2s0_bclk,42\ni2s0_lrck,2\ni2s0_dout,41\nsd_cs,10\nspi3_sclk,12\nspi3_mosi,11\nspi3_miso,13\nusb_dp,none\nusb_dm,none\n",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "the JC3248W535's display TE is soldered, so taken",
+      "csv": "display,axs15231b_480_320\ntft_cs,45\ntft_dc,none\ntft_backlight,1\nbutton_sleep,38\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\nsd_cs,none\n",
+      "errors": [
+        "pin_conflict 38"
+      ],
+      "warnings": [
+        "sleep_not_rtc button_sleep 38"
+      ],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "the NS4168 amplifier in the DAC's place, mixed to mono",
+      "csv": "dac,ns4168\ndac_mono,1",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "a button on one of the JC3248W535's display lines",
+      "csv": "display,axs15231b_480_320\ntft_cs,45\ntft_dc,none\ntft_backlight,2\nbutton_sleep,21\nbutton_quick_menu,none\nsd_cs,none\n",
+      "errors": [
+        "pin_conflict 21"
       ],
       "warnings": [],
       "unknown_keys": 0,

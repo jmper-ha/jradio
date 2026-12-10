@@ -39,9 +39,9 @@ PROBE = '#include "board_parts.h"\n#include "board_options.h"\n#include "board_i
 DISPLAYS = [
     "st7796s_480_320", "st7796s_320_480", "ili9488_480_320", "ili9488_320_480",
     "ili9341_320_240", "ili9341_240_320", "st7789_320_240", "st7789_240_320",
-    "st7789_320_170", "nv3007_428_142",
+    "st7789_320_170", "nv3007_428_142", "axs15231b_480_320", "axs15231b_320_480",
 ]
-DACS = ["pcm5102", "ssm3582", "es9038q2m", "none"]
+DACS = ["pcm5102", "ns4168", "ssm3582", "es9038q2m", "none"]
 
 
 def read_macros(cc, include_dirs):
@@ -120,6 +120,8 @@ def board_csv(macros):
     touch = "none"
     if defined("TOUCH_CHIP") and value(macros, "TOUCH_CHIP") == value(macros, "TOUCH_CHIP_FT6336U"):
         touch = "ft6336u"
+    if defined("TOUCH_CHIP") and value(macros, "TOUCH_CHIP") == value(macros, "TOUCH_CHIP_AXS15231B"):
+        touch = "axs15231b"
     i2c0 = (fm or rtc != "none" or touch != "none" or ssm) and defined("FM_I2C_SDA_GPIO") and defined("FM_I2C_SCL_GPIO")
     reset = pin(macros, "TFT_RESET_GPIO") if defined("TFT_RESET_GPIO") else "rst"
     feature_on = value(macros, "FEATURE_ON")
@@ -164,6 +166,7 @@ def board_csv(macros):
         ("dac_i2s", "0"),
         ("dac_mute", pin(macros, "AUDIO_DAC_MUTE_GPIO")),
         ("spdif_out", pin(macros, "AUDIO_SPDIF_GPIO")),
+        ("dac_mono", switch(macros, "AUDIO_DAC_MONO", 0)),
         ("dac_i2c", "0"),
         ("dac_address", f"0x{0x10 if address is None else address:02x}"),
         ("dac_gain", str(gain)),

@@ -39,3 +39,27 @@ touch_chip_point_t touch_chip_place(touch_chip_point_t chip, uint16_t width, uin
     if (swap_xy ? mirror_x : mirror_y) screen.y = (uint16_t)(height - 1U - screen.y);
     return screen;
 }
+
+const uint8_t touch_axs_command[TOUCH_AXS_COMMAND_BYTES] = {0xB5, 0xAB, 0xA5, 0x5A, 0x00, 0x00,
+                                                           0x00, 0x08, 0x00, 0x00, 0x00};
+
+bool touch_axs_decode(const uint8_t report[TOUCH_AXS_REPORT_BYTES], touch_chip_point_t *point)
+{
+    if (report[0] != 0U || report[1] == 0U || report[1] > TOUCH_CHIP_POINTS_MAX) return false;
+    point->x = (uint16_t)(((report[2] & 0x0FU) << 8) | report[3]);
+    point->y = (uint16_t)(((report[4] & 0x0FU) << 8) | report[5]);
+    return true;
+}
+
+touch_chip_point_t touch_axs_place(touch_chip_point_t chip, uint16_t width, uint16_t height,
+                                   bool turned, bool mirror_x, bool mirror_y)
+{
+    touch_chip_point_t screen = {clamped(chip.x, width), clamped(chip.y, height)};
+    if (turned) {
+        screen = (touch_chip_point_t){clamped(chip.y, width),
+                                      (uint16_t)(height - 1U - clamped(chip.x, height))};
+    }
+    if (mirror_x) screen.x = (uint16_t)(width - 1U - screen.x);
+    if (mirror_y) screen.y = (uint16_t)(height - 1U - screen.y);
+    return screen;
+}

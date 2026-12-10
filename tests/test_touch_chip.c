@@ -26,10 +26,47 @@ static void test_decode(void)
     assert(!touch_chip_decode(no_event, &point));
 }
 
+static void test_axs_decode(void)
+{
+    touch_chip_point_t point = {0, 0};
+    const uint8_t pressed[TOUCH_AXS_REPORT_BYTES] = {0x00, 0x01, 0x01, 0x23, 0x01, 0xC8, 0, 0};
+    assert(touch_axs_decode(pressed, &point));
+    assert(point.x == 0x123 && point.y == 0x1C8);
+    const uint8_t none[TOUCH_AXS_REPORT_BYTES] = {0x00, 0x00, 0x01, 0x23, 0x01, 0xC8, 0, 0};
+    assert(!touch_axs_decode(none, &point));
+    const uint8_t gesture[TOUCH_AXS_REPORT_BYTES] = {0x01, 0x01, 0x01, 0x23, 0x01, 0xC8, 0, 0};
+    assert(!touch_axs_decode(gesture, &point));
+    assert(touch_axs_command[0] == 0xB5 && touch_axs_command[7] == 0x08);
+}
+
 static void assert_placed(touch_chip_point_t screen, uint16_t x, uint16_t y)
 {
     assert(screen.x == x);
     assert(screen.y == y);
+}
+
+/* The JC3248W535 lying down: the glass's rows are the screen's columns and
+ * its column 0 is the screen's bottom row, as board.c turns the picture. */
+static void test_axs_place(void)
+{
+    const uint16_t w = 480U;
+    const uint16_t h = 320U;
+    assert_placed(touch_axs_place((touch_chip_point_t){319, 0}, w, h, true, false, false), 0, 0);
+    assert_placed(touch_axs_place((touch_chip_point_t){0, 479}, w, h, true, false, false), 479, 319);
+    assert_placed(touch_axs_place((touch_chip_point_t){319, 0}, w, h, true, true, false), 479, 0);
+    assert_placed(touch_axs_place((touch_chip_point_t){319, 0}, w, h, true, false, true), 0, 319);
+    // Past the edge the glass reports is pulled back onto the screen.
+    assert_placed(touch_axs_place((touch_chip_point_t){400, 600}, w, h, true, false, false), 479, 0);
+    // Standing up: the glass's own axes, then the flips.
+    assert_placed(touch_axs_place((touch_chip_point_t){0, 0}, 320, 480, false, false, false), 0, 0);
+    assert_placed(touch_axs_place((touch_chip_point_t){319, 479}, 320, 480, false, false, false),
+                  319, 479);
+    assert_placed(touch_axs_place((touch_chip_point_t){10, 20}, 320, 480, false, true, false),
+                  309, 20);
+    assert_placed(touch_axs_place((touch_chip_point_t){10, 20}, 320, 480, false, false, true),
+                  10, 459);
+    assert_placed(touch_axs_place((touch_chip_point_t){400, 600}, 320, 480, false, false, false),
+                  319, 479);
 }
 
 // The four corners as the bench's ST7796S reported them, MX and MY both clear.
@@ -65,6 +102,8 @@ static void test_off_the_edge_stays_on_screen(void)
 int main(void)
 {
     test_decode();
+    test_axs_decode();
+    test_axs_place();
     test_landscape_measured();
     test_mirrors_follow_the_picture();
     test_off_the_edge_stays_on_screen();

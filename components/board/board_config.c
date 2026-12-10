@@ -81,6 +81,8 @@ static const field_t k_fields[] = {
       {"st7789_240_320", DISPLAY_ST7789_240_320},
       {"st7789_320_170", DISPLAY_ST7789_320_170},
       {"nv3007_428_142", DISPLAY_NV3007_428_142},
+      {"axs15231b_480_320", DISPLAY_AXS15231B_480_320},
+      {"axs15231b_320_480", DISPLAY_AXS15231B_320_480},
       {NULL, 0}}},
     // SPI2's pins are the chip's own; a file cannot move them.
     {"spi2_sclk", KIND_IGNORED, DEV_SPI2, AT(spi2_sclk), false, "12", {{NULL, 0}}},
@@ -118,11 +120,12 @@ static const field_t k_fields[] = {
     {"ir_receiver", KIND_OPT_PIN, DEV_IR, AT(ir_receiver), false, NULL, {{NULL, 0}}},
     {"dac", KIND_CHOICE, DEV_DAC, AT(dac), false, NULL,
      // The UDA1334A has a driver but has not been tried on a board yet.
-     {{"pcm5102", DAC_PCM5102}, {"ssm3582", DAC_SSM3582},
+     {{"pcm5102", DAC_PCM5102}, {"ns4168", DAC_NS4168}, {"ssm3582", DAC_SSM3582},
       {"es9038q2m", DAC_ES9038Q2M}, {"none", DAC_NONE}, {NULL, 0}}},
     {"dac_i2s", KIND_CHOICE, DEV_DAC, AT(dac_i2s), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"dac_mute", KIND_OPT_PIN, DEV_DAC, AT(dac_mute), false, NULL, {{NULL, 0}}},
     {"spdif_out", KIND_OPT_PIN, DEV_DAC, AT(spdif_out), false, NULL, {{NULL, 0}}},
+    {"dac_mono", KIND_BOOL, DEV_DAC, AT(dac_mono), false, NULL, {{NULL, 0}}},
     {"dac_i2c", KIND_CHOICE, DEV_DAC, AT(dac_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"dac_address", KIND_CHOICE, DEV_DAC, AT(dac_address), false, NULL,
      {{"0x10", 0x10}, {"0x11", 0x11}, {"0x12", 0x12}, {"0x13", 0x13}, {"0x14", 0x14},
@@ -159,7 +162,8 @@ static const field_t k_fields[] = {
       {NULL, 0}}},
     {"rtc_i2c", KIND_CHOICE, DEV_RTC, AT(rtc_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"touch", KIND_CHOICE, DEV_TOUCH, AT(touch), false, NULL,
-     {{"none", TOUCH_CHIP_NONE}, {"ft6336u", TOUCH_CHIP_FT6336U}, {NULL, 0}}},
+     {{"none", TOUCH_CHIP_NONE}, {"ft6336u", TOUCH_CHIP_FT6336U},
+      {"axs15231b", TOUCH_CHIP_AXS15231B}, {NULL, 0}}},
     {"touch_i2c", KIND_CHOICE, DEV_TOUCH, AT(touch_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"touch_int", KIND_OPT_PIN, DEV_TOUCH, AT(touch_int), false, NULL, {{NULL, 0}}},
     {"yandex_music", KIND_BOOL, DEV_FEATURES, AT(yandex_music), false, NULL, {{NULL, 0}}},
@@ -170,6 +174,12 @@ static const field_t k_fields[] = {
 
 // The pins of the chip that reach the DevKitC-1's headers: 22-34 are the
 // flash's and the PSRAM's and are not brought out.
+// The JC3248W535's glass, either way up: on its own QSPI tracks, no D/C.
+static bool board_config_display_qspi(uint8_t display)
+{
+    return display == DISPLAY_AXS15231B_480_320 || display == DISPLAY_AXS15231B_320_480;
+}
+
 static bool on_header(int gpio)
 {
     return (gpio >= 0 && gpio <= 21) || (gpio >= 35 && gpio <= 48);
@@ -366,9 +376,9 @@ bool board_config_dac_fits(uint8_t wired, uint8_t built)
 {
     if (wired == built) return true;
     // No DAC is S/PDIF alone, which any of these builds makes.
-    const bool wired_pcm = wired == DAC_PCM5102 || wired == DAC_SSM3582 ||
+    const bool wired_pcm = wired == DAC_PCM5102 || wired == DAC_NS4168 || wired == DAC_SSM3582 ||
                            wired == DAC_ES9038Q2M || wired == DAC_NONE;
-    const bool built_pcm = built == DAC_PCM5102 || built == DAC_SSM3582 ||
+    const bool built_pcm = built == DAC_PCM5102 || built == DAC_NS4168 || built == DAC_SSM3582 ||
                            built == DAC_ES9038Q2M;
     return wired_pcm && built_pcm;
 }
@@ -388,6 +398,11 @@ static bool device_enabled(const board_config_t *config, device_t device)
     case DEV_ADC: return config->adc != AUDIO_ADC_NONE;
     case DEV_RTC: return config->rtc != RTC_CHIP_NONE;
     case DEV_TOUCH: return config->touch != TOUCH_CHIP_NONE;
+    /* Off is all three lines none: a board run from its touch panel alone,
+     * the JC3248W535's way. One line left is an encoder half wired. */
+    case DEV_ENCODER:
+        return config->encoder_right != BOARD_PIN_NONE || config->encoder_left != BOARD_PIN_NONE ||
+               config->encoder_button != BOARD_PIN_NONE;
     default: return true;
     }
 }
@@ -437,6 +452,7 @@ static bool signal_live(const board_config_t *config, const field_t *field)
     const bool adc = device_enabled(config, DEV_ADC) && config->adc_i2s == 0U;
     if (strcmp(field->key, "i2s0_din") == 0) return tuner_i2s || adc;
     if (strcmp(field->key, "i2s0_mclk") == 0) return adc;
+    if (strcmp(field->key, "tft_dc") == 0) return !board_config_display_qspi(config->display);
     return true;
 }
 
@@ -459,13 +475,29 @@ typedef struct {
     bool required;
 } signal_t;
 
-#define SIGNALS_MAX (FIELD_COUNT + 2U)
+#define SIGNALS_MAX (FIELD_COUNT + 6U)
+
+/* The JC3248W535's glass is on the board's own QSPI tracks, not on SPI2's
+ * IOMUX pair, and has no D/C line: see board_parts.h. */
+static bool display_on_qspi(const board_config_t *config)
+{
+    return board_config_display_qspi(config->display);
+}
 
 static size_t collect_signals(const board_config_t *config, signal_t *signals)
 {
     size_t count = 0U;
-    signals[count++] = (signal_t){"spi2_sclk", DEV_SPI2, config->spi2_sclk, false};
-    signals[count++] = (signal_t){"spi2_mosi", DEV_SPI2, config->spi2_mosi, false};
+    if (display_on_qspi(config)) {
+        signals[count++] = (signal_t){"tft_qspi_sclk", DEV_SPI2, AXS15231B_QSPI_SCLK_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d0", DEV_SPI2, AXS15231B_QSPI_D0_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d1", DEV_SPI2, AXS15231B_QSPI_D1_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d2", DEV_SPI2, AXS15231B_QSPI_D2_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_d3", DEV_SPI2, AXS15231B_QSPI_D3_GPIO, false};
+        signals[count++] = (signal_t){"tft_qspi_te", DEV_SPI2, AXS15231B_TE_GPIO, false};
+    } else {
+        signals[count++] = (signal_t){"spi2_sclk", DEV_SPI2, config->spi2_sclk, false};
+        signals[count++] = (signal_t){"spi2_mosi", DEV_SPI2, config->spi2_mosi, false};
+    }
     for (size_t i = 0U; i < FIELD_COUNT; ++i) {
         const field_t *field = &k_fields[i];
         if (!signal_live(config, field)) continue;
@@ -636,6 +668,12 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
         }
     }
 
+    /* Something has to drive the menus: a board with neither could only be
+     * reached from the web, and not at all before its Wi-Fi is set. */
+    if (!device_enabled(config, DEV_ENCODER) && !device_enabled(config, DEV_TOUCH)) {
+        add_issue(report, false, BOARD_ISSUE_PIN_MISSING, "encoder_right", NULL, -1);
+    }
+
     // Only RTC pins can wake the chip.
     if (config->button_sleep >= 0 && config->button_sleep > RTC_GPIO_MAX) {
         add_issue(report, true, BOARD_ISSUE_SLEEP_NOT_RTC, "button_sleep", NULL,
@@ -652,7 +690,7 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
                   config->peripheral_power);
     }
     // The panel's 40 MHz bus holds on SPI2's own pins; the select may stray.
-    if (config->tft_cs >= 0 && config->tft_cs != SPI2_IOMUX_CS) {
+    if (!display_on_qspi(config) && config->tft_cs >= 0 && config->tft_cs != SPI2_IOMUX_CS) {
         add_issue(report, true, BOARD_ISSUE_SPI_NOT_IOMUX, "tft_cs", NULL, config->tft_cs);
     }
 

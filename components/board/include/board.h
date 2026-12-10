@@ -130,6 +130,9 @@ esp_err_t board_display_fill(int x1, int y1, int x2, int y2, uint16_t wire_colou
  * costs the bus two bytes. What runs off one edge comes back in at the
  * other. 0 puts the picture back where it was written. */
 esp_err_t board_display_scroll(int offset);
+/* After the last band of a redraw: sends the frame on a panel that keeps one
+ * (TFT_SHADOW_FRAME), nothing elsewhere. */
+void board_display_present(void);
 /* Native RGB565 pixels rewritten in place as the panel wants them on the
  * wire - a byte swap on the 16-bit panels, nothing on the converting ones. */
 void board_display_to_wire(uint16_t *pixels, size_t count);

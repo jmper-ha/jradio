@@ -6,3 +6,5 @@ dependencies:
   # Espressif's own, and the reason the ST7796S panel is not driven by the
   # ILI9488 code it happens to boot with: this one talks 16-bit colour.
   esp_lcd_st7796: "^1.3"
+  # The JC3248W535's controller, Espressif's own; QSPI here.
+  esp_lcd_axs15231b: "^2.1.1"

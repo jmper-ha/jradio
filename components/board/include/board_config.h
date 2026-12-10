@@ -100,6 +100,8 @@ typedef struct {
     /* An S/PDIF output, coaxial or optical, encoded in software on I2S0: the settings
      * then choose it or the DAC. Its own pin, so a board keeps both. */
     int8_t spdif_out;
+    /* The DAC plays one channel of the two, so both carry (L+R)/2. */
+    uint8_t dac_mono;
     int8_t amp_enable;
     uint8_t amp_on_level;
     int8_t peripheral_power;
@@ -300,6 +302,8 @@ bool board_has_ir(void);
 bool board_has_spdif(void);
 // A DAC or the SSM3582 on I2S0; without one the sound is S/PDIF's alone.
 bool board_has_dac(void);
+// An amplifier that plays one channel: the stereo is mixed down for it.
+bool board_dac_mono(void);
 bool board_has_bluetooth(void);
 // Whether a phone's sound comes in through the S3 (bt_din wired).
 bool board_bt_through_s3(void);

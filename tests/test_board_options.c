@@ -32,7 +32,8 @@ static void test_display_group_is_complete_and_consistent(void)
            DISPLAY == DISPLAY_ST7789_320_240 || DISPLAY == DISPLAY_ST7789_240_320 ||
            DISPLAY == DISPLAY_ILI9488_480_320 || DISPLAY == DISPLAY_ILI9488_320_480 ||
            DISPLAY == DISPLAY_ST7796S_480_320 || DISPLAY == DISPLAY_ST7796S_320_480 ||
-           DISPLAY == DISPLAY_ST7789_320_170 || DISPLAY == DISPLAY_NV3007_428_142);
+           DISPLAY == DISPLAY_ST7789_320_170 || DISPLAY == DISPLAY_NV3007_428_142 ||
+           DISPLAY == DISPLAY_AXS15231B_480_320 || DISPLAY == DISPLAY_AXS15231B_320_480);
     /* Only SPI2 and SPI3 can drive a panel on this part; SPI1 is the flash bus. */
     assert(DISPLAY_SPI_PERIPHERAL == 2 || DISPLAY_SPI_PERIPHERAL == 3);
     assert(TFT_CS_GPIO == 10);
@@ -113,7 +114,8 @@ static void test_every_panel_in_the_catalogue_has_its_own_number(void)
         DISPLAY_ST7789_320_240, DISPLAY_ST7789_240_320,
         DISPLAY_ILI9488_480_320, DISPLAY_ILI9488_320_480,
         DISPLAY_ST7796S_480_320, DISPLAY_ST7796S_320_480,
-        DISPLAY_ST7789_320_170, DISPLAY_NV3007_428_142,
+        DISPLAY_ST7789_320_170, DISPLAY_NV3007_428_142, DISPLAY_AXS15231B_480_320,
+        DISPLAY_AXS15231B_320_480,
     };
     const size_t count = sizeof(panels) / sizeof(panels[0]);
     for (size_t i = 0; i < count; ++i) {
@@ -161,14 +163,20 @@ static void test_the_orientation_decides_the_geometry_and_nothing_else(void)
 
     /* Portrait is how the controller addresses the panel natively; landscape
      * exists only while MADCTL MV swaps the axes. Either statement alone would
-     * pass on a profile that set the geometry and forgot the swap. */
+     * pass on a profile that set the geometry and forgot the swap. A panel
+     * the firmware turns itself (TFT_SHADOW_FRAME) leaves MV alone. */
+#if TFT_SHADOW_FRAME
+    assert(TFT_SWAP_XY == 0);
+    assert((TFT_WIDTH > TFT_HEIGHT) == (TFT_NATIVE_WIDTH < TFT_NATIVE_HEIGHT));
+#else
     assert((TFT_WIDTH > TFT_HEIGHT) == (TFT_SWAP_XY != 0));
+#endif
 #if BOARD_DISPLAY_PORTRAIT
     assert(TFT_HEIGHT > TFT_WIDTH);
     assert(TFT_SWAP_XY == 0);
 #else
     assert(TFT_WIDTH > TFT_HEIGHT);
-    assert(TFT_SWAP_XY == 1);
+    assert(TFT_SWAP_XY == 1 || TFT_SHADOW_FRAME);
 #endif
 
     /* The mirror baseline is per orientation and composes with the two flip

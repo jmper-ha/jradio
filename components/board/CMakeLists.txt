@@ -8,12 +8,12 @@ idf_component_register(
          "ir_decode.c" "ir_receiver.c" "ir_wake_stub.c" "pcm_diagnostics.c" "remote_control.c" "remote_map.c"
          # One per display controller; the unselected ones compile to nothing.
          "display/ili9341.c" "display/st7789.c" "display/ili9488.c"
-         "display/st7796s.c" "display/nv3007.c"
+         "display/st7796s.c" "display/nv3007.c" "display/axs15231b.c"
     # The project root carries board_options.h, the single place every external
     # device's wiring is declared. It is public here so the components that
     # REQUIRE board (ui, internet_radio, file_player) see it too.
     INCLUDE_DIRS "include" "${CMAKE_SOURCE_DIR}"
-    REQUIRES esp_partition esp_lcd esp_lcd_ili9341 esp_lcd_ili9488 esp_lcd_st7796 esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_driver_ledc esp_driver_pcnt esp_driver_rmt esp_timer
+    REQUIRES esp_partition esp_lcd esp_lcd_ili9341 esp_lcd_ili9488 esp_lcd_st7796 esp_lcd_axs15231b esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_driver_ledc esp_driver_pcnt esp_driver_rmt esp_timer
 )
 
 # The tone shelves run on every sample of every stream that has them on, and the

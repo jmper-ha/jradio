@@ -363,11 +363,17 @@
     if (picking === null) {
       /* No signal armed: a click on a used pin arms that signal instead, so
          moving something is "click it, click where it goes". */
-      const users = hw.pinMap(values)[gpio] || [];
+      const users = (hw.pinMap(values)[gpio] || []).filter((key) =>
+        hw.FIELD_BY_KEY[key] && !hw.lockedByBoard(values, key));
       if (users.length > 0) {
         picking = users[0];
         sync();
       }
+      return;
+    }
+    const allowed = hw.pinsFor(values);
+    if (allowed !== null && !allowed.includes(gpio)) {
+      flash(t('hw.err.pin_not_on_board'), true);
       return;
     }
     const note = hw.pinNote(gpio, values.module);
@@ -405,17 +411,47 @@
   }
 
   function syncControls() {
+    const changed = new Set(hw.boardDiffers(values));
     for (const field of hw.FIELDS) {
       const control = controls[field.key];
       if (!control) continue;
       const value = hw.valueOf(values, field);
+      /* A known board offers only what fits it and holds what is soldered:
+         the row stays to read, with nothing to change in it. */
+      if (field.kind === 'choice' && control.tagName === 'SELECT') {
+        const allowed = hw.choicesFor(values, field.key);
+        for (const option of Array.from(control.children)) {
+          option.hidden = !allowed.includes(option.value);
+          option.disabled = option.hidden;
+        }
+      }
+      /* On a known board only its connector pins are offered - and the one
+         a row already has, so a file from elsewhere still reads. */
+      if ((field.kind === 'pin' || field.kind === 'opt_pin') && control.tagName === 'SELECT') {
+        const allowed = hw.pinsFor(values);
+        for (const option of Array.from(control.children)) {
+          const gpio = Number(option.value);
+          option.hidden = allowed !== null && Number.isInteger(gpio) && !allowed.includes(gpio) &&
+                          String(value) !== option.value;
+          option.disabled = option.hidden;
+        }
+      }
+      const locked = hw.lockedByBoard(values, field.key);
+      if ('disabled' in control) control.disabled = locked;
+      const row = rows[field.key];
+      if (row) {
+        row.classList.toggle('is-board', locked);
+        row.classList.toggle('is-changed', changed.has(field.key));
+        row.title = locked ? t('hw.board_locked') : changed.has(field.key) ? t('hw.board_changed') : '';
+        const arm = row.querySelector('.hw-arm');
+        if (arm) arm.disabled = locked;
+      }
       if (field.kind === 'bool') control.checked = String(value) === '1';
       else if (field.kind === 'fixed') control.textContent = hw.isNone(value) ? '—' : `GPIO ${value}`;
       else if (field.kind === 'pin' || field.kind === 'opt_pin') {
         control.value = hw.isNone(value) ? (field.enables ? hw.UNSET : hw.NONE) : String(value);
       }
       else if (control.value !== undefined) control.value = value === undefined || value === null ? '' : String(value);
-      const row = rows[field.key];
       if (row) row.classList.toggle('is-picking', picking === field.key);
     }
     for (const device of Object.keys(groups)) {
@@ -424,7 +460,10 @@
          pins are not taken, so there is nothing to set on it. */
       const enabled = hw.deviceEnabled(values, device) &&
                       (!hw.BUSES.includes(device) || hw.busUsed(values, device));
-      if (toggle) toggle.checked = enabled;
+      if (toggle) {
+        toggle.checked = enabled;
+        toggle.hidden = !hw.deviceSwitchable(values, device);
+      }
       section.classList.toggle('is-off', !enabled);
       /* Still shown when a loaded file has it on: a card that is gone could not
          be switched off, and the file would go on claiming the part. */
@@ -443,6 +482,9 @@
 
   function syncSvg() {
     const map = hw.pinMap(values);
+    /* By the signal, not the field: the JC3248W535's glass lines are taken
+       pins with no row of their own. */
+    const deviceOf = Object.fromEntries(hw.signals(values).map((signal) => [signal.key, signal.device]));
     const conflicts = new Set();
     for (const [gpio, keys] of Object.entries(map)) if (keys.length > 1) conflicts.add(Number(gpio));
     const pickingDevice = picking ? hw.FIELD_BY_KEY[picking].device : null;
@@ -458,10 +500,10 @@
       const gpio = Number(gpioText);
       const users = map[gpio] || [];
       const note = hw.pinNote(gpio, values.module);
-      const hard = Boolean(note && note.hard && !(note.usbOnly && (users.some((key) => hw.FIELD_BY_KEY[key].device === 'usb') || pickingDevice === 'usb')));
+      const hard = Boolean(note && note.hard && !(note.usbOnly && (users.some((key) => deviceOf[key] === 'usb') || pickingDevice === 'usb')));
       node.group.setAttribute('class', 'hw-pin hw-gpio');
       if (users.length > 0) {
-        node.group.classList.add('is-used', `hw-dev-${hw.FIELD_BY_KEY[users[0]].device}`);
+        node.group.classList.add('is-used', `hw-dev-${deviceOf[users[0]]}`);
       }
       if (hard) node.group.classList.add('is-reserved');
       else if (note) node.group.classList.add('is-noted');
@@ -530,7 +572,14 @@
       item.textContent = describe(problem);
       list.append(item);
     }
-    if (report.errors.length === 0 && report.warnings.length === 0) {
+    const notes = hw.boardNotes(values);
+    for (const note of notes) {
+      const item = document.createElement('li');
+      item.className = 'hw-problem is-warning';
+      item.textContent = t(`hw.board_note.${note.code}`);
+      list.append(item);
+    }
+    if (report.errors.length === 0 && report.warnings.length === 0 && notes.length === 0) {
       const item = document.createElement('li');
       item.className = 'hw-problem is-ok';
       item.textContent = t('hw.report_ok');
@@ -540,8 +589,46 @@
     return report;
   }
 
+  /* The known board's connectors, pin by pin, with what the file puts on
+     each GPIO now. Rebuilt whole: four short tables. */
+  function syncConnectors() {
+    const connectors = hw.connectorsOf(values);
+    $('hw-connectors-card').hidden = connectors === null;
+    const box = $('hw-connectors');
+    box.replaceChildren();
+    if (connectors === null) return;
+    const map = hw.pinMap(values);
+    const deviceOf = Object.fromEntries(hw.signals(values).map((signal) => [signal.key, signal.device]));
+    for (const connector of connectors) {
+      const table = document.createElement('table');
+      table.className = 'hw-connector';
+      const caption = document.createElement('caption');
+      caption.textContent = connector.name;
+      table.append(caption);
+      connector.pins.forEach((pin, index) => {
+        const row = document.createElement('tr');
+        const number = document.createElement('td');
+        number.className = 'hw-connector-pin';
+        number.textContent = String(index + 1);
+        const name = document.createElement('td');
+        name.textContent = pin.gpio === undefined ? pin.label :
+          (pin.label ? `GPIO ${pin.gpio} ${pin.label}` : `GPIO ${pin.gpio}`);
+        const use = document.createElement('td');
+        use.className = 'hw-connector-use';
+        const users = pin.gpio === undefined ? [] : (map[pin.gpio] || []);
+        use.textContent = users.map(shortSignal).join(' / ');
+        if (users.length > 0) use.classList.add(`hw-dev-${deviceOf[users[0]]}`);
+        if (pin.gpio === undefined) row.className = 'is-supply';
+        row.append(number, name, use);
+        table.append(row);
+      });
+      box.append(table);
+    }
+  }
+
   function sync() {
     syncControls();
+    syncConnectors();
     syncSvg();
     syncLegend();
     syncReport();

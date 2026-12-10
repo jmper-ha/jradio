@@ -148,6 +148,11 @@ bool board_has_dac(void)
     return board_config_get()->dac != DAC_NONE;
 }
 
+bool board_dac_mono(void)
+{
+    return board_has_dac() && board_config_get()->dac_mono != 0U;
+}
+
 bool board_bt_through_s3(void)
 {
     return board_has_bluetooth() && board_config_get()->bt_din >= 0;
@@ -165,7 +170,7 @@ unsigned board_rtc_chip(void)
 
 bool board_has_touch(void)
 {
-    return board_config_get()->touch == TOUCH_CHIP_FT6336U;
+    return board_config_get()->touch != TOUCH_CHIP_NONE;
 }
 
 bool board_has_fm_tuner(void)

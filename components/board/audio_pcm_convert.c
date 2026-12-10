@@ -164,3 +164,20 @@ bool audio_pcm_narrow_to_s16(uint8_t *buffer, size_t source_bytes, uint8_t bits_
     *written = out;
     return true;
 }
+
+void audio_pcm_mix_mono_s16(uint8_t *buffer, size_t bytes)
+{
+    if (buffer == NULL) return;
+    const size_t frame_bytes = 2U * AUDIO_PCM_SAMPLE_BYTES;
+    for (size_t offset = 0U; offset + frame_bytes <= bytes; offset += frame_bytes) {
+        uint8_t *frame = buffer + offset;
+        const int32_t left = (int16_t)((uint16_t)frame[0] | ((uint16_t)frame[1] << 8U));
+        const int32_t right = (int16_t)((uint16_t)frame[2] | ((uint16_t)frame[3] << 8U));
+        // An arithmetic shift on every target this builds for: rounds down.
+        const uint16_t mixed = (uint16_t)(int16_t)((left + right) >> 1);
+        frame[0] = (uint8_t)(mixed & 0xFFU);
+        frame[1] = (uint8_t)(mixed >> 8U);
+        frame[2] = frame[0];
+        frame[3] = frame[1];
+    }
+}

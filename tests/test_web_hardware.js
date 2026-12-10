@@ -157,6 +157,25 @@ function test_the_header_round_trips_and_names_every_option() {
   assert.deepStrictEqual(hw.parseHeader(hw.toHeader(touch)).unknown, []);
   assert.deepStrictEqual(hw.validate(touch).errors, []);
   assert.strictEqual(hw.busUsed(hw.setDeviceEnabled(touch, 'touch', false), 'i2c0'), false);
+  /* With the panel the encoder can go: its switch shows, off is all three
+     lines none, and the header carries that as -1 and back. */
+  assert.ok(!hw.deviceSwitchable(hw.defaults(), 'encoder'));
+  assert.ok(hw.deviceSwitchable(touch, 'encoder'));
+  const knobless = hw.setDeviceEnabled(touch, 'encoder', false);
+  assert.deepStrictEqual([knobless.encoder_right, knobless.encoder_left, knobless.encoder_button],
+                         [hw.NONE, hw.NONE, hw.NONE]);
+  assert.ok(!hw.deviceEnabled(knobless, 'encoder'));
+  assert.deepStrictEqual(hw.validate(knobless).errors, []);
+  assert.match(hw.toHeader(knobless), /#define ENCODER_RIGHT_GPIO -1/);
+  assert.deepStrictEqual(hw.parseHeader(hw.toHeader(knobless)).values, knobless);
+  // Without the panel nothing drives the menus; the switch stays to bring it back.
+  const lost = hw.setDeviceEnabled(knobless, 'touch', false);
+  assert.ok(hw.deviceSwitchable(lost, 'encoder'));
+  assert.deepStrictEqual(hw.validate(lost).errors.map((e) => `${e.code} ${e.key}`),
+                         ['pin_missing encoder_right']);
+  const knobAgain = hw.setDeviceEnabled(knobless, 'encoder', true);
+  assert.ok(hw.deviceEnabled(knobAgain, 'encoder'));
+  assert.ok(hw.validate(knobAgain).errors.some((e) => e.code === 'pin_missing' && e.key === 'encoder_left'));
   // Offered on the ST7796S only, and leaving that display takes it off the board.
   assert.ok(hw.deviceOffered(hw.defaults(), 'touch'));
   assert.ok(hw.deviceOffered({...hw.defaults(), display: 'st7796s_320_480'}, 'touch'));
@@ -299,12 +318,149 @@ function test_switching_a_device_off_and_on() {
   values = hw.setDeviceEnabled(values, 'bluetooth', true);
   assert.strictEqual(values.uart1_tx, 15);
   assert.strictEqual(values.bluetooth, 'jradio_bt');
-  /* The parts that are always there have no switch: the display and the
-     encoder, which the firmware does not run without, and the DAC. */
-  for (const device of ['tft', 'encoder', 'dac']) {
+  /* The parts that are always there have no switch: the display, which
+     the firmware does not run without, and the DAC. The encoder has one,
+     offered only beside a touch panel - see deviceSwitchable. */
+  for (const device of ['tft', 'dac']) {
     assert.ok(hw.deviceEnabled(values, device));
     assert.deepStrictEqual(hw.setDeviceEnabled(values, device, false), values);
   }
+}
+
+function test_the_jc3248w535_is_chosen_whole() {
+  const name = {...hw.defaults(), board_name: 'Kitchen'};
+  const jc = hw.changeValue(name, 'board_kind', 'jc3248w535');
+  // As it comes: nothing to fix before flashing, the name kept.
+  assert.strictEqual(hw.boardOf(jc), 'jc3248w535');
+  assert.strictEqual(jc.board_name, 'Kitchen');
+  assert.strictEqual(jc.display, 'axs15231b_480_320');
+  assert.strictEqual(jc.touch, 'axs15231b');
+  assert.ok(!hw.deviceEnabled(jc, 'encoder'));
+  assert.ok(!hw.deviceEnabled(jc, 'usb'));
+  assert.deepStrictEqual(hw.validate(jc).errors, []);
+  assert.deepStrictEqual(hw.boardDiffers(jc), []);
+  // Read back from its display: the choice is in no file.
+  assert.ok(!hw.toCsv(jc).includes('board_kind'));
+  assert.deepStrictEqual(hw.parseCsv(hw.toCsv(jc)).values, jc);
+  assert.deepStrictEqual(hw.parseHeader(hw.toHeader(jc)).values, jc);
+  assert.ok(hw.toHeader(jc).includes('#define TFT_DC_GPIO -1'));
+  assert.ok(hw.toHeader(jc).includes('#define TOUCH_CHIP TOUCH_CHIP_AXS15231B'));
+  // Either way up, and only its own two displays and its own touch chip.
+  assert.deepStrictEqual(hw.choicesFor(jc, 'display'), ['axs15231b_480_320', 'axs15231b_320_480']);
+  assert.deepStrictEqual(hw.choicesFor(jc, 'touch'), ['axs15231b']);
+  assert.ok(!hw.choicesFor(hw.defaults(), 'display').includes('axs15231b_480_320'));
+  assert.deepStrictEqual(hw.choicesFor(hw.defaults(), 'touch'), ['ft6336u']);
+  const standing = hw.changeValue(jc, 'display', 'axs15231b_320_480');
+  assert.strictEqual(standing.display, 'axs15231b_320_480');
+  assert.strictEqual(hw.changeValue(jc, 'display', 'st7796s_480_320'), jc);
+  // Choosing the board again keeps which way up it stands.
+  assert.strictEqual(hw.changeValue(standing, 'board_kind', 'jc3248w535').display, 'axs15231b_320_480');
+  // What is soldered does not move, and the touch half has no switch.
+  for (const key of ['tft_cs', 'tft_backlight', 'i2c0_sda', 'module', 'touch']) {
+    assert.ok(hw.lockedByBoard(jc, key), key);
+    assert.strictEqual(hw.changeValue(jc, key, 9), jc, key);
+  }
+  assert.ok(!hw.lockedByBoard(hw.defaults(), 'tft_cs'));
+  assert.ok(!hw.deviceSwitchable(jc, 'touch'));
+  assert.ok(hw.deviceSwitchable(jc, 'encoder'));
+  /* Plain: the amplifier, the card and the battery divider's GPIO 5 are held,
+     and only the connector pins nothing on the board uses are offered. */
+  assert.strictEqual(jc.dac, 'ns4168');
+  assert.strictEqual(jc.touch_int, 3);
+  assert.ok(!hw.boardExpert(jc));
+  assert.ok(hw.lockedByBoard(jc, 'i2s0_dout') && hw.lockedByBoard(jc, 'sd_cs'));
+  /* Another DAC in the plain mode goes on free pins, the NS4168 left on its
+     own; choosing the NS4168 again puts it back on them. */
+  assert.ok(!hw.lockedByBoard(jc, 'dac'));
+  const pcm = hw.changeValue(jc, 'dac', 'pcm5102');
+  assert.ok(!hw.boardExpert(pcm));
+  assert.ok(!hw.lockedByBoard(pcm, 'i2s0_dout'));
+  assert.deepStrictEqual(hw.validate(pcm).errors.map((e) => e.code), ['bus_unwired', 'bus_unwired', 'bus_unwired']);
+  const wired = {...pcm, i2s0_bclk: 6, i2s0_lrck: 7, i2s0_dout: 9};
+  assert.deepStrictEqual(hw.validate(wired).errors, []);
+  assert.ok(!hw.boardExpert(wired));
+  const amp = hw.changeValue(wired, 'dac', 'ns4168');
+  assert.deepStrictEqual([amp.i2s0_bclk, amp.i2s0_lrck, amp.i2s0_dout, amp.dac_mono], [42, 2, 41, 1]);
+  assert.ok(!hw.deviceSwitchable(jc, 'sd'));
+  assert.deepStrictEqual(hw.pinsFor(jc), [6, 7, 9, 14, 15, 16, 17, 18, 46]);
+  assert.strictEqual(hw.pinsFor(hw.defaults()), null);
+  assert.ok(hw.signals(jc).some((signal) => signal.key === 'board_battery' && signal.gpio === 5));
+  /* The Bluetooth module's UART is P3/P4's 17/18 in the plain mode, and
+     there is no choosing it - nor any UART at all without the module. */
+  assert.ok(!hw.deviceOffered(jc, 'uart1'));
+  const bt = hw.setDeviceEnabled(jc, 'bluetooth', true);
+  assert.deepStrictEqual([bt.uart1_tx, bt.uart1_rx], [17, 18]);
+  assert.ok(hw.lockedByBoard(bt, 'uart1_tx') && hw.deviceOffered(bt, 'uart1'));
+  assert.ok(!hw.boardExpert(bt));
+  assert.deepStrictEqual(hw.validate(bt).errors, []);
+  assert.deepStrictEqual(hw.validate({...bt, button_sleep: 17}).errors.map((e) => e.code), ['pin_conflict']);
+  // No I2C out on the plain board: nothing to hang off it.
+  for (const device of ['fm', 'rtc', 'adc']) assert.ok(!hw.deviceOffered(jc, device), device);
+  assert.ok(!hw.choicesFor(jc, 'dac').includes('ssm3582'));
+  // Expert: those are the person's to rewire.
+  const expert = hw.changeValue(jc, 'board_expert', 1);
+  assert.ok(hw.deviceOffered(expert, 'fm') && hw.choicesFor(expert, 'dac').includes('ssm3582'));
+  assert.ok(!hw.lockedByBoard(hw.setDeviceEnabled(expert, 'bluetooth', true), 'uart1_tx'));
+  // The Bluetooth module comes to P3/P4 in the expert mode too, but can move.
+  const expertBt = hw.setDeviceEnabled(expert, 'bluetooth', true);
+  assert.strictEqual(String(expertBt.uart1_tx), '17');
+  assert.strictEqual(String(expertBt.uart1_rx), '18');
+  assert.ok(!hw.lockedByBoard(expertBt, 'uart1_tx'));
+  const moved = hw.changeValue(expertBt, 'uart1_tx', 6);
+  assert.strictEqual(String(moved.uart1_tx), '6');
+  /* The board's one USB-C goes to a drive in the expert mode only, and the
+     page says what that costs; the rules have nothing against it. */
+  assert.ok(!hw.deviceOffered(jc, 'usb') && hw.deviceOffered(expert, 'usb'));
+  const drive = hw.setDeviceEnabled(expert, 'usb', true);
+  assert.deepStrictEqual(hw.validate(drive).errors, []);
+  assert.deepStrictEqual(hw.boardNotes(drive), [{code: 'usb_535'}]);
+  assert.deepStrictEqual(hw.boardNotes(jc), []);
+  assert.deepStrictEqual(hw.boardNotes(hw.setDeviceEnabled(hw.defaults(), 'usb', true)), []);
+  assert.ok(hw.boardExpert({...drive, board_expert: 0}));
+  assert.ok(!hw.deviceEnabled(hw.changeValue(drive, 'board_expert', 0), 'usb'));
+  // A file with a part on the I2C opens in the expert mode, and leaving it takes the part off.
+  const tuned = {...hw.setDeviceEnabled(expert, 'fm', true), board_expert: 0};
+  assert.ok(hw.boardExpert(tuned));
+  assert.ok(!hw.deviceEnabled(hw.changeValue(tuned, 'board_expert', 0), 'fm'));
+  assert.ok(hw.boardExpert(expert));
+  /* Still held while they are on: the card on 10-13, the NS4168 on its
+     three. Off, or another DAC, and their pins are free. */
+  assert.ok(hw.lockedByBoard(expert, 'i2s0_dout') && hw.lockedByBoard(expert, 'sd_cs'));
+  assert.ok(hw.lockedByBoard(expert, 'tft_cs'));
+  assert.ok(hw.deviceSwitchable(expert, 'sd'));
+  assert.ok(!hw.lockedByBoard(hw.setDeviceEnabled(expert, 'sd', false), 'spi3_sclk'));
+  const otherDac = hw.changeValue(expert, 'dac', 'es9038q2m');
+  assert.ok(!hw.lockedByBoard(otherDac, 'i2s0_dout'));
+  assert.strictEqual(otherDac.i2s0_dout, hw.NONE);
+  assert.strictEqual(hw.changeValue({...otherDac, i2s0_dout: 5}, 'dac', 'ns4168').i2s0_dout, 41);
+  assert.ok(hw.pinsFor(expert).includes(5) && hw.pinsFor(expert).includes(10));
+  assert.deepStrictEqual(hw.validate({...expert, button_sleep: 5}).errors, []);
+  // A file that already rewired them opens in the expert mode.
+  assert.ok(hw.boardExpert({...jc, i2s0_dout: 14}));
+  assert.ok(hw.boardExpert({...jc, button_sleep: 5}));
+  // Back to plain: the board's own parts as soldered.
+  const plain = hw.changeValue({...expert, i2s0_dout: 14}, 'board_expert', 0);
+  assert.strictEqual(plain.i2s0_dout, 41);
+  assert.ok(!hw.boardExpert(plain));
+  // The amplifier chosen by hand brings its mono mix.
+  assert.strictEqual(hw.changeValue({...hw.defaults(), dac_mono: 0}, 'dac', 'ns4168').dac_mono, 1);
+  // The card given up frees its four pins, and comes back to them.
+  const cardless = hw.setDeviceEnabled(expert, 'sd', false);
+  const freed = {...cardless, button_sleep: 10};
+  assert.deepStrictEqual(hw.validate(freed).errors, []);
+  assert.deepStrictEqual(hw.boardDiffers(freed), []);
+  const back = hw.setDeviceEnabled(cardless, 'sd', true);
+  assert.strictEqual(back.sd_cs, 10);
+  assert.deepStrictEqual(hw.validate(back).errors, []);
+  // A pin moved off the board's own is marked.
+  assert.deepStrictEqual(hw.boardDiffers({...jc, i2s0_dout: 14}), ['i2s0_dout']);
+  // The glass's TE and the touch INT are taken though nothing reads them.
+  assert.deepStrictEqual(hw.validate({...jc, button_sleep: 38}).errors.map((e) => e.code), ['pin_conflict']);
+  assert.deepStrictEqual(hw.validate({...jc, button_sleep: 3}).errors.map((e) => e.code), ['pin_conflict']);
+  assert.ok(hw.toHeader(jc).includes('#define AUDIO_DAC DAC_NS4168'));
+  // Back to one's own: the README board, name kept.
+  const own = hw.changeValue(jc, 'board_kind', 'devkitc');
+  assert.deepStrictEqual(own, {...hw.defaults(), board_name: 'Kitchen'});
 }
 
 function test_the_es9038q2m_is_another_dac_choice() {
@@ -323,6 +479,14 @@ function test_the_es9038q2m_is_another_dac_choice() {
      and the PCM5102's, not this board's. */
   assert.strictEqual(hw.FIELDS.find((item) => item.key === 'dac_mute').when(values), false);
   assert.strictEqual(hw.FIELDS.find((item) => item.key === 'dac_i2c').when(values), false);
+  /* The JC3248W535's one-channel amplifier comes with the board and goes
+     with it; the header carries the switch both ways. */
+  const jc = hw.changeValue(hw.defaults(), 'board_kind', 'jc3248w535');
+  assert.strictEqual(jc.dac_mono, 1);
+  assert.strictEqual(hw.changeValue(jc, 'board_kind', 'devkitc').dac_mono, 0);
+  assert.ok(hw.toHeader(jc).includes('#define AUDIO_DAC_MONO 1'));
+  assert.ok(!hw.toHeader(hw.defaults()).includes('AUDIO_DAC_MONO'));
+  assert.strictEqual(Number(hw.parseHeader(hw.toHeader(jc)).values.dac_mono), 1);
   /* A mute wire left from the PCM5102 goes with the chip. */
   const withMute = {...hw.defaults(), dac_mute: 15};
   assert.strictEqual(hw.changeValue(withMute, 'dac', 'es9038q2m').dac_mute, hw.NONE);
@@ -429,7 +593,7 @@ function makeDocument() {
   body.setAttribute('data-i18n-page', 'title.hardware');
   const ids = ['hw-parts', 'hw-svg', 'hw-hint', 'hw-hint-stack', 'hw-hint-picking', 'hw-legend', 'hw-report', 'hw-csv', 'hw-status',
                'hw-download', 'hw-copy', 'hw-import', 'hw-import-apply', 'hw-reset', 'hw-import-status',
-               'hw-language'];
+               'hw-language', 'hw-connectors-card', 'hw-connectors'];
   for (const id of ids) {
     const element = new Element(id === 'hw-svg' ? 'svg' : 'div');
     element.id = id;
@@ -476,6 +640,64 @@ function loadPage(browserLanguage) {
   return {document, window, storage};
 }
 
+function test_the_page_takes_the_jc3248w535_whole() {
+  const {document} = loadPage();
+  const board = document.getElementById('hw-board_kind');
+  // The connectors' card is the known board's only; the module stays drawn.
+  assert.ok(document.getElementById('hw-connectors-card').hidden);
+  board.value = 'jc3248w535';
+  // The picture draws the glass's own lines, which have no row: it used to throw.
+  board.emit('change');
+  const display = document.getElementById('hw-display');
+  assert.strictEqual(display.value, 'axs15231b_480_320');
+  assert.deepStrictEqual(display.children.filter((option) => !option.hidden).map((option) => option.value),
+                         ['axs15231b_480_320', 'axs15231b_320_480']);
+  assert.ok(!document.getElementById('hw-connectors-card').hidden);
+  const connectors = document.getElementById('hw-connectors').children;
+  assert.deepStrictEqual(connectors.map((table) => table.children[0].textContent), ['P1', 'P2', 'P3', 'P4']);
+  // P2's first pin is the battery divider's in the plain mode.
+  const p2 = connectors[1].children.slice(1).map((row) => row.children.map((cell) => cell.textContent));
+  assert.deepStrictEqual(p2[0].slice(0, 2), ['1', 'GPIO 5']);
+  assert.ok(p2[0][2] !== '', JSON.stringify(p2[0]));
+  assert.deepStrictEqual(p2.map((row) => row[1]),
+                         ['GPIO 5', 'GPIO 6', 'GPIO 7', 'GPIO 15', 'GPIO 16', 'GPIO 46', 'GPIO 9', 'GPIO 14']);
+  assert.ok(document.getElementById('hw-tft_cs').disabled);
+  assert.ok(document.getElementById('hw-touch').disabled);
+  assert.ok(document.getElementById('hw-enable-touch').hidden);
+  assert.ok(!document.getElementById('hw-enable-encoder').hidden);
+  // Every glass line in the display's card, held.
+  assert.ok(!document.getElementById('hw-parts').querySelectorAll('.hw-row')
+    .find((row) => row.dataset.key === 'tft_qspi_te').hidden);
+  // Plain: the card and the amplifier held, only the connector pins offered.
+  assert.ok(document.getElementById('hw-sd_cs').disabled);
+  assert.ok(document.getElementById('hw-enable-sd').hidden);
+  const sleep = document.getElementById('hw-button_sleep');
+  const offered = () => sleep.children.filter((option) => !option.hidden).map((option) => option.value);
+  assert.deepStrictEqual(offered(), ['none', '6', '7', '9', '14', '15', '16', '17', '18', '46']);
+  // Expert: the card can come off, freeing its pins, and GPIO 5 is offered.
+  const expert = document.getElementById('hw-board_expert');
+  expert.checked = true;
+  expert.emit('change');
+  assert.ok(document.getElementById('hw-sd_cs').disabled);
+  const card = document.getElementById('hw-enable-sd');
+  assert.ok(!card.hidden);
+  card.checked = false;
+  card.emit('change');
+  assert.ok(!document.getElementById('hw-spi3_sclk').disabled);
+  // A drive on the one USB-C is allowed, and the report says what it costs.
+  const usb = document.getElementById('hw-enable-usb');
+  usb.checked = true;
+  usb.emit('change');
+  const report = document.getElementById('hw-report').children.map((item) => item.textContent);
+  assert.ok(report.some((text) => text.includes('USB-C')), report.join(' | '));
+  assert.ok(offered().includes('5') && offered().includes('10'));
+  assert.ok(document.getElementById('hw-csv').textContent.includes('DISPLAY_AXS15231B_480_320'));
+  board.value = 'devkitc';
+  board.emit('change');
+  assert.ok(!document.getElementById('hw-tft_cs').disabled);
+  assert.strictEqual(document.getElementById('hw-display').value, 'st7796s_480_320');
+}
+
 function test_the_touch_card_goes_with_the_display() {
   const {document} = loadPage();
   const card = document.getElementById('hw-parts').querySelectorAll('.device-group')
@@ -487,7 +709,9 @@ function test_the_touch_card_goes_with_the_display() {
   toggle.checked = true;
   toggle.emit('change');
   const chip = document.getElementById('hw-touch');
-  assert.deepStrictEqual(chip.children.map((option) => option.value), ['ft6336u']);
+  // The JC3248W535's own chip is in the list, hidden on a board of one's own.
+  assert.deepStrictEqual(chip.children.filter((option) => !option.hidden).map((option) => option.value),
+                         ['ft6336u']);
   assert.strictEqual(chip.value, 'ft6336u');
   const display = document.getElementById('hw-display');
   display.value = 'ili9488_480_320';
@@ -515,7 +739,8 @@ function test_the_page_builds_every_part_and_follows_the_clicks() {
   const tft = sections.find((section) => section.dataset.device === 'tft');
   const dac = sections.find((section) => section.dataset.device === 'dac');
   assert.ok(sd.querySelector('.hw-group-toggle'));
-  assert.strictEqual(encoder.querySelector('.hw-group-toggle'), null);
+  // The encoder's is there but hidden until a touch panel can stand in for it.
+  assert.ok(encoder.querySelector('.hw-group-toggle').hidden);
   assert.strictEqual(tft.querySelector('.hw-group-toggle'), null);
   assert.strictEqual(dac.querySelector('.hw-group-toggle'), null);
   /* A device with one possible bus names it and points at the bus's card
@@ -814,9 +1039,11 @@ test_a_device_needs_the_pins_of_its_bus();
 test_switching_a_device_off_and_on();
 test_the_fm_tuner_asks_for_its_pins();
 test_the_tuner_is_chosen_by_chip_and_sound();
+test_the_jc3248w535_is_chosen_whole();
 test_the_es9038q2m_is_another_dac_choice();
 test_the_warnings_that_do_not_stop_a_file();
 test_the_header_is_the_devkit();
+test_the_page_takes_the_jc3248w535_whole();
 test_the_touch_card_goes_with_the_display();
 test_the_page_builds_every_part_and_follows_the_clicks();
 test_every_label_the_page_needs_is_in_the_dictionary();

@@ -87,6 +87,7 @@ function render() {
   };
   const name = String(wiring.values.board_name || '').trim();
   if (name) add(t('hw.f.board_name'), name);
+  if (hw.boardOf(wiring.values) !== 'devkitc') add(t('hw.f.board_kind'), t(`hw.opt.${hw.boardOf(wiring.values)}`));
   add(t('hw.dev.tft'), t(`hw.opt.${wiring.values.display}`));
   const parts = ['ir', 'amp', 'power', 'usb', 'sd', 'bluetooth']
     .filter((device) => hw.deviceEnabled(wiring.values, device))
@@ -100,6 +101,13 @@ function render() {
     const item = document.createElement('li');
     item.className = 'hw-problem is-error';
     item.textContent = text;
+    problems.append(item);
+  }
+  // Said before flashing too: after it the port they are about may be gone.
+  for (const note of hw.boardNotes(wiring.values)) {
+    const item = document.createElement('li');
+    item.className = 'hw-problem is-warning';
+    item.textContent = t(`hw.board_note.${note.code}`);
     problems.append(item);
   }
   const serial = fl.serialSupported(navigator);

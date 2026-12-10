@@ -78,6 +78,13 @@ bool audio_pcm_upsample_s16(const uint8_t *source, size_t source_bytes, uint32_t
                             const int16_t previous[2], uint8_t *destination,
                             size_t destination_capacity);
 
+/* Puts (L+R)/2 into both channels of interleaved 16-bit stereo, in place:
+ * for an amplifier that plays one channel of the stereo it is sent (the
+ * NS4168 on the JC3248W535 - left or right by a pin, never the two), which
+ * otherwise drops half of every recording that pans. Halved, so two full
+ * channels in phase still fit; a trailing partial frame is left alone. */
+void audio_pcm_mix_mono_s16(uint8_t *buffer, size_t bytes);
+
 /* Narrows 24- or 32-bit PCM to the 16-bit samples the output stage takes.
  *
  * A FLAC station is free to broadcast at 24 bits, and several do; esp_audio_codec

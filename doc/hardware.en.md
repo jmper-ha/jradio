@@ -607,6 +607,86 @@ and the firmware does not drive it. Some modules pull it up on the board and
 work with it left open; on others it floats, the touch chip does not answer,
 and the log says `no FT6336U on SDA … / SCL …`.
 
+## The Guition JC3248W535 board
+
+### In the flasher
+
+On the "Hardware" page, choose "Guition JC3248W535" under "Board" (in place
+of "ESP32-S3 (DevKitC-1)") and the description fills in with what is soldered
+on the board: the display (lying down or standing up - that choice stays) on
+QSPI 47, 21, 48, 40, 39 with CS 45, TE 38 and the backlight on 1; the touch
+panel on I2C 4/8 with its INT on 3; the NS4168 amplifier on I2S 42/2/41 with
+the mono mix; the SD card on 10-13; the battery divider on 5. What is
+soldered is grey and does not change.
+Beside the module's picture a "Board connectors" card appears: P1-P4 as the
+board comes, by its schematic, with what is on their pins now. It is a
+reference: the pins are still picked on the module, so a board with its
+connectors rewired or new ones added is described all the same.
+
+The board has no encoder, buttons or the rest - they are off, and the touch
+panel drives the menus. In the plain mode the lists offer only the free
+connector pins: 6, 7, 9, 14-18 and 46 - for an encoder, buttons, an infrared
+receiver. A Bluetooth module goes on P3/P4 in the plain mode: UART TX on 17,
+RX on 18; without the module 17 and 18 are free. The board brings no I2C out
+(its bus is the touch panel's, inside), so the FM tuner, the clock and the
+SSM3582 are there in the expert mode only - once P4 is rewired onto 4/8.
+
+Another DAC can be chosen in the plain mode: the NS4168 stays on its pins
+and the new DAC goes on free ones; choosing the NS4168 again brings its pins
+back.
+
+A USB drive on this board is for the expert mode too, with a catch. The one
+USB-C is the chip's own USB, which carries flashing, the log and the Wi-Fi
+setup over Improv. A drive takes it over: the log and Improv are left on the
+USB-UART at connector P1 only (GPIO 43/44; P1 has no EN or IO0), and flashing
+over the USB-C is by hand - hold BOOT and press RST - or over the network.
+The USB-C gives the drive no power: by the schematic VBUS feeds the board
+through diode D1 and is not fed from it, so an OTG cable with its own power
+is needed.
+
+"Expert mode" on the board's card opens up what is soldered but can come
+off: the SD card can be switched off and 10-13 are free, the battery
+divider's GPIO 5, the Bluetooth module's UART pins. While the card is on it
+is on 10-13, and the NS4168 on 42/2/41, in either mode. A row that differs from the board is marked with
+an asterisk; a description with such changes opens in the expert mode.
+
+### Clicks from the on-board amplifier
+
+The NS4168 amplifier on this board clicks and crackles now and then: once in
+a few minutes, on any source and under any firmware (FusionEdge does it too).
+Quieter at a low volume, none at zero; another power supply or speaker does
+not help. No firmware can fix it - it is one resistor.
+
+The NS4168's pin 1 (CTRL) picks the stereo channel it plays: 0.9-1.15 V is
+the left, 1.5 V up to the supply the right, the level between them is
+undefined, and short pulses on it are read as commands. On the board CTRL
+goes to 5 V (VOUT-BAT) through R23, 1 MOhm, with no capacitor, and sits at
+1.1 V - 50 mV from the threshold. Supply ripple and pickup push it across,
+and the amplifier trips for a moment. A finger on pin 1 makes the speaker
+crackle without a pause.
+
+The cure is to move CTRL to the right channel, well clear of the thresholds,
+either way:
+
+- **100 kOhm across R23** (pin 1 to the same 5 V line) - the pin then reads
+  about 4.4 V; tried, and the clicks were gone;
+- or **10 kOhm from pin 1 to 3.3 V** - what a user did in a
+  [Home Assistant thread](https://community.home-assistant.io/t/guition-3-5-320x480-jc3248w535en-lcd-dev-board-working-example/774022),
+  where it cured a very quiet sound.
+
+After the change pins 1 and 7 should read over 2.5 V. It is safe: CTRL takes
+up to the amplifier's own supply. The amplifier is mono, and after the change
+it plays the right stereo channel, so the firmware mixes the two down and
+sends (L+R)/2 on both: the whole recording is heard, not its right half. In
+the flasher it is "Plays one channel (mix to mono)" on the DAC's card, switched
+on by itself when the JC3248W535 board is chosen; in `board_options.h`,
+`#define AUDIO_DAC_MONO 1`. S/PDIF stays stereo.
+
+NS4168 pins (ESOP-8, top view): 1 CTRL, 2 LRCLK, 3 BCLK, 4 SDATA, 5 VoN,
+6 VDD, 7 GND, 8 VoP.
+
+One click at power-on remains - it was there before the change.
+
 ## What the home screen shows
 
 The home screen shows exactly what is on the board and enabled in the build:

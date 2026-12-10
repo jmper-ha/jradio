@@ -83,8 +83,9 @@ void ui_touch_gesture_ignore(ui_touch_gesture_t *gesture);
 void ui_touch_gesture_stop_coast(ui_touch_gesture_t *gesture);
 
 /* What a drag on the player screen is, by where it started and which way it
- * went. The top and bottom edges win over the rest: a panel has to be reachable
- * in the corner as well, and the volume strip runs along the right side. */
+ * went. The bottom edge wins over the rest, so the strip is reachable in the
+ * corner as well; the volume strip runs along the right side up to the top,
+ * and the quick panel's pull is the top edge left of it. */
 typedef enum {
     UI_TOUCH_PLAYER_NOTHING = 0,
     UI_TOUCH_PLAYER_SKIP,

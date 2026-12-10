@@ -322,7 +322,10 @@ static void test_a_player_drag_is_told_by_where_it_began(void)
            UI_TOUCH_PLAYER_NOTHING);
     assert(ui_touch_player_drag(100, 10, UI_TOUCH_AXIS_VERTICAL, 480, 320) ==
            UI_TOUCH_PLAYER_QUICK_PANEL);
+    // The volume strip runs to the top: the pull is not over it.
     assert(ui_touch_player_drag(450, 10, UI_TOUCH_AXIS_VERTICAL, 480, 320) ==
+           UI_TOUCH_PLAYER_VOLUME);
+    assert(ui_touch_player_drag(409, 10, UI_TOUCH_AXIS_VERTICAL, 480, 320) ==
            UI_TOUCH_PLAYER_QUICK_PANEL);
     assert(ui_touch_player_drag(450, 300, UI_TOUCH_AXIS_VERTICAL, 480, 320) ==
            UI_TOUCH_PLAYER_ACTION_STRIP);

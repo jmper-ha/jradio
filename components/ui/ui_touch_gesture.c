@@ -184,10 +184,14 @@ ui_touch_player_drag_t ui_touch_player_drag(int start_x, int start_y, ui_touch_a
                                             int width, int height)
 {
     if (axis == UI_TOUCH_AXIS_HORIZONTAL) return UI_TOUCH_PLAYER_SKIP;
-    if (start_y < UI_TOUCH_PLAYER_TOP_PX) return UI_TOUCH_PLAYER_QUICK_PANEL;
     if (start_y >= height - UI_TOUCH_PLAYER_EDGE_PX) return UI_TOUCH_PLAYER_ACTION_STRIP;
-    return start_x >= width - UI_TOUCH_PLAYER_VOLUME_W ? UI_TOUCH_PLAYER_VOLUME
-                                                       : UI_TOUCH_PLAYER_NOTHING;
+    /* The volume strip runs to the top: a finger turning the volume down starts
+     * high on it, and with the pull's 80 px over the strip's top that opened
+     * the quick panel more often than not (Ден, 2026-12-10). The pull has the
+     * rest of the top edge. */
+    if (start_x >= width - UI_TOUCH_PLAYER_VOLUME_W) return UI_TOUCH_PLAYER_VOLUME;
+    return start_y < UI_TOUCH_PLAYER_TOP_PX ? UI_TOUCH_PLAYER_QUICK_PANEL
+                                            : UI_TOUCH_PLAYER_NOTHING;
 }
 
 bool ui_touch_player_tap_toggles(int x, int y, int width, int height)

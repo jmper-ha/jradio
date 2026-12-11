@@ -496,14 +496,16 @@ void player_control_set_files_end(player_files_end_t files_end)
  * folders is not a reason to hold this task for a minute. */
 #define PLAYER_FILES_WALK_MAX_STEPS 256U
 
-/* The next folder's first track, for "End of folder: next folder". The walk
+/* The next folder's first track, for "End of folder: next folder" - or, with
+ * `forward` false, the previous folder's last track, for the previous-track
+ * key at a folder's first. The walk
  * moves the one listing from folder to folder, so the screen follows the
  * music into the folder it finds. True when a track was started; otherwise
  * the listing is put back on the folder that ended.
  *
  * Its paths are 2.3 KB and this task's stack is the tightest on the device,
  * so they are a PSRAM block for the length of the walk. */
-static bool player_file_walk_on(void)
+static bool player_file_walk_on(bool forward)
 {
     const size_t size = 2U * FILE_BROWSER_PATH_MAX_LEN + FILE_BROWSER_NAME_MAX_LEN;
     char *path = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -516,8 +518,10 @@ static bool player_file_walk_on(void)
     bool played = false;
     for (unsigned int step = 0U; step < PLAYER_FILES_WALK_MAX_STEPS; ++step) {
         size_t index = 0U;
+        const char *from = entered ? NULL : after;
         const file_browser_walk_t walk =
-            file_storage_walk(entered ? NULL : after, &index, path, FILE_BROWSER_PATH_MAX_LEN);
+            forward ? file_storage_walk(from, &index, path, FILE_BROWSER_PATH_MAX_LEN)
+                    : file_storage_walk_back(from, &index, path, FILE_BROWSER_PATH_MAX_LEN);
         if (walk == FILE_BROWSER_WALK_PLAY) {
             atomic_fetch_add_explicit(&s_listing_revision, 1U, memory_order_release);
             player_file_select_item(index, PLAYER_PLAYBACK_STOPPED);
@@ -539,9 +543,9 @@ static bool player_file_walk_on(void)
     }
     free(path);
     if (played) {
-        ESP_LOGI(TAG, "files: last track in the directory, on to the next one");
+        ESP_LOGI(TAG, "files: on to the %s directory", forward ? "next" : "previous");
     } else {
-        ESP_LOGI(TAG, "files: last track on the volume, stopping");
+        ESP_LOGI(TAG, "files: no %s track on the volume", forward ? "next" : "previous");
         player_file_reveal_playing();
     }
     return played;
@@ -559,7 +563,7 @@ static void player_file_advance(void)
      * was the end of. A folder of one track plays it again. */
     const unsigned int files_end = atomic_load_explicit(&s_files_end, memory_order_relaxed);
     if (next >= file_storage_entry_count() && files_end == PLAYER_FILES_END_NEXT_FOLDER) {
-        (void)player_file_walk_on();
+        (void)player_file_walk_on(true);
         return;
     }
     if (next >= file_storage_entry_count() && files_end == PLAYER_FILES_END_REPEAT) {
@@ -603,7 +607,13 @@ static void player_file_advance(void)
  * Unlike the advance a finished track triggers, running out of files here
  * stops nothing - the key simply does not act. The end of a directory is a
  * fact about the list, and taking the music off because the user pressed
- * "next" at the last track would be a punishment for asking. */
+ * "next" at the last track would be a punishment for asking.
+ *
+ * Except with "End of folder: next folder", where "next" at the last track
+ * goes on as the end of it would: the key did nothing there, and the next
+ * folder came only by waiting the last track out (Ден, 2026-12-11). And
+ * "previous" at the first goes back to the previous folder's last track. A
+ * walk that finds nothing leaves the track playing. */
 static void player_file_step(bool forward)
 {
     const size_t playing = atomic_load_explicit(&s_files_item_index, memory_order_acquire);
@@ -612,6 +622,12 @@ static void player_file_step(bool forward)
     if (playing == PLAYER_ITEM_NONE) return;
     const size_t target = forward ? file_storage_next_file(playing + 1U)
                                   : file_storage_previous_file(playing);
+    if (target >= file_storage_entry_count() &&
+        atomic_load_explicit(&s_files_end, memory_order_relaxed) ==
+            PLAYER_FILES_END_NEXT_FOLDER) {
+        (void)player_file_walk_on(forward);
+        return;
+    }
     if (target >= file_storage_entry_count()) {
         ESP_LOGI(TAG, "files: no %s track in this directory", forward ? "next" : "previous");
         return;

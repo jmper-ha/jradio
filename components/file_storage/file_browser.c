@@ -473,3 +473,38 @@ file_browser_walk_t file_browser_dir_walk(const file_browser_dir_t *dir, const c
     return file_browser_path_parent(dir->path, path, path_size) ? FILE_BROWSER_WALK_UP
                                                                   : FILE_BROWSER_WALK_END;
 }
+
+file_browser_walk_t file_browser_dir_walk_back(const file_browser_dir_t *dir, const char *before,
+                                               size_t *index, char *path, size_t path_size)
+{
+    if (dir == NULL || index == NULL || path == NULL || path_size == 0U ||
+        dir->listing == FILE_BROWSER_LISTING_PLAYLIST) {
+        return FILE_BROWSER_WALK_END;
+    }
+    if (before == NULL || before[0] != '\0') {
+        // The folders from the last, down to the one before `before`.
+        size_t folders = 0U;
+        while (folders < dir->count && dir->entries[folders].kind == FILE_BROWSER_ENTRY_DIRECTORY) {
+            ++folders;
+        }
+        for (size_t i = folders; i > 0U; --i) {
+            const file_browser_entry_t *entry = &dir->entries[i - 1U];
+            if (before != NULL) {
+                int order = compare_names(entry->name, before);
+                if (order == 0) order = strcmp(entry->name, before);
+                if (order >= 0) continue;
+            }
+            if (file_browser_path_child(dir->path, entry->name, path, path_size)) {
+                return FILE_BROWSER_WALK_DOWN;
+            }
+        }
+        // Its folders are behind: its own tracks, which come before them.
+        const size_t last = file_browser_dir_previous_file(dir, dir->count);
+        if (last < dir->count) {
+            *index = last;
+            return FILE_BROWSER_WALK_PLAY;
+        }
+    }
+    return file_browser_path_parent(dir->path, path, path_size) ? FILE_BROWSER_WALK_UP
+                                                                  : FILE_BROWSER_WALK_END;
+}

@@ -264,6 +264,17 @@ typedef enum {
 file_browser_walk_t file_browser_dir_walk(const file_browser_dir_t *dir, const char *after,
                                           size_t *index, char *path, size_t path_size);
 
+/* The same order backwards, for the previous-track key at a folder's first
+ * track: the walk lands on the track that would have played just before.
+ *
+ * `before` mirrors `after`: NULL when `dir` has just been entered from its
+ * end, so its last folder comes first and its own tracks last; "" when its
+ * tracks are behind, which leaves only the folder above; a name when the
+ * folder of that name inside it has been walked back through. PLAY names
+ * the folder's last track. */
+file_browser_walk_t file_browser_dir_walk_back(const file_browser_dir_t *dir, const char *before,
+                                               size_t *index, char *path, size_t path_size);
+
 #ifdef __cplusplus
 }
 #endif

@@ -469,6 +469,68 @@ static void test_a_drive_is_walked_folder_after_folder(void)
     assert(count == 4U && strcmp(played[0], "/usb0/A/1.mp3") == 0);
 }
 
+/* walk_through()'s other direction: from before `start`'s tracks, each track
+ * the previous-track key lands on until the volume's start. */
+static void walk_back_through(const char *start, char played[][FILE_BROWSER_PATH_MAX_LEN],
+                              size_t *count)
+{
+    file_browser_entry_t storage[8];
+    file_browser_dir_t dir;
+    walk_read(&dir, storage, start);
+    char before[FILE_BROWSER_NAME_MAX_LEN] = "";
+    bool entered = false;
+    *count = 0U;
+    for (int step = 0; step < 64; ++step) {
+        size_t index = 0U;
+        char path[FILE_BROWSER_PATH_MAX_LEN];
+        const file_browser_walk_t walk =
+            file_browser_dir_walk_back(&dir, entered ? NULL : before, &index, path, sizeof(path));
+        if (walk == FILE_BROWSER_WALK_END) return;
+        if (walk == FILE_BROWSER_WALK_PLAY) {
+            assert(file_browser_dir_path_for(&dir, storage[index].name, played[*count],
+                                             FILE_BROWSER_PATH_MAX_LEN));
+            ++*count;
+            // The rest of that folder's tracks go by; the walk goes on before them.
+            entered = false;
+            before[0] = '\0';
+            continue;
+        }
+        if (walk == FILE_BROWSER_WALK_UP) {
+            snprintf(before, sizeof(before), "%s", strrchr(dir.path, '/') + 1);
+            entered = false;
+        } else {
+            entered = true;
+        }
+        walk_read(&dir, storage, path);
+    }
+    assert(false && "the walk did not end");
+}
+
+static void test_a_drive_is_walked_back_folder_before_folder(void)
+{
+    char played[8][FILE_BROWSER_PATH_MAX_LEN];
+    size_t count = 0U;
+    // The forward order backwards: a folder with nothing to play is passed,
+    // and each folder lands on its last track.
+    walk_back_through("/usb0/Only dirs/Deep", played, &count);
+    assert(count == 4U);
+    assert(strcmp(played[0], "/usb0/b/y.mp3") == 0);
+    assert(strcmp(played[1], "/usb0/A/A1/x.mp3") == 0);
+    assert(strcmp(played[2], "/usb0/A/1.mp3") == 0);
+    assert(strcmp(played[3], "/usb0/root.mp3") == 0);
+    // Before the root's own tracks there is nothing.
+    walk_back_through("/usb0", played, &count);
+    assert(count == 0U);
+    // A playlist is not walked out of this way either.
+    file_browser_entry_t storage[8];
+    file_browser_dir_t dir;
+    size_t index = 0U;
+    char path[FILE_BROWSER_PATH_MAX_LEN];
+    file_browser_dir_init_playlist(&dir, storage, 8U, "/usb0/A/list.m3u");
+    assert(file_browser_dir_walk_back(&dir, "", &index, path, sizeof(path)) ==
+           FILE_BROWSER_WALK_END);
+}
+
 static void test_a_walk_goes_on_past_a_folder_gone_meanwhile(void)
 {
     file_browser_entry_t storage[8];
@@ -501,6 +563,7 @@ int main(void)
     test_finding_an_entry_by_name();
     test_playlists_in_a_directory();
     test_a_drive_is_walked_folder_after_folder();
+    test_a_drive_is_walked_back_folder_before_folder();
     test_a_walk_goes_on_past_a_folder_gone_meanwhile();
     printf("file_browser tests passed\n");
     return 0;

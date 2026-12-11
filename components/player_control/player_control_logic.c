@@ -215,11 +215,16 @@ player_operation_t player_control_decide(const player_snapshot_t *state,
         // On USB an entry can be a directory, and re-selecting the directory
         // the cursor is already in still has to navigate; only a station list
         // can treat "same index, still healthy" as a no-op.
+        /* Not paused: the station chosen has to be heard, as a preset does
+         * above. Counted as healthy, it let the alarm ring silent - the sleep
+         * timer's pause had left its own station on, the alarm chose that
+         * station, and the player kept it paused (a user's report,
+         * 2026-12-11). Started afresh rather than resumed: after a night the
+         * old connection is not worth keeping. */
         const bool already_healthy = audio_source_is_stations(state->active_source) &&
             command->item_index == state->active_item_index &&
             (state->playback_state == PLAYER_PLAYBACK_CONNECTING ||
              state->playback_state == PLAYER_PLAYBACK_PLAYING ||
-             state->playback_state == PLAYER_PLAYBACK_PAUSED ||
              state->playback_state == PLAYER_PLAYBACK_RECONNECTING);
         return already_healthy ? PLAYER_OPERATION_NONE : PLAYER_OPERATION_START_ITEM;
     }

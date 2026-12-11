@@ -879,6 +879,19 @@ static void test_the_tuner_is_a_source_while_it_answers_and_seeks_on_the_keys(vo
     assert(player_control_decide(&state, &skip) == PLAYER_OPERATION_INVALID);
 }
 
+static void test_the_paused_station_chosen_again_plays(void)
+{
+    player_snapshot_t state = {.wifi_connected = true,
+                               .active_source = AUDIO_SOURCE_INTERNET_RADIO,
+                               .playback_state = PLAYER_PLAYBACK_PAUSED, .item_count = 3U,
+                               .active_item_index = 1U};
+    const player_command_t row = {.kind = PLAYER_COMMAND_SELECT_ITEM, .item_index = 1U};
+    // The alarm's station, left paused by the sleep timer: it has to ring.
+    assert(player_control_decide(&state, &row) == PLAYER_OPERATION_START_ITEM);
+    state.playback_state = PLAYER_PLAYBACK_PLAYING;
+    assert(player_control_decide(&state, &row) == PLAYER_OPERATION_NONE);
+}
+
 static void test_a_preset_is_chosen_without_a_network(void)
 {
     player_snapshot_t state = {.wifi_connected = false, .active_source = AUDIO_SOURCE_FM,
@@ -1106,6 +1119,7 @@ int main(void)
     test_tuning_by_hand_is_the_tuners_alone();
     test_a_preset_is_added_on_the_tuner_alone();
     test_a_nudge_is_a_stations_alone();
+    test_the_paused_station_chosen_again_plays();
     test_a_preset_is_chosen_without_a_network();
     test_snapshot_equality_notices_the_frequency();
     test_the_signal_is_a_scale_that_does_not_flicker();

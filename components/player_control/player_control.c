@@ -1457,9 +1457,20 @@ static bool player_fm_scan_step(uint32_t after_khz, rda5807_status_t *found)
     vTaskDelay(pdMS_TO_TICKS(PLAYER_FM_SEEK_SETTLE_MS));
     const uint32_t started = player_now_ms();
     while ((uint32_t)(player_now_ms() - started) < PLAYER_FM_SCAN_STEP_MS) {
-        if (fm_tuner_status(found) == ESP_OK) {
+        /* The bus is shared with the touch panel, and on Ден's 535 bench
+         * (2026-12-12) a read around an I2C timeout came back as 138.1 MHz
+         * with the seek "complete", which ended the pass halfway up the band.
+         * An end is believed only when a second read says the same. */
+        rda5807_status_t again;
+        if (fm_tuner_status(found) == ESP_OK && found->khz >= RDA5807_BAND_MIN_KHZ &&
+            found->khz <= RDA5807_BAND_MAX_KHZ) {
             atomic_store_explicit(&s_fm_scan_khz, found->khz, memory_order_release);
-            if (found->tune_complete) {
+            if (found->tune_complete &&
+                (fm_tuner_status(&again) != ESP_OK || !again.tune_complete ||
+                 again.seek_failed != found->seek_failed || again.khz != found->khz)) {
+                ESP_LOGW(TAG, "fm: scan read %lu kHz once, not twice; reading again",
+                         (unsigned long)found->khz);
+            } else if (found->tune_complete) {
                 if (found->seek_failed || found->khz <= after_khz) return false;
                 /* The level and the stereo flag are measured after the
                  * stop, not by it: read at once they said 0 for every

@@ -6,6 +6,45 @@ What each version added and fixed, briefly. The firmware files are in the
 [releases](https://github.com/jmper-ha/jradio/releases); the step-by-step
 detail is in the commit history.
 
+## v1.17.0 — 12 December 2026
+
+New:
+- The Guition JC3248W535 board - a 3.5" 320x480 IPS on an AXS15231B over
+  QSPI with capacitive touch. Lying down (480x320) and standing up
+  (320x480), both builds in the flasher. The hardware editor shows the
+  P1-P4 connectors beside the module, with the Bluetooth module on P3/P4.
+  A USB drive on it is for the expert mode: it takes the only USB-C, the
+  log and Improv move to P1's UART, and the drive needs its 5 V from an
+  OTG cable with power of its own.
+- A board with a touch panel can do without an encoder.
+- A one-channel amplifier (the JC3248W535's NS4168) gets the (L+R)/2 mix,
+  so what plays only on the left is not lost. S/PDIF stays stereo.
+- Touch: the update window has Install and Cancel buttons; the weather in
+  the status strip opens the weather face with the forecast for three
+  seconds; the heart opens a strip of its own with Like and Dislike.
+- Touch: the station, file and Yandex wave lists have a scrollbar on the
+  right to drag with a finger. On numbered lists the row's number shows
+  beside the finger.
+- Touch: a tap on the volume level at the player's bottom right draws a
+  line by the right edge - a hint where the volume is set. The volume
+  strip now runs to the top of the screen and no longer opens the quick
+  panel.
+- An "S/PDIF" key on the remote switches the output to S/PDIF and back.
+- The next and previous keys on a drive or card cross into the next and
+  previous folder with "End of folder: Next folder".
+
+Fixed:
+- The alarm stayed silent when the sleep timer had paused the very
+  station it was to ring.
+- A media server that is not found or stops answering gives back, after
+  three seconds, what played before it (radio, a Yandex wave, a file)
+  instead of silence. "Медиасервер не отвечает" says which it was.
+- ILI9341: VCOM 0x60 - the IPS module's halo is gone entirely, from
+  power-on.
+- A long touch on the station list with nothing playing goes to the home
+  screen, not to a stopped player.
+- An FM scan no longer stops halfway up the band on one spoiled I2C read.
+
 ## v1.16.0 — 5 December 2026
 
 New:

@@ -60,6 +60,9 @@ typedef enum {
      * wires the output. After the FM level - set once, for the receiver. */
     UI_SETTINGS_ROW_SPDIF_OUTPUT_FIELD,
     UI_SETTINGS_ROW_DISPLAY_GROUP,
+    /* Standard or Minimal - the whole look, so first in Display. A click
+     * flips it; it takes effect after a restart. */
+    UI_SETTINGS_ROW_STYLE_FIELD,
     UI_SETTINGS_ROW_BRIGHTNESS_FIELD,
     /* The mode only. Its wait and its idle level are numbers nobody sets
      * twice, and they stayed on the page when the panel's two rows for them

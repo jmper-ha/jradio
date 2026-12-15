@@ -95,6 +95,7 @@ const ids = [
   'device-brightness',
   'device-brightness-value', 'device-flip-vertical', 'device-flip-horizontal', 'device-invert-colors',
   'device-volume-step', 'device-volume-step-value',
+  'device-style',
   'device-theme', 'device-theme-reset', 'device-theme-reset-row',
   'device-theme-ground', 'device-theme-ground-row',
   'device-theme-text', 'device-theme-text-row',
@@ -203,7 +204,7 @@ let settingsReply = {
   language: 'ru', home_screen: 'text', feed_reverse: false, scroll: 'bounce', buffer_view: 'graph',
   autoplay: false, power_restore: 'off', files_end: 'repeat',
   yandex_music: true, dlna: false, flip_vertical: false, flip_horizontal: true,
-  invert_colors: true, volume_step: 7, theme: 'custom',
+  invert_colors: true, volume_step: 7, style: 'minimal', theme: 'custom',
   tone_bass: 4, tone_treble: -3, loudness: 'off', loudness_treble: true, tone_min: -12, tone_max: 12,
   theme_ground: '#000000', theme_text: '#ffffff', theme_artist: '#e8e8e8',
   theme_secondary: '#e0e6ea', theme_dim: '#b0bec5', theme_accent: '#ffb74d',
@@ -703,6 +704,7 @@ function lastYandexTimer() {
   assert.equal(elements['#device-files-end'].value, 'repeat');
   assert.equal(elements['#device-flip-horizontal'].checked, true);
   assert.equal(elements['#device-invert-colors'].checked, true);
+  assert.equal(elements['#device-style'].value, 'minimal');
   // The custom theme: its seven colours shown, with the way back to Standard.
   assert.equal(elements['#device-theme'].value, 'custom');
   assert.equal(elements['#device-theme-ground'].value, '#000000');
@@ -1084,6 +1086,12 @@ function lastYandexTimer() {
   assert.deepEqual(lastOffPost(), {field: 'theme', value: 'contrast'});
   assert.equal(elements['#device-theme-ground-row'].hidden, true);
   assert.equal(elements['#device-theme-reset-row'].hidden, true);
+  // The style goes by name, like the theme.
+  settingsReply = {...settingsReply, style: 'standard'};
+  elements['#device-style'].value = 'standard';
+  elements['#device-style'].emit('change');
+  await settle();
+  assert.deepEqual(lastOffPost(), {field: 'style', value: 'standard'});
 
   /* The wait goes out as a number, the way the slider's value does, even
      though it is picked off a list: the device validates it against the same

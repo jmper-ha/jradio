@@ -508,6 +508,9 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
             (void)theme_colors_from_text(colors, settings->theme_colors);
         }
     }
+    if (read_value(&csv, "style", value, sizeof(value)) && strcmp(value, "minimal") == 0) {
+        settings->style = DEVICE_STYLE_MINIMAL;
+    }
     /* Either number off its list or range leaves the default, like the
      * brightness above: a hand-edited "0" here would be a panel that never
      * comes back on, and nothing on a dark panel can fix it. */
@@ -1355,6 +1358,17 @@ bool device_settings_set_theme(device_settings_t *settings, device_theme_t theme
         return false;
     }
     settings->theme = theme;
+    return true;
+}
+
+bool device_settings_set_style(device_settings_t *settings, device_style_t style)
+{
+    if (settings == NULL || style > DEVICE_STYLE_MINIMAL) return false;
+    if (settings->style == style) return true;
+    if (!save_value(settings, "style", style == DEVICE_STYLE_MINIMAL ? "minimal" : "standard")) {
+        return false;
+    }
+    settings->style = style;
     return true;
 }
 

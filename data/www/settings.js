@@ -164,6 +164,7 @@
     {field: 'flip_horizontal', kind: 'switch',
      node: document.querySelector('#device-flip-horizontal')},
     {field: 'invert_colors', kind: 'switch', node: document.querySelector('#device-invert-colors')},
+    {field: 'style', kind: 'choice', node: document.querySelector('#device-style')},
     {field: 'theme', kind: 'choice', node: document.querySelector('#device-theme')},
     {field: 'theme_ground', kind: 'text', node: document.querySelector('#device-theme-ground'),
      row: document.querySelector('#device-theme-ground-row'), when: {field: 'theme', is: 'custom'}},

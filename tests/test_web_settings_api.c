@@ -181,6 +181,10 @@ static void test_numbers_are_range_checked(void)
     assert(change.field == WEB_SETTINGS_FIELD_LOUDNESS && change.value == DEVICE_LOUDNESS_STRONG);
     assert(!parse_one("{\"field\":\"loudness\",\"value\":2}", &change));
     assert(!parse_one("{\"field\":\"loudness_treble\",\"value\":1}", &change));
+    // The style by name, and nothing but the two.
+    assert(parse_one("{\"field\":\"style\",\"value\":\"minimal\"}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_STYLE && change.value == DEVICE_STYLE_MINIMAL);
+    assert(!parse_one("{\"field\":\"style\",\"value\":\"retro\"}", &change));
     // The theme by name, its colours as text, and the reset as `true` only.
     assert(parse_one("{\"field\":\"theme\",\"value\":\"custom\"}", &change));
     assert(change.field == WEB_SETTINGS_FIELD_THEME && change.value == 2);
@@ -247,6 +251,9 @@ static void test_apply_writes_through_to_the_file(void)
     assert(settings.balance == 3);
     const web_settings_change_t theme = {WEB_SETTINGS_FIELD_THEME, DEVICE_THEME_CUSTOM, ""};
     assert(web_settings_apply(&settings, &theme));
+    const web_settings_change_t style = {WEB_SETTINGS_FIELD_STYLE, DEVICE_STYLE_MINIMAL, ""};
+    assert(web_settings_apply(&settings, &style));
+    assert(settings.style == DEVICE_STYLE_MINIMAL);
     const web_settings_change_t accent = {WEB_SETTINGS_FIELD_THEME_ACCENT, 0, "#00ff00"};
     assert(web_settings_apply(&settings, &accent));
     assert(settings.theme_colors[5] == 0x00FF00);

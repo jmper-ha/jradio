@@ -109,6 +109,17 @@ typedef enum {
     DEVICE_THEME_CUSTOM,
 } device_theme_t;
 
+/* How the screens are drawn: the look the device has always had, or the
+ * minimal one - black, greys and one amber accent, Roboto Condensed, a
+ * segmented spectrum (Ден, 2026-12-15). Read once at boot and only the chosen
+ * style's screens are built, so a change takes effect after a restart: two
+ * sets of screens side by side would not fit the LVGL pool. Stored by name,
+ * like the theme. */
+typedef enum {
+    DEVICE_STYLE_STANDARD = 0,
+    DEVICE_STYLE_MINIMAL,
+} device_style_t;
+
 /* The custom theme: seven colours, 0xRRGGBB, in ui_theme.h's role order -
  * ground, text, artist, secondary, dim, accent, screensaver ground. Until
  * someone sets them they are the standard theme's, so choosing Custom first
@@ -380,6 +391,7 @@ typedef struct {
     device_screensaver_t screensaver;
     device_theme_t theme;
     uint32_t theme_colors[DEVICE_THEME_COLORS];
+    device_style_t style;
     device_screensaver_when_t screensaver_when;
     /* One of device_screensaver_seconds_choices. */
     unsigned short screensaver_seconds;
@@ -537,6 +549,7 @@ bool device_settings_screensaver_available(const device_settings_t *settings,
  * that is available. */
 device_screensaver_t device_settings_next_screensaver(const device_settings_t *settings);
 bool device_settings_set_theme(device_settings_t *settings, device_theme_t theme);
+bool device_settings_set_style(device_settings_t *settings, device_style_t style);
 /* One of the six, by index; or all six at once, which is how they go back to
  * the defaults. */
 bool device_settings_set_theme_color(device_settings_t *settings, size_t index, uint32_t rgb);

@@ -382,6 +382,14 @@
               <div class="device-group">
                 <h3 data-i18n="settings.group_display">Экран</h3>
                 <div class="device-row">
+                  <label for="device-style" data-i18n="settings.style">Стиль</label>
+                  <select id="device-style" data-field="style">
+                    <option value="standard" data-i18n="settings.style_standard">Обычный</option>
+                    <option value="minimal" data-i18n="settings.style_minimal">Минимал</option>
+                  </select>
+                </div>
+                <p class="field-note" data-i18n="note.style">Стиль сменится после перезагрузки устройства.</p>
+                <div class="device-row">
                   <label for="device-brightness" data-i18n="settings.brightness">Яркость</label>
                   <span class="device-slider">
                     <input id="device-brightness" type="range" min="10" max="100" step="5" data-field="brightness">

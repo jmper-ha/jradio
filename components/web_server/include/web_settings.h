@@ -64,6 +64,8 @@ typedef enum {
     WEB_SETTINGS_FIELD_FM_GAIN,
     // A step left (negative) or right of the middle.
     WEB_SETTINGS_FIELD_BALANCE,
+    // As device_style_t; the panel follows it after a restart.
+    WEB_SETTINGS_FIELD_STYLE,
     /* The theme, and the custom theme's eight colours as "#RRGGBB" in the
      * order the device stores them - their values follow, so the field for
      * colour N is THEME_GROUND + N. The reset puts all eight back to the
@@ -184,6 +186,8 @@ typedef struct web_settings_view {
     /* As device_theme_t. Live, since the panel's own row changes it; the
      * custom colours are not - see the document. */
     uint8_t theme;
+    // As device_style_t: the one chosen, not the one the panel is built in.
+    uint8_t style;
     /* The zone as its row in device_timezone.h rather than its id: this view
      * is kept per queued WebSocket frame and compared on every pass, and a
      * string here would cost every frame the whole id. Past the end means the

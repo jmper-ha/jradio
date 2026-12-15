@@ -75,6 +75,7 @@ static const field_descriptor_t k_fields[] = {
     {"volume_step", WEB_SETTINGS_FIELD_VOLUME_STEP, {NULL}, true, false},
     {"fm_gain", WEB_SETTINGS_FIELD_FM_GAIN, {NULL}, true, false},
     {"balance", WEB_SETTINGS_FIELD_BALANCE, {NULL}, true, false},
+    {"style", WEB_SETTINGS_FIELD_STYLE, {"standard", "minimal"}, false, false},
     {"theme", WEB_SETTINGS_FIELD_THEME, {WEB_SETTINGS_THEME_NAMES}, false, false},
     {"theme_ground", WEB_SETTINGS_FIELD_THEME_GROUND, {NULL}, false, true},
     {"theme_text", WEB_SETTINGS_FIELD_THEME_TEXT, {NULL}, false, true},
@@ -312,6 +313,8 @@ bool web_settings_apply(device_settings_t *settings,
         return device_settings_set_fm_gain(settings, change->value);
     case WEB_SETTINGS_FIELD_BALANCE:
         return device_settings_set_balance(settings, change->value);
+    case WEB_SETTINGS_FIELD_STYLE:
+        return device_settings_set_style(settings, (device_style_t)change->value);
     case WEB_SETTINGS_FIELD_THEME:
         return device_settings_set_theme(settings, (device_theme_t)change->value);
     case WEB_SETTINGS_FIELD_THEME_GROUND:
@@ -419,6 +422,7 @@ void web_settings_make_view(web_settings_view_t *view,
         .fm_gain = (int8_t)settings->fm_gain,
         .balance = (int8_t)settings->balance,
         .theme = (uint8_t)settings->theme,
+        .style = (uint8_t)settings->style,
         .timezone = (uint8_t)device_timezone_index_of(settings->timezone),
         .weather = (uint8_t)settings->weather_provider,
         .screensaver = (uint8_t)settings->screensaver,
@@ -474,7 +478,7 @@ bool web_settings_view_equal(const web_settings_view_t *left,
            left->invert_colors == right->invert_colors &&
            left->volume_step == right->volume_step && left->fm_gain == right->fm_gain &&
            left->balance == right->balance &&
-           left->theme == right->theme &&
+           left->theme == right->theme && left->style == right->style &&
            left->timezone == right->timezone && left->weather == right->weather &&
            left->screensaver == right->screensaver &&
            left->screensaver_seconds == right->screensaver_seconds &&
@@ -563,6 +567,8 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_format(writer, "%d", (int)view->fm_gain);
     web_json_literal(writer, ",\"balance\":");
     web_json_format(writer, "%d", (int)view->balance);
+    web_json_literal(writer, ",\"style\":");
+    web_json_string(writer, view->style == DEVICE_STYLE_MINIMAL ? "minimal" : "standard");
     web_json_literal(writer, ",\"theme\":");
     web_json_string(writer, view->theme < sizeof(k_theme_names) / sizeof(k_theme_names[0])
                                 ? k_theme_names[view->theme]

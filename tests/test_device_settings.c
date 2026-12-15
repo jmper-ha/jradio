@@ -39,6 +39,8 @@ static void test_defaults_and_load(void)
     assert(DEVICE_VOLUME_STEP_DEFAULT == 5);
     // The colours the panel always had.
     assert(settings.theme == DEVICE_THEME_STANDARD);
+    // And the look it always had: Minimal is chosen, never assumed.
+    assert(settings.style == DEVICE_STYLE_STANDARD);
     /* Bounce is what the device did before the setting existed. */
     assert(settings.scroll == DEVICE_SCROLL_BOUNCE);
     /* And a number is what the buffer reading was before it could be a strip:
@@ -63,6 +65,7 @@ static void test_values_and_unknown_lines_are_saved(void)
     assert(device_settings_set_files_end(&settings, DEVICE_FILES_END_REPEAT));
     assert(device_settings_set_volume_step(&settings, 12U));
     assert(device_settings_set_theme(&settings, DEVICE_THEME_CONTRAST));
+    assert(device_settings_set_style(&settings, DEVICE_STYLE_MINIMAL));
 
     char value[32];
     assert(settings_csv_get(test_path, "unknown", value, sizeof(value)));
@@ -95,6 +98,9 @@ static void test_values_and_unknown_lines_are_saved(void)
     assert(settings_csv_get(test_path, "theme", value, sizeof(value)));
     assert(strcmp(value, "contrast") == 0);
     assert(reloaded.theme == DEVICE_THEME_CONTRAST);
+    assert(settings_csv_get(test_path, "style", value, sizeof(value)));
+    assert(strcmp(value, "minimal") == 0);
+    assert(reloaded.style == DEVICE_STYLE_MINIMAL);
 }
 
 static void test_invalid_values_do_not_change_model(void)
@@ -117,6 +123,8 @@ static void test_invalid_values_do_not_change_model(void)
     assert(settings.volume_step == DEVICE_VOLUME_STEP_DEFAULT);
     assert(!device_settings_set_theme(&settings, (device_theme_t)7));
     assert(settings.theme == DEVICE_THEME_STANDARD);
+    assert(!device_settings_set_style(&settings, (device_style_t)2));
+    assert(settings.style == DEVICE_STYLE_STANDARD);
     /* A hand-edited line out of range leaves the default: a step of zero is
      * an encoder that no longer moves the volume at all. */
     assert(settings_csv_set(test_path, "volume_step", "0"));

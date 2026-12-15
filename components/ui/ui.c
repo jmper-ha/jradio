@@ -580,6 +580,9 @@ static char s_qr_shown[128];
 static lv_obj_t *s_settings_notice;
 static ui_settings_model_t s_settings_model;
 static device_settings_t s_device_settings;
+/* The style the screens were built in. Taken once at boot, before any screen
+ * exists; the setting may change afterwards, and only a restart follows it. */
+static device_style_t s_built_style;
 
 /* Volume percent per encoder detent and per press of a remote's volume key -
  * one setting for both, since a user asked why the remote went 1, 6, 11 with
@@ -4658,6 +4661,12 @@ static void ui_settings_row_text(const ui_settings_row_t *row, char *text, size_
         ui_settings_switch_field(text, text_size, DEVICE_TEXT_ROW_INVERT_COLORS,
                                  s_device_settings.invert_colors);
         break;
+    case UI_SETTINGS_ROW_STYLE_FIELD:
+        ui_settings_field(text, text_size, DEVICE_TEXT_ROW_STYLE,
+                          s_device_settings.style == DEVICE_STYLE_MINIMAL
+                              ? DEVICE_TEXT_STYLE_MINIMAL
+                              : DEVICE_TEXT_STYLE_STANDARD);
+        break;
     case UI_SETTINGS_ROW_THEME_FIELD:
         ui_settings_field(text, text_size, DEVICE_TEXT_ROW_THEME,
                           s_device_settings.theme == DEVICE_THEME_CONTRAST
@@ -5034,7 +5043,10 @@ static void ui_show_settings(void)
     if (!device_settings_init(&s_device_settings)) {
         lv_label_set_text(s_settings_notice, ui_text(DEVICE_TEXT_SETTINGS_READ_FAILED));
     } else {
-        lv_label_set_text(s_settings_notice, "");
+        // A style chosen earlier, here or on the page, and not yet restarted into.
+        lv_label_set_text(s_settings_notice, s_device_settings.style != s_built_style
+                                                 ? ui_text(DEVICE_TEXT_STYLE_AFTER_RESTART)
+                                                 : "");
         ui_apply_display_rotation();
         ui_backlight_apply(s_device_settings.brightness);
     }
@@ -5754,11 +5766,22 @@ static void ui_settings_change_selected(void)
             (device_theme_t)((s_device_settings.theme + 1) % (DEVICE_THEME_CUSTOM + 1)));
         if (changed) ui_apply_theme();
         break;
+    case UI_SETTINGS_ROW_STYLE_FIELD:
+        changed = device_settings_set_style(&s_device_settings,
+                                            s_device_settings.style == DEVICE_STYLE_MINIMAL
+                                                ? DEVICE_STYLE_STANDARD
+                                                : DEVICE_STYLE_MINIMAL);
+        break;
     default:
         return;
     }
+    /* Back to the style the screens are in, the note goes again: there is
+     * nothing left for a restart to change. */
     lv_label_set_text(s_settings_notice,
-                      changed ? "" : ui_text(DEVICE_TEXT_SETTINGS_WRITE_FAILED));
+                      !changed ? ui_text(DEVICE_TEXT_SETTINGS_WRITE_FAILED)
+                      : s_device_settings.style != s_built_style
+                          ? ui_text(DEVICE_TEXT_STYLE_AFTER_RESTART)
+                          : "");
     // Whatever the card said, this task's copy is what the web has to show.
     if (changed) device_settings_publish(&s_device_settings);
 }
@@ -11545,6 +11568,10 @@ esp_err_t ui_init(void)
     lv_display_set_buffers(s_display, buffer1, NULL, UI_DRAW_BUFFER_SIZE,
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_display, ui_flush);
+    /* Read here as well as below, where the rest of the settings are applied:
+     * the style decides which screens are built, and they are built now. */
+    s_built_style = device_settings_init(&s_device_settings) ? s_device_settings.style
+                                                             : DEVICE_STYLE_STANDARD;
     ui_create_menu_screen();
     ui_create_feed_screen();
     ui_create_settings_screen();

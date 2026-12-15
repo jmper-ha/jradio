@@ -54,6 +54,38 @@ extern const lv_font_t ui_font_bold_digits_56;
 #define UI_FONT_BOLD_DIGITS_(px) ui_font_bold_digits_##px
 #define UI_FONT_BOLD_DIGITS(px) UI_FONT_BOLD_DIGITS_(px)
 
+/* The minimal style's faces: Roboto Condensed (SIL OFL 1.1,
+ * components/ui/fonts/OFL-RobotoCondensed.txt), made by
+ * tools/gen_minimal_fonts.sh. Writable rather than const - each is given a
+ * DejaVu fallback at start-up, ui_fonts_init() - and, like every face here,
+ * linked only when a layout names its size. */
+extern lv_font_t ui_font_rc_r_11;
+extern lv_font_t ui_font_rc_r_13;
+extern lv_font_t ui_font_rc_r_14;
+extern lv_font_t ui_font_rc_r_15;
+extern lv_font_t ui_font_rc_r_16;
+extern lv_font_t ui_font_rc_r_17;
+extern lv_font_t ui_font_rc_r_20;
+extern lv_font_t ui_font_rc_m_17;
+extern lv_font_t ui_font_rc_m_20;
+extern lv_font_t ui_font_rc_m_24;
+extern lv_font_t ui_font_rc_m_28;
+extern lv_font_t ui_font_rc_m_38;
+extern lv_font_t ui_font_rc_digits_40;
+extern lv_font_t ui_font_rc_digits_44;
+extern lv_font_t ui_font_rc_digits_48;
+extern lv_font_t ui_font_rc_digits_56;
+extern lv_font_t ui_font_rc_digits_60;
+extern lv_font_t ui_font_rc_digits_72;
+#define UI_FONT_RC_(weight, px) ui_font_rc_##weight##_##px
+#define UI_FONT_RC(weight, px) UI_FONT_RC_(weight, px)
+#define UI_MIN_FONT_CAPTION (&UI_FONT_RC(r, UI_MIN_CAPTION_PX))
+#define UI_MIN_FONT_SMALL (&UI_FONT_RC(r, UI_MIN_SMALL_PX))
+#define UI_MIN_FONT_BODY (&UI_FONT_RC(r, UI_MIN_BODY_PX))
+#define UI_MIN_FONT_EMPH (&UI_FONT_RC(m, UI_MIN_EMPH_PX))
+#define UI_MIN_FONT_TITLE (&UI_FONT_RC(m, UI_MIN_TITLE_PX))
+#define UI_MIN_FONT_FREQ (&UI_FONT_RC(digits, UI_MIN_FREQ_PX))
+
 /* Two levels so the size macro is expanded before it is pasted. */
 #define UI_FONT_TEXT_(px) ui_font_cyrillic_##px
 #define UI_FONT_TEXT(px) UI_FONT_TEXT_(px)

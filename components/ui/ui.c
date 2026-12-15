@@ -11476,6 +11476,40 @@ static void ui_apply_theme(void)
     ui_quick_refresh();
 }
 
+
+/* The minimal style's faces carry Roboto's alphabet, which is narrower than
+ * DejaVu's: a Cyrillic letter past 0x045F - Kazakh Ә, say - would come out as
+ * a box. Each is pointed at the DejaVu face of about its size instead, so
+ * the character is drawn - in the other face, which is the lesser harm. Set
+ * here rather than in the generated files, which would link both DejaVu faces
+ * into every build; these two are the ones this layout already uses. And
+ * their line heights are checked against the copy the layout was compiled
+ * with, as the standard faces' are. */
+static void ui_fonts_init(void)
+{
+    lv_font_t *const faces[] = {
+        UI_MIN_FONT_CAPTION, UI_MIN_FONT_SMALL, UI_MIN_FONT_BODY,
+        UI_MIN_FONT_EMPH,    UI_MIN_FONT_TITLE,
+    };
+    for (size_t index = 0; index < sizeof(faces) / sizeof(faces[0]); ++index) {
+        faces[index]->fallback = faces[index] == UI_MIN_FONT_TITLE ? UI_FONT_TITLE : UI_FONT_BODY;
+    }
+    const struct {
+        const lv_font_t *face;
+        int line_h;
+    } checks[] = {
+        {UI_MIN_FONT_CAPTION, UI_MIN_CAPTION_LINE_H}, {UI_MIN_FONT_SMALL, UI_MIN_SMALL_LINE_H},
+        {UI_MIN_FONT_BODY, UI_MIN_BODY_LINE_H},       {UI_MIN_FONT_EMPH, UI_MIN_EMPH_LINE_H},
+        {UI_MIN_FONT_TITLE, UI_MIN_TITLE_LINE_H},     {UI_MIN_FONT_FREQ, UI_MIN_FREQ_LINE_H},
+    };
+    for (size_t index = 0; index < sizeof(checks) / sizeof(checks[0]); ++index) {
+        if (checks[index].face->line_height != checks[index].line_h) {
+            ESP_LOGE(TAG, "minimal font %u: line height %d, layout says %d", (unsigned)index,
+                     (int)checks[index].face->line_height, checks[index].line_h);
+        }
+    }
+}
+
 esp_err_t ui_init(void)
 {
     if (s_input_queue != NULL) {
@@ -11504,6 +11538,7 @@ esp_err_t ui_init(void)
         ESP_LOGE(TAG, "font metrics disagree with the layout: level %d vs %d",
                  (int)UI_FONT_LEVEL->line_height, (int)UI_SRC_LEVEL_LINE_H);
     }
+    ui_fonts_init();
 
     /* Before the web server exists to arm it and before the task that
      * watches it starts. */

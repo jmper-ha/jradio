@@ -404,6 +404,7 @@ static lv_obj_t *s_source_artist;
 #define UI_WIFI_BARS 4
 
 typedef struct {
+    lv_obj_t *band;
     lv_obj_t *context;
     lv_obj_t *clock;
     lv_obj_t *rssi;
@@ -1182,6 +1183,7 @@ static void ui_status_strip_create(lv_obj_t *screen, ui_status_strip_t *strip,
                                    const char *context)
 {
     lv_obj_t *band = lv_obj_create(screen);
+    strip->band = band;
     lv_obj_set_pos(band, 0, 0);
     lv_obj_set_size(band, TFT_WIDTH, UI_STRIP_H);
     ui_paint(band, UI_PAINT_BG, UI_ROLE_STRIP, 0);
@@ -10290,6 +10292,37 @@ static void ui_strip_show(int x, int width, uint32_t idle_ms)
     lv_obj_remove_flag(s_strip, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* Where a finger lands is asked of the objects as they stand, not of the
+ * layout's numbers: those describe the standard style's screens, and the
+ * minimal one places the same objects elsewhere. */
+typedef struct {
+    int first_y;
+    int pitch;
+} ui_touch_rows_t;
+
+// A column of rows, read off its first two.
+static ui_touch_rows_t ui_touch_rows(const lv_obj_t *first, const lv_obj_t *second)
+{
+    const int first_y = (int)lv_obj_get_y(first);
+    return (ui_touch_rows_t){first_y, (int)lv_obj_get_y(second) - first_y};
+}
+
+static ui_touch_rows_t ui_touch_menu_rows(void)
+{
+    return ui_touch_rows(s_menu_rows[0], s_menu_rows[1]);
+}
+
+static ui_touch_rows_t ui_touch_settings_rows(void)
+{
+    return ui_touch_rows(s_settings_rows[0], s_settings_rows[1]);
+}
+
+static ui_touch_rows_t ui_touch_list_rows(const station_list_state_t *list)
+{
+    const ui_scroller_t *rows = list == &s_yandex_list ? s_yandex_rows : s_station_list_rows;
+    return ui_touch_rows(rows[0].box, rows[1].box);
+}
+
 /* The weather's picture and reading at the strip's left end, a little wider
  * and taller than drawn: the face with the forecast for three seconds. */
 #define UI_TOUCH_WEATHER_SLACK_PX 10
@@ -10301,9 +10334,12 @@ static bool ui_touch_tap_weather(ui_touch_target_t target, int x, int y)
                                      : target == UI_TOUCH_TARGET_FEED ? &s_feed_strip
                                                                       : NULL;
     if (strip == NULL || !strip->weather_shown) return false;
-    const int right = UI_STRIP_WEATHER_TEXT_X + (int)lv_obj_get_width(strip->weather_text) +
-                      UI_TOUCH_WEATHER_SLACK_PX;
-    if (x >= right || y >= UI_STRIP_H + UI_TOUCH_WEATHER_SLACK_PX) return false;
+    lv_area_t text;
+    lv_obj_get_coords(strip->weather_text, &text);
+    if (x > text.x2 + UI_TOUCH_WEATHER_SLACK_PX ||
+        y >= (int)lv_obj_get_height(strip->band) + UI_TOUCH_WEATHER_SLACK_PX) {
+        return false;
+    }
     weather_report_t report;
     if (!weather_current(&report)) return false;
     ui_peek_show(&s_peek, UI_PEEK_WEATHER, UI_TOUCH_WEATHER_PEEK_MS, ui_tick_get_ms());
@@ -10314,16 +10350,18 @@ static bool ui_touch_tap_weather(ui_touch_target_t target, int x, int y)
 static bool ui_touch_on_heart(int x, int y)
 {
     if (lv_obj_has_flag(s_source_like, LV_OBJ_FLAG_HIDDEN)) return false;
-    return x >= UI_SRC_LIKE_X - UI_TOUCH_HEART_SLACK_PX &&
-           x < UI_SRC_LIKE_X + 16 + UI_TOUCH_HEART_SLACK_PX &&
-           y >= UI_SRC_FOOT_Y - UI_TOUCH_HEART_SLACK_PX;
+    lv_area_t heart;
+    lv_obj_get_coords(s_source_like, &heart);
+    return x >= heart.x1 - UI_TOUCH_HEART_SLACK_PX && x <= heart.x2 + UI_TOUCH_HEART_SLACK_PX &&
+           y >= heart.y1 - UI_TOUCH_HEART_SLACK_PX;
 }
 
 // The footer's speaker, level and number, from a little left of the speaker.
 static bool ui_touch_on_footer_volume(int x, int y)
 {
-    return x >= UI_SRC_VOLUME_ICON_X - UI_TOUCH_HEART_SLACK_PX &&
-           y >= UI_SRC_FOOT_Y - UI_TOUCH_HEART_SLACK_PX;
+    lv_area_t speaker;
+    lv_obj_get_coords(s_source_volume_icon, &speaker);
+    return x >= speaker.x1 - UI_TOUCH_HEART_SLACK_PX && y >= speaker.y1 - UI_TOUCH_HEART_SLACK_PX;
 }
 
 static void ui_touch_tap_strip(int x, int y)
@@ -10402,7 +10440,8 @@ static void ui_touch_turn_feed(int steps)
 static void ui_touch_settings_value(int steps)
 {
     if (!ui_settings_model_is_editing(&s_settings_model)) {
-        const int row = ui_touch_row_at(s_touch.start_y, UI_SET_ROW_Y, UI_SET_ROW_PITCH,
+        const ui_touch_rows_t rows = ui_touch_settings_rows();
+        const int row = ui_touch_row_at(s_touch.start_y, rows.first_y, rows.pitch,
                                         (int)UI_SETTINGS_MAX_ROWS);
         if (row < 0) return;
         const size_t target = s_settings_model.window_top + (size_t)row;
@@ -10426,13 +10465,13 @@ static void ui_touch_settings_value(int steps)
 // Which arrow is under the finger, if one is showing: -1 up, 1 down, otherwise 0.
 static int ui_touch_settings_arrow(int x, int y)
 {
-    if (x < TFT_WIDTH - UI_TOUCH_ARROW_W || y < UI_SET_ROW_Y) return 0;
-    if (y < UI_SET_ROW_Y + 2 * UI_SET_ROW_PITCH &&
-        ui_settings_model_has_rows_above(&s_settings_model)) {
+    const ui_touch_rows_t rows = ui_touch_settings_rows();
+    if (x < TFT_WIDTH - UI_TOUCH_ARROW_W || y < rows.first_y) return 0;
+    if (y < rows.first_y + 2 * rows.pitch && ui_settings_model_has_rows_above(&s_settings_model)) {
         return -1;
     }
-    const int end = UI_SET_ROW_Y + (int)UI_SETTINGS_MAX_ROWS * UI_SET_ROW_PITCH;
-    if (y >= end - 2 * UI_SET_ROW_PITCH && y < end &&
+    const int end = rows.first_y + (int)UI_SETTINGS_MAX_ROWS * rows.pitch;
+    if (y >= end - 2 * rows.pitch && y < end &&
         ui_settings_model_has_rows_below(&s_settings_model, UI_SETTINGS_MAX_ROWS)) {
         return 1;
     }
@@ -10492,7 +10531,8 @@ static void ui_touch_drag_player(const ui_touch_event_t *event)
                 s_seek_drag_px = 0;
             }
             s_seek_drag_px += steps * UI_TOUCH_SEEK_STEP_PX;
-            if (ui_seek_drag(&s_player_seek, s_seek_drag_from, s_seek_drag_px, UI_SRC_BODY_W)) {
+            if (ui_seek_drag(&s_player_seek, s_seek_drag_from, s_seek_drag_px,
+                             (int)lv_obj_get_width(s_source_progress))) {
                 ui_update_footer();
             }
         } else if (sideways) {
@@ -10641,23 +10681,35 @@ static void ui_touch_drag(ui_touch_target_t target, const ui_touch_event_t *even
 
 static void ui_touch_tap_feed(int x, int y)
 {
-    if (y < UI_FEED_AXIS_Y - UI_FEED_TILE / 2 || y > UI_FEED_AXIS_Y + UI_FEED_TILE / 2) return;
-    const int dx = x - UI_FEED_CENTER_X;
-    const int distance = dx < 0 ? -dx : dx;
-    if (distance < UI_FEED_INNER_DX / 2) {
+    const int middle = UI_FEED_SLOTS / 2;
+    lv_area_t tile;
+    lv_obj_get_coords(s_feed_icons[middle], &tile);
+    if (y < tile.y1 || y > tile.y2) return;
+    // The slot whose icon's centre is nearest: halfway between two is the border.
+    int nearest = middle;
+    int nearest_distance = -1;
+    for (int slot = 0; slot < UI_FEED_SLOTS; ++slot) {
+        lv_area_t icon;
+        lv_obj_get_coords(s_feed_icons[slot], &icon);
+        const int dx = x - (icon.x1 + icon.x2) / 2;
+        const int distance = dx < 0 ? -dx : dx;
+        if (nearest_distance < 0 || distance < nearest_distance) {
+            nearest = slot;
+            nearest_distance = distance;
+        }
+    }
+    if (nearest == middle) {
         ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
         return;
     }
     // A tile off to the side comes to the middle; it opens from there.
-    const int slots =
-        UI_FEED_SLOTS > 3 && distance >= (UI_FEED_INNER_DX + UI_FEED_OUTER_DX) / 2 ? 2 : 1;
-    ui_touch_turn_feed(dx < 0 ? slots : -slots);
+    ui_touch_turn_feed(middle - nearest);
 }
 
 static void ui_touch_tap_list(station_list_state_t *list, void (*update)(void), int y)
 {
-    const int row = ui_touch_row_at(y, UI_LIST_ROW_Y, UI_LIST_ROW_PITCH,
-                                    (int)UI_STATION_LIST_MAX_ROWS);
+    const ui_touch_rows_t rows = ui_touch_list_rows(list);
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)UI_STATION_LIST_MAX_ROWS);
     if (row < 0) return;
     const int entry = station_list_window_top(list, UI_STATION_LIST_MAX_ROWS, NULL) + row;
     if (entry < 0 || !station_list_select(list, (size_t)entry)) return;
@@ -10668,7 +10720,8 @@ static void ui_touch_tap_list(station_list_state_t *list, void (*update)(void), 
 static void ui_touch_tap_menu(int y)
 {
     const ui_menu_visible_mask_t shown = ui_menu_visible_mask(&s_menu);
-    const int row = ui_touch_row_at(y, UI_MENU_ROW_Y, UI_MENU_ROW_PITCH, (int)UI_MENU_ROWS_FIT);
+    const ui_touch_rows_t rows = ui_touch_menu_rows();
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)UI_MENU_ROWS_FIT);
     if (row < 0 || s_menu_window_top + row >= ui_menu_visible_count(shown)) return;
     const ui_menu_item_t item = ui_menu_visible_item_at((uint8_t)(s_menu_window_top + row), shown);
     if (!ui_menu_select_item(&s_menu, item)) return;
@@ -10686,7 +10739,7 @@ static void ui_touch_tap_settings(int y)
     /* The band under the rows, and its code straight away. The cursor goes there
      * only with every group shut, which is the only way the model lets it; open,
      * it stays with its group and the code comes up over it just the same. */
-    if (y >= UI_SET_BAND_Y) {
+    if (y >= (int)lv_obj_get_y(s_settings_web_band)) {
         if (s_settings_model.expanded_group < 0) {
             while (ui_settings_model_move(&s_settings_model, 1) == UI_SETTINGS_MODEL_CHANGED) {
             }
@@ -10695,7 +10748,8 @@ static void ui_touch_tap_settings(int y)
         ui_show_qr();
         return;
     }
-    const int row = ui_touch_row_at(y, UI_SET_ROW_Y, UI_SET_ROW_PITCH, (int)UI_SETTINGS_MAX_ROWS);
+    const ui_touch_rows_t rows = ui_touch_settings_rows();
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)UI_SETTINGS_MAX_ROWS);
     if (row < 0) return;
     const size_t target = s_settings_model.window_top + (size_t)row;
     if (target >= ui_settings_model_row_count(&s_settings_model)) return;
@@ -10769,8 +10823,8 @@ static bool ui_touch_on_list_bar(ui_touch_target_t target, int x, int y)
                                                                   : NULL;
     return bar != NULL && bar->track != NULL &&
            !lv_obj_has_flag(bar->track, LV_OBJ_FLAG_HIDDEN) &&
-           x >= TFT_WIDTH - UI_TOUCH_LIST_BAR_INSIDE_PX && y >= UI_LIST_ROW_Y &&
-           y < UI_LIST_ROW_Y + UI_LIST_BAR_H;
+           x >= TFT_WIDTH - UI_TOUCH_LIST_BAR_INSIDE_PX && y >= (int)lv_obj_get_y(bar->track) &&
+           y < (int)(lv_obj_get_y(bar->track) + lv_obj_get_height(bar->track));
 }
 
 /* The bubble beside the bar while a finger works it, level with the thumb, so
@@ -10819,7 +10873,8 @@ static void ui_list_bubble_show(const ui_list_bar_t *bar, size_t index)
     ui_set_label_text_if_changed(s_list_bubble_text, text);
     lv_obj_center(s_list_bubble_text);
     // The thumb's middle, kept on the screen at both ends.
-    const int middle = UI_LIST_ROW_Y + lv_obj_get_y(bar->thumb) + lv_obj_get_height(bar->thumb) / 2;
+    const int middle = (int)(lv_obj_get_y(bar->track) + lv_obj_get_y(bar->thumb) +
+                             lv_obj_get_height(bar->thumb) / 2);
     const int y = LV_CLAMP(0, middle - UI_LIST_BUBBLE_H / 2, TFT_HEIGHT - UI_LIST_BUBBLE_H);
     lv_obj_set_y(s_list_bubble, y);
     if (lv_obj_has_flag(s_list_bubble, LV_OBJ_FLAG_HIDDEN)) {
@@ -10834,7 +10889,8 @@ static void ui_touch_list_bar_move(ui_touch_target_t target, int y)
     const bool yandex = target == UI_TOUCH_TARGET_YANDEX;
     station_list_state_t *list = yandex ? &s_yandex_list : &s_station_list;
     ui_list_bar_t *bar = yandex ? &s_yandex_bar : &s_station_list_bar;
-    const int item = ui_touch_scrollbar_item(y, UI_LIST_ROW_Y, UI_LIST_BAR_H, (int)list->count);
+    const int item = ui_touch_scrollbar_item(y, (int)lv_obj_get_y(bar->track),
+                                             (int)lv_obj_get_height(bar->track), (int)list->count);
     station_list_note_activity(list, ui_tick_get_ms());
     if ((size_t)item != list->selected_index && station_list_select(list, (size_t)item)) {
         if (yandex) {
@@ -10939,13 +10995,16 @@ static void ui_touch_poll(void)
             ? UI_TOUCH_VOLUME_STEP_PX
             : UI_TOUCH_SWIPE_PX;
     const int step_px = feed                             ? UI_TOUCH_FEED_STEP_PX
-                        : target == UI_TOUCH_TARGET_MENU ? UI_MENU_ROW_PITCH
-                        : settings ? (sideways ? UI_TOUCH_VALUE_STEP_PX : UI_SET_ROW_PITCH)
+                        : target == UI_TOUCH_TARGET_MENU ? ui_touch_menu_rows().pitch
+                        : settings ? (sideways ? UI_TOUCH_VALUE_STEP_PX : ui_touch_settings_rows().pitch)
                         : player   ? player_step_px
                         : quick    ? (sideways ? UI_TOUCH_VALUE_STEP_PX : UI_QUICK_ROW_H)
                         // Short: a finger starting on the strip has only its height to go.
                         : target == UI_TOUCH_TARGET_STRIP ? UI_TOUCH_VALUE_STEP_PX
-                                   : UI_LIST_ROW_PITCH;
+                                   : ui_touch_list_rows(target == UI_TOUCH_TARGET_YANDEX
+                                                            ? &s_yandex_list
+                                                            : &s_station_list)
+                                         .pitch;
     const uint32_t now_ms = ui_tick_get_ms();
     if (!lv_obj_has_flag(s_volume_overlay, LV_OBJ_FLAG_HIDDEN) &&
         (!player || (uint32_t)(now_ms - s_volume_overlay_shown_ms) >= UI_VOLUME_OVERLAY_MS)) {

@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 
 #include "ui_minimal_view.h"
@@ -205,6 +206,48 @@ static void test_spectrum_columns_take_the_loudest_band(void)
     for (size_t index = 0U; index < 6U; ++index) assert(six[index] == 0U);
 }
 
+static void test_a_steady_reading_shows_the_first_value_at_once(void)
+{
+    ui_min_steady_t steady = {0};
+    assert(ui_min_steady(&steady, 3U, 1500U, 1000U) == 3U);
+}
+
+static void test_a_new_value_shows_once_it_has_lasted(void)
+{
+    ui_min_steady_t steady = {0};
+    (void)ui_min_steady(&steady, 1U, 2000U, 0U);
+    assert(ui_min_steady(&steady, 0U, 2000U, 100U) == 1U);
+    assert(ui_min_steady(&steady, 0U, 2000U, 2000U) == 1U);
+    assert(ui_min_steady(&steady, 0U, 2000U, 2100U) == 0U);
+}
+
+static void test_a_wobble_stays_on_the_shown_value(void)
+{
+    /* Stereo flipping every 300 ms at the edge of reception: never long
+     * enough for mono to be believed. */
+    ui_min_steady_t steady = {0};
+    (void)ui_min_steady(&steady, 1U, 2000U, 0U);
+    for (uint32_t now = 300U; now < 10000U; now += 600U) {
+        assert(ui_min_steady(&steady, 0U, 2000U, now) == 1U);
+        assert(ui_min_steady(&steady, 1U, 2000U, now + 300U) == 1U);
+    }
+    // Two values either side of the shown one restart the wait each time.
+    steady = (ui_min_steady_t){0};
+    (void)ui_min_steady(&steady, 3U, 1500U, 20000U);
+    for (uint32_t now = 20400U; now < 30000U; now += 800U) {
+        assert(ui_min_steady(&steady, 2U, 1500U, now) == 3U);
+        assert(ui_min_steady(&steady, 4U, 1500U, now + 400U) == 3U);
+    }
+}
+
+static void test_a_steady_reading_survives_the_clock_wrapping(void)
+{
+    ui_min_steady_t steady = {0};
+    (void)ui_min_steady(&steady, 2U, 1500U, UINT32_MAX - 500U);
+    assert(ui_min_steady(&steady, 5U, 1500U, UINT32_MAX - 400U) == 2U);
+    assert(ui_min_steady(&steady, 5U, 1500U, 1200U) == 5U);
+}
+
 int main(void)
 {
     test_params_name_what_is_known_and_nothing_else();
@@ -221,6 +264,10 @@ int main(void)
     test_fm_marks();
     test_spectrum_rounds_to_the_nearest_cell();
     test_spectrum_columns_take_the_loudest_band();
+    test_a_steady_reading_shows_the_first_value_at_once();
+    test_a_new_value_shows_once_it_has_lasted();
+    test_a_wobble_stays_on_the_shown_value();
+    test_a_steady_reading_survives_the_clock_wrapping();
     puts("ui_minimal_view tests passed");
     return 0;
 }

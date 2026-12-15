@@ -199,3 +199,27 @@ void ui_min_spectrum_cells(const uint8_t *levels, size_t band_count, uint8_t *ce
         cells[column] = (uint8_t)(((unsigned int)loudest * rows + 127U) / 255U);
     }
 }
+
+uint8_t ui_min_steady(ui_min_steady_t *steady, uint8_t value, uint32_t hold_ms, uint32_t now_ms)
+{
+    if (steady == NULL) return value;
+    if (!steady->started) {
+        steady->started = true;
+        steady->shown = value;
+        steady->candidate = value;
+        steady->since_ms = now_ms;
+        return value;
+    }
+    if (value == steady->shown) {
+        steady->candidate = value;
+        return steady->shown;
+    }
+    if (value != steady->candidate) {
+        steady->candidate = value;
+        steady->since_ms = now_ms;
+    }
+    // Unsigned, so a clock that wraps still measures the wait.
+    if ((uint32_t)(now_ms - steady->since_ms) >= hold_ms) steady->shown = steady->candidate;
+    return steady->shown;
+}
+

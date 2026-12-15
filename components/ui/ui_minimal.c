@@ -1,0 +1,659 @@
+#include "ui_minimal.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "ui_feed_icon_bitmaps.h"
+#include "ui_fonts.h"
+#include "device_text.h"
+#include "player_control_types.h"
+#include "ui_layout.h"
+
+/* The style's own colours. Fixed here until the themes are split per style:
+ * the classic themes' roles were chosen for a different screen and do not
+ * map onto this one. The greys are the ones the bench probe settled on
+ * (2026-12-15) - the mockups' were "pale, barely readable" on the glass. */
+#define UI_MIN_COLOR_GROUND 0x0b0b0cU
+#define UI_MIN_COLOR_TEXT 0xf2f2efU
+#define UI_MIN_COLOR_ARTIST 0xd8d8d4U
+#define UI_MIN_COLOR_STATION 0xb8b8b4U
+#define UI_MIN_COLOR_CAPTION 0xa8a8a4U
+#define UI_MIN_COLOR_DIM 0x9a9a96U
+#define UI_MIN_COLOR_ACCENT 0xffb347U
+#define UI_MIN_COLOR_PARAMS 0xe8a443U
+#define UI_MIN_COLOR_RULE 0x262625U
+#define UI_MIN_COLOR_BUFFER 0x6a6a66U
+#define UI_MIN_COLOR_CELL_ON 0x6a6a66U
+#define UI_MIN_COLOR_CELL_OFF 0x1c1c1bU
+#define UI_MIN_COLOR_BAR_OFF 0x333331U
+// A mark that is off - mono, no RDS - stays in its place in this, so the row does not shift.
+#define UI_MIN_COLOR_MARK_OFF 0x4a4a47U
+// The classic style's colours for where the sound goes, kept so a speaker reads the same.
+#define UI_MIN_COLOR_BLUETOOTH 0x4f9cffU
+#define UI_MIN_COLOR_SPDIF 0xffb347U
+
+#define UI_MIN_WIFI_BARS 4
+#define UI_MIN_FM_MARKS_MAX 6
+/* How long a new reading of the tuner's marks has to last before it is shown
+ * (ui_min_steady): long enough to sit out a station on the edge of stereo,
+ * short enough that turning to a strong one shows it within a breath. */
+#define UI_MIN_FM_STEREO_HOLD_MS 1000U
+#define UI_MIN_FM_RDS_HOLD_MS 1000U
+#define UI_MIN_FM_SIGNAL_HOLD_MS 1000U
+#define UI_MIN_NEEDLE_H 10
+
+typedef struct {
+    lv_obj_t *box;
+    lv_obj_t *text;
+    uint32_t started_ms;
+    int32_t applied_x;
+} ui_min_marquee_t;
+
+typedef struct {
+    lv_obj_t *panel;
+    lv_obj_t *source;
+    lv_obj_t *index;
+    lv_obj_t *wifi;
+    lv_obj_t *temperature;
+    lv_obj_t *clock;
+    /* The song first and largest, its performer under it, and the station -
+     * or album - last and smallest (Ден, 2026-12-15): what is playing is what
+     * the screen is looked at for, and the station is already known. The
+     * layout's names for the rows are older than that order - "title" is
+     * the large row, "track" the middle one, "artist" the small one. */
+    ui_min_marquee_t title;
+    // A portrait panel wraps the large row onto two lines instead of moving it.
+    lv_obj_t *title_wrapped;
+    ui_min_marquee_t performer;
+    ui_min_marquee_t station;
+    lv_obj_t *like;
+    int8_t like_shown;
+    lv_obj_t *freq;
+    lv_obj_t *marks[UI_MIN_FM_MARKS_MAX];
+    bool tuner_shown;
+    /* The tuner's row in place of the parameters: the stereo rings, "RDS",
+     * and the signal as bars after its word. */
+    lv_obj_t *fm_row;
+    lv_obj_t *fm_stereo;
+    lv_obj_t *fm_rds;
+    lv_obj_t *fm_signal_word;
+    lv_obj_t *fm_signal;
+    bool stereo;
+    bool rds;
+    uint8_t signal;
+    ui_min_steady_t stereo_steady;
+    ui_min_steady_t rds_steady;
+    ui_min_steady_t signal_steady;
+    lv_obj_t *spectrum;
+    lv_obj_t *params;
+    lv_obj_t *volume_icon;
+    lv_obj_t *volume;
+    lv_obj_t *rule;
+    lv_obj_t *fill;
+    lv_obj_t *needle;
+    lv_obj_t *caption_left;
+    lv_obj_t *caption_right;
+
+    uint8_t wifi_bars;
+    ui_min_sound_out_t sound_out;
+    ui_min_line_kind_t line_kind;
+    uint16_t line_permille;
+    uint8_t cells[UI_MIN_SPECTRUM_COLS];
+    uint32_t now_ms;
+} ui_min_t;
+
+static ui_min_t s_min;
+
+static void ui_min_set_text(lv_obj_t *label, const char *text)
+{
+    if (label == NULL || text == NULL) return;
+    const char *current = lv_label_get_text(label);
+    if (current == NULL || strcmp(current, text) != 0) lv_label_set_text(label, text);
+}
+
+static void ui_min_set_hidden(lv_obj_t *object, bool hidden)
+{
+    if (object == NULL || lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN) == hidden) return;
+    if (hidden) {
+        lv_obj_add_flag(object, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(object, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+/* Bare objects: lv_obj_create brings a border, padding and scrollbars, none
+ * of which anything on this screen has. Not clickable either - the touch is
+ * ui.c's, worked out from where the classic objects stand, and a panel that
+ * took the press would end it here. */
+static lv_obj_t *ui_min_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    lv_obj_t *box = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(box, x, y);
+    lv_obj_set_size(box, w, h);
+    return box;
+}
+
+static lv_obj_t *ui_min_label(lv_obj_t *parent, const lv_font_t *font, uint32_t colour)
+{
+    lv_obj_t *label = lv_label_create(parent);
+    lv_obj_remove_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(colour), 0);
+    lv_label_set_text(label, "");
+    return label;
+}
+
+static ui_min_marquee_t ui_min_marquee(lv_obj_t *parent, int32_t y, int32_t h,
+                                       const lv_font_t *font, uint32_t colour)
+{
+    ui_min_marquee_t marquee = {0};
+    marquee.box = ui_min_box(parent, UI_MIN_PAD_X, y, UI_MIN_W, h);
+    marquee.text = ui_min_label(marquee.box, font, colour);
+    // Content-sized and clipped by the box, so a long line has somewhere to travel.
+    lv_label_set_long_mode(marquee.text, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_width(marquee.text, LV_SIZE_CONTENT);
+    return marquee;
+}
+
+static void ui_min_marquee_set(ui_min_marquee_t *marquee, const char *text)
+{
+    if (marquee->text == NULL || text == NULL) return;
+    const char *current = lv_label_get_text(marquee->text);
+    if (current != NULL && strcmp(current, text) == 0) return;
+    lv_label_set_text(marquee->text, text);
+    // A new line starts from its beginning, however far the old one had got.
+    marquee->started_ms = s_min.now_ms;
+    marquee->applied_x = 0;
+    lv_obj_set_x(marquee->text, 0);
+}
+
+static void ui_min_marquee_tick(ui_min_marquee_t *marquee, ui_text_scroll_mode_t mode,
+                                uint32_t now_ms)
+{
+    if (marquee->text == NULL || lv_obj_has_flag(marquee->box, LV_OBJ_FLAG_HIDDEN)) return;
+    lv_point_t size = {0};
+    const char *text = lv_label_get_text(marquee->text);
+    if (text == NULL || text[0] == '\0') return;
+    lv_text_get_size(&size, text, lv_obj_get_style_text_font(marquee->text, LV_PART_MAIN),
+                     lv_obj_get_style_text_letter_space(marquee->text, LV_PART_MAIN), 0,
+                     LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int32_t x = ui_text_scroll_offset(mode, size.x, UI_MIN_W, now_ms - marquee->started_ms);
+    if (x == marquee->applied_x) return;
+    marquee->applied_x = x;
+    lv_obj_set_x(marquee->text, x);
+}
+
+/* The signal as four bars rising to the right, drawn rather than made of four
+ * objects - the pool is what runs out first on this firmware. */
+static void ui_min_wifi_draw(lv_event_t *event)
+{
+    lv_obj_t *object = lv_event_get_target(event);
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (object == NULL || layer == NULL) return;
+    lv_area_t box;
+    lv_obj_get_coords(object, &box);
+    const int32_t height = lv_area_get_height(&box);
+    lv_draw_rect_dsc_t bar;
+    lv_draw_rect_dsc_init(&bar);
+    bar.bg_opa = LV_OPA_COVER;
+    for (int index = 0; index < UI_MIN_WIFI_BARS; ++index) {
+        bar.bg_color = lv_color_hex(index < (int)s_min.wifi_bars ? UI_MIN_COLOR_CAPTION
+                                                                  : UI_MIN_COLOR_BAR_OFF);
+        const int32_t bar_h = height * (index + 1) / UI_MIN_WIFI_BARS;
+        const lv_area_t area = {
+            .x1 = box.x1 + index * 5,
+            .x2 = box.x1 + index * 5 + 2,
+            .y1 = box.y2 - bar_h + 1,
+            .y2 = box.y2,
+        };
+        lv_draw_rect(layer, &bar, &area);
+    }
+}
+
+/* The spectrum: columns of cells, lit from the bottom. One object drawing all
+ * of them, for the same reason as the bars - 40 by 8 would be 320 objects. */
+static void ui_min_spectrum_draw(lv_event_t *event)
+{
+    lv_obj_t *object = lv_event_get_target(event);
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (object == NULL || layer == NULL) return;
+    lv_area_t box;
+    lv_obj_get_coords(object, &box);
+    lv_draw_rect_dsc_t cell;
+    lv_draw_rect_dsc_init(&cell);
+    cell.bg_opa = LV_OPA_COVER;
+    /* The width the columns do not divide evenly goes one pixel at a time to
+     * the leftmost, so the strip ends exactly at the margin. */
+    const int32_t spare = UI_MIN_W - UI_MIN_SPECTRUM_COLS * UI_MIN_SPECTRUM_COL_W -
+                          (UI_MIN_SPECTRUM_COLS - 1) * UI_MIN_SPECTRUM_COL_GAP;
+    int32_t left = box.x1;
+    for (int column = 0; column < UI_MIN_SPECTRUM_COLS; ++column) {
+        const int32_t width = UI_MIN_SPECTRUM_COL_W + (column < spare ? 1 : 0);
+        for (int row = 0; row < UI_MIN_SPECTRUM_ROWS; ++row) {
+            cell.bg_color = lv_color_hex(row < (int)s_min.cells[column] ? UI_MIN_COLOR_CELL_ON
+                                                                         : UI_MIN_COLOR_CELL_OFF);
+            const int32_t bottom =
+                box.y2 - row * (UI_MIN_SPECTRUM_CELL_H + UI_MIN_SPECTRUM_CELL_GAP);
+            const lv_area_t area = {
+                .x1 = left,
+                .x2 = left + width - 1,
+                .y1 = bottom - UI_MIN_SPECTRUM_CELL_H + 1,
+                .y2 = bottom,
+            };
+            lv_draw_rect(layer, &cell, &area);
+        }
+        left += width + UI_MIN_SPECTRUM_COL_GAP;
+    }
+}
+
+/* Two overlapping rings, the mark a receiver lights for stereo. */
+static void ui_min_stereo_draw(lv_event_t *event)
+{
+    lv_obj_t *object = lv_event_get_target(event);
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (object == NULL || layer == NULL) return;
+    lv_area_t box;
+    lv_obj_get_coords(object, &box);
+    const int32_t height = lv_area_get_height(&box);
+    lv_draw_arc_dsc_t ring;
+    lv_draw_arc_dsc_init(&ring);
+    ring.color = lv_color_hex(s_min.stereo ? UI_MIN_COLOR_PARAMS : UI_MIN_COLOR_MARK_OFF);
+    ring.width = 1;
+    ring.start_angle = 0;
+    ring.end_angle = 360;
+    ring.radius = (uint16_t)(height / 2);
+    ring.center.y = box.y1 + height / 2;
+    ring.center.x = box.x1 + height / 2;
+    lv_draw_arc(layer, &ring);
+    ring.center.x = box.x2 - height / 2;
+    lv_draw_arc(layer, &ring);
+}
+
+static void ui_min_signal_draw(lv_event_t *event)
+{
+    lv_obj_t *object = lv_event_get_target(event);
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (object == NULL || layer == NULL) return;
+    lv_area_t box;
+    lv_obj_get_coords(object, &box);
+    const int32_t height = lv_area_get_height(&box);
+    lv_draw_rect_dsc_t bar;
+    lv_draw_rect_dsc_init(&bar);
+    bar.bg_opa = LV_OPA_COVER;
+    for (int index = 0; index < PLAYER_FM_SIGNAL_BARS; ++index) {
+        bar.bg_color = lv_color_hex(index < (int)s_min.signal ? UI_MIN_COLOR_PARAMS
+                                                               : UI_MIN_COLOR_BAR_OFF);
+        const int32_t bar_h = height * (index + 1) / PLAYER_FM_SIGNAL_BARS;
+        const lv_area_t area = {
+            .x1 = box.x1 + index * 4,
+            .x2 = box.x1 + index * 4 + 1,
+            .y1 = box.y2 - bar_h + 1,
+            .y2 = box.y2,
+        };
+        lv_draw_rect(layer, &bar, &area);
+    }
+}
+
+static lv_obj_t *ui_min_fill_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h,
+                                 uint32_t colour)
+{
+    lv_obj_t *box = ui_min_box(parent, x, y, w, h);
+    lv_obj_set_style_bg_color(box, lv_color_hex(colour), 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+    return box;
+}
+
+void ui_minimal_create(lv_obj_t *screen)
+{
+    if (screen == NULL || s_min.panel != NULL) return;
+    s_min.panel = ui_min_fill_box(screen, 0, 0, TFT_WIDTH, TFT_HEIGHT, UI_MIN_COLOR_GROUND);
+    lv_obj_t *panel = s_min.panel;
+
+    /* The status row: the source, and on a low panel the number after it, on
+     * the left; the signal, the temperature and the clock on the right. Both
+     * ends are rows that lay themselves out, so a label's width moves what is
+     * beside it. */
+    lv_obj_t *left = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_STATUS_Y, UI_MIN_W * 2 / 3,
+                                UI_MIN_STATUS_H);
+    lv_obj_set_flex_flow(left, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(left, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(left, 10, 0);
+    s_min.source = ui_min_label(left, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_CAPTION);
+    lv_obj_set_style_text_letter_space(s_min.source, 2, 0);
+#if UI_MIN_INDEX_IN_STATUS
+    s_min.index = ui_min_label(left, UI_MIN_FONT_SMALL, UI_MIN_COLOR_ACCENT);
+#else
+    s_min.index = ui_min_label(panel, UI_MIN_FONT_SMALL, UI_MIN_COLOR_ACCENT);
+    lv_obj_set_pos(s_min.index, UI_MIN_PAD_X, UI_MIN_INDEX_Y);
+#endif
+    lv_obj_set_style_text_letter_space(s_min.index, 1, 0);
+    // Beside the number's place, so one or the other is there and the eye finds it the same.
+    s_min.like = lv_image_create(lv_obj_get_parent(s_min.index));
+    lv_obj_remove_flag(s_min.like, LV_OBJ_FLAG_CLICKABLE);
+    lv_image_set_src(s_min.like, &ui_feed_icon_heart_16);
+    lv_obj_set_style_image_recolor_opa(s_min.like, LV_OPA_COVER, 0);
+#if !UI_MIN_INDEX_IN_STATUS
+    lv_obj_set_pos(s_min.like, UI_MIN_PAD_X, UI_MIN_INDEX_Y + (UI_MIN_SMALL_LINE_H - 16) / 2);
+#endif
+    lv_obj_add_flag(s_min.like, LV_OBJ_FLAG_HIDDEN);
+    s_min.like_shown = -1;
+
+    lv_obj_t *right = ui_min_box(panel, UI_MIN_PAD_X + UI_MIN_W / 3, UI_MIN_STATUS_Y,
+                                 UI_MIN_W - UI_MIN_W / 3, UI_MIN_STATUS_H);
+    lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(right, 12, 0);
+    s_min.wifi = ui_min_box(right, 0, 0, UI_MIN_WIFI_BARS * 5 - 2, UI_MIN_STATUS_H * 3 / 5);
+    lv_obj_add_event_cb(s_min.wifi, ui_min_wifi_draw, LV_EVENT_DRAW_MAIN, NULL);
+    s_min.temperature = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_COLOR_CAPTION);
+    s_min.clock = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_COLOR_CAPTION);
+
+#if UI_MIN_TITLE_LINES > 1
+    s_min.title_wrapped = ui_min_label(panel, UI_MIN_FONT_TITLE, UI_MIN_COLOR_TEXT);
+    lv_obj_set_pos(s_min.title_wrapped, UI_MIN_PAD_X, UI_MIN_TITLE_Y);
+    lv_obj_set_size(s_min.title_wrapped, UI_MIN_W, UI_MIN_TITLE_H);
+    lv_label_set_long_mode(s_min.title_wrapped, LV_LABEL_LONG_MODE_DOTS);
+#else
+    s_min.title = ui_min_marquee(panel, UI_MIN_TITLE_Y, UI_MIN_TITLE_LINE_H, UI_MIN_FONT_TITLE,
+                                 UI_MIN_COLOR_TEXT);
+#endif
+    s_min.performer = ui_min_marquee(panel, UI_MIN_TRACK_Y, UI_MIN_BODY_LINE_H, UI_MIN_FONT_BODY,
+                                     UI_MIN_COLOR_ARTIST);
+#if !UI_MIN_TRACK_ONE_LINE
+    s_min.station = ui_min_marquee(panel, UI_MIN_ARTIST_Y, UI_MIN_SMALL_LINE_H, UI_MIN_FONT_SMALL,
+                                   UI_MIN_COLOR_STATION);
+#endif
+
+    s_min.spectrum = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_SPECTRUM_Y, UI_MIN_W,
+                                UI_MIN_SPECTRUM_H);
+    lv_obj_add_event_cb(s_min.spectrum, ui_min_spectrum_draw, LV_EVENT_DRAW_MAIN, NULL);
+
+    /* The parameters on the left, the volume on the right of the same row:
+     * the speaker - or the rune of where the sound has gone instead - and
+     * the number. */
+    s_min.params = ui_min_label(panel, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_PARAMS);
+    lv_obj_set_pos(s_min.params, UI_MIN_PAD_X, UI_MIN_PARAMS_Y);
+    lv_obj_set_size(s_min.params, UI_MIN_W * 3 / 4, UI_MIN_PARAMS_H);
+    lv_label_set_long_mode(s_min.params, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_t *volume_row = ui_min_box(panel, UI_MIN_PAD_X + UI_MIN_W * 3 / 4, UI_MIN_PARAMS_Y,
+                                      UI_MIN_W / 4, UI_MIN_CAPTION_LINE_H);
+    lv_obj_set_flex_flow(volume_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(volume_row, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(volume_row, 5, 0);
+    s_min.volume_icon = lv_image_create(volume_row);
+    lv_obj_remove_flag(s_min.volume_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_image_set_src(s_min.volume_icon, &ui_feed_icon_volume_16);
+    lv_obj_set_style_image_recolor(s_min.volume_icon, lv_color_hex(UI_MIN_COLOR_CAPTION), 0);
+    lv_obj_set_style_image_recolor_opa(s_min.volume_icon, LV_OPA_COVER, 0);
+    s_min.volume = ui_min_label(volume_row, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_CAPTION);
+
+    s_min.rule = ui_min_fill_box(panel, UI_MIN_PAD_X, UI_MIN_BAR_Y, UI_MIN_W, UI_MIN_BAR_H,
+                                 UI_MIN_COLOR_RULE);
+    s_min.fill = ui_min_fill_box(s_min.rule, 0, 0, 0, UI_MIN_BAR_H, UI_MIN_COLOR_BUFFER);
+    s_min.needle = ui_min_fill_box(panel, UI_MIN_PAD_X, UI_MIN_BAR_Y + UI_MIN_BAR_H / 2 -
+                                                           UI_MIN_NEEDLE_H / 2,
+                                   2, UI_MIN_NEEDLE_H, UI_MIN_COLOR_ACCENT);
+    lv_obj_add_flag(s_min.needle, LV_OBJ_FLAG_HIDDEN);
+
+    s_min.caption_left = ui_min_label(panel, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_DIM);
+    lv_obj_set_pos(s_min.caption_left, UI_MIN_PAD_X, UI_MIN_CAPTIONS_Y);
+    s_min.caption_right = ui_min_label(panel, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_DIM);
+    lv_obj_align(s_min.caption_right, LV_ALIGN_TOP_RIGHT, -UI_MIN_PAD_X, UI_MIN_CAPTIONS_Y);
+
+    s_min.fm_row = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_PARAMS_Y, UI_MIN_W * 3 / 4,
+                              UI_MIN_CAPTION_LINE_H);
+    lv_obj_set_flex_flow(s_min.fm_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_min.fm_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_min.fm_row, 10, 0);
+    // Sized off the caption face, so the marks stand as tall as the letters beside them.
+    const int32_t mark_h = UI_MIN_CAPTION_LINE_H * 2 / 3;
+    s_min.fm_stereo = ui_min_box(s_min.fm_row, 0, 0, mark_h * 3 / 2 + 2, mark_h);
+    lv_obj_add_event_cb(s_min.fm_stereo, ui_min_stereo_draw, LV_EVENT_DRAW_MAIN, NULL);
+    s_min.fm_rds = ui_min_label(s_min.fm_row, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_MARK_OFF);
+    lv_label_set_text(s_min.fm_rds, "RDS");
+    lv_obj_set_style_text_letter_space(s_min.fm_rds, 1, 0);
+    s_min.fm_signal_word = ui_min_label(s_min.fm_row, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_PARAMS);
+    lv_obj_set_style_margin_right(s_min.fm_signal_word, -5, 0);
+    s_min.fm_signal = ui_min_box(s_min.fm_row, 0, 0, PLAYER_FM_SIGNAL_BARS * 4 - 2, mark_h);
+    lv_obj_add_event_cb(s_min.fm_signal, ui_min_signal_draw, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_flag(s_min.fm_row, LV_OBJ_FLAG_HIDDEN);
+
+    s_min.freq = ui_min_label(panel, UI_MIN_FONT_FREQ, UI_MIN_COLOR_TEXT);
+    lv_obj_set_pos(s_min.freq, UI_MIN_PAD_X, UI_MIN_FREQ_Y);
+    lv_obj_add_flag(s_min.freq, LV_OBJ_FLAG_HIDDEN);
+
+    /* The band's figures under the line, each centred on its place along it
+     * and held inside the margins - 88 and 108 sit at the very ends. */
+    uint32_t marks[UI_MIN_FM_MARKS_MAX];
+    const size_t mark_count = ui_min_fm_marks(marks, UI_MIN_FM_MARKS_MAX, UI_MIN_NARROW);
+    for (size_t index = 0; index < mark_count; ++index) {
+        char mark_text[8];
+        snprintf(mark_text, sizeof(mark_text), "%u", (unsigned int)(marks[index] / 1000U));
+        lv_obj_t *mark = ui_min_label(panel, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_DIM);
+        lv_label_set_text(mark, mark_text);
+        lv_point_t size = {0};
+        lv_text_get_size(&size, mark_text, UI_MIN_FONT_CAPTION, 0, 0, LV_COORD_MAX,
+                         LV_TEXT_FLAG_NONE);
+        int32_t x = (int32_t)((int64_t)UI_MIN_W * ui_min_fm_permille(marks[index]) / 1000) -
+                    size.x / 2;
+        if (x < 0) x = 0;
+        if (x > UI_MIN_W - size.x) x = UI_MIN_W - size.x;
+        lv_obj_set_pos(mark, UI_MIN_PAD_X + x, UI_MIN_CAPTIONS_Y);
+        lv_obj_add_flag(mark, LV_OBJ_FLAG_HIDDEN);
+        s_min.marks[index] = mark;
+    }
+
+    s_min.sound_out = UI_MIN_SOUND_LOCAL;
+    s_min.line_kind = UI_MIN_LINE_NONE;
+}
+
+bool ui_minimal_active(void)
+{
+    return s_min.panel != NULL;
+}
+
+static void ui_min_update_sound_out(ui_min_sound_out_t sound_out)
+{
+    if (sound_out == s_min.sound_out) return;
+    s_min.sound_out = sound_out;
+    lv_image_set_src(s_min.volume_icon, sound_out == UI_MIN_SOUND_SPDIF ? &ui_feed_icon_spdif_16
+                                        : sound_out == UI_MIN_SOUND_BLUETOOTH
+                                            ? &ui_feed_icon_bluetooth_16
+                                            : &ui_feed_icon_volume_16);
+    const uint32_t colour = sound_out == UI_MIN_SOUND_BLUETOOTH ? UI_MIN_COLOR_BLUETOOTH
+                            : sound_out == UI_MIN_SOUND_SPDIF   ? UI_MIN_COLOR_SPDIF
+                                                                : UI_MIN_COLOR_CAPTION;
+    lv_obj_set_style_image_recolor(s_min.volume_icon, lv_color_hex(colour), 0);
+}
+
+static void ui_min_update_line(const ui_min_line_t *line)
+{
+    if (line->kind != s_min.line_kind) {
+        s_min.line_kind = line->kind;
+        s_min.line_permille = UINT16_MAX;
+        ui_min_set_hidden(s_min.rule, line->kind == UI_MIN_LINE_NONE);
+        ui_min_set_hidden(s_min.fill, line->kind == UI_MIN_LINE_BAND);
+        ui_min_set_hidden(s_min.needle, line->kind != UI_MIN_LINE_BAND);
+        for (size_t index = 0; index < UI_MIN_FM_MARKS_MAX; ++index) {
+            ui_min_set_hidden(s_min.marks[index], line->kind != UI_MIN_LINE_BAND);
+        }
+        // The buffer is grey, how far into a track is white: one is a gauge, the other the point.
+        lv_obj_set_style_bg_color(s_min.fill,
+                                  lv_color_hex(line->kind == UI_MIN_LINE_PROGRESS
+                                                   ? UI_MIN_COLOR_TEXT
+                                                   : UI_MIN_COLOR_BUFFER),
+                                  0);
+    }
+    if (line->permille != s_min.line_permille) {
+        s_min.line_permille = line->permille;
+        const int32_t x = (int32_t)((int64_t)UI_MIN_W * line->permille / 1000);
+        if (line->kind == UI_MIN_LINE_BAND) {
+            lv_obj_set_x(s_min.needle, UI_MIN_PAD_X + (x > UI_MIN_W - 2 ? UI_MIN_W - 2 : x));
+        } else {
+            lv_obj_set_width(s_min.fill, x);
+        }
+    }
+    ui_min_set_text(s_min.caption_left, line->left);
+    ui_min_set_text(s_min.caption_right, line->right);
+}
+
+void ui_minimal_update(const ui_minimal_input_t *input)
+{
+    if (s_min.panel == NULL || input == NULL) return;
+    char text[96];
+
+    ui_min_source_label(text, sizeof(text), input->source, input->dlna_server, UI_MIN_NARROW,
+                        input->language);
+    ui_min_set_text(s_min.source, text);
+    ui_min_index_text(text, sizeof(text), input->index, input->count);
+    ui_min_set_text(s_min.index, text);
+    ui_min_set_hidden(s_min.index, text[0] == '\0');
+
+    if (input->wifi_bars != s_min.wifi_bars) {
+        s_min.wifi_bars = input->wifi_bars;
+        lv_obj_invalidate(s_min.wifi);
+    }
+    const char *temperature = input->temperature != NULL ? input->temperature : "";
+    ui_min_set_text(s_min.temperature, temperature);
+    ui_min_set_hidden(s_min.temperature, temperature[0] == '\0');
+    ui_min_set_text(s_min.clock, input->clock != NULL ? input->clock : "");
+
+    /* The tuner swaps the large row for its digits and moves the two rows
+     * under them; everything else in the frame stays where it is. */
+    const bool tuner = input->source == AUDIO_SOURCE_FM;
+    if (tuner != s_min.tuner_shown) {
+        s_min.tuner_shown = tuner;
+        ui_min_set_hidden(s_min.freq, !tuner);
+        ui_min_set_hidden(s_min.fm_row, !tuner);
+        ui_min_set_hidden(s_min.params, tuner);
+#if UI_MIN_TITLE_LINES > 1
+        ui_min_set_hidden(s_min.title_wrapped, tuner);
+#else
+        ui_min_set_hidden(s_min.title.box, tuner);
+#endif
+        lv_obj_set_y(s_min.performer.box, tuner ? UI_MIN_FM_NAME_Y : UI_MIN_TRACK_Y);
+#if !UI_MIN_TRACK_ONE_LINE
+        lv_obj_set_y(s_min.station.box, tuner ? UI_MIN_FM_TEXT_Y : UI_MIN_ARTIST_Y);
+#endif
+    }
+    if (tuner) {
+        if (input->fm_khz > 0U) {
+            snprintf(text, sizeof(text), "%u.%u", (unsigned int)(input->fm_khz / 1000U),
+                     (unsigned int)(input->fm_khz % 1000U / 100U));
+        } else {
+            text[0] = '\0';
+        }
+        ui_min_set_text(s_min.freq, text);
+        ui_min_set_text(s_min.fm_signal_word, device_text(DEVICE_TEXT_MIN_SIGNAL, input->language));
+        const uint32_t now = s_min.now_ms;
+        const bool stereo = ui_min_steady(&s_min.stereo_steady, input->fm_stereo ? 1U : 0U,
+                                          UI_MIN_FM_STEREO_HOLD_MS, now) != 0U;
+        const bool rds = ui_min_steady(&s_min.rds_steady, input->fm_rds ? 1U : 0U,
+                                       UI_MIN_FM_RDS_HOLD_MS, now) != 0U;
+        const uint8_t signal =
+            ui_min_steady(&s_min.signal_steady, input->fm_signal, UI_MIN_FM_SIGNAL_HOLD_MS, now);
+        if (stereo != s_min.stereo) {
+            s_min.stereo = stereo;
+            lv_obj_invalidate(s_min.fm_stereo);
+        }
+        if (rds != s_min.rds) {
+            s_min.rds = rds;
+            lv_obj_set_style_text_color(
+                s_min.fm_rds, lv_color_hex(s_min.rds ? UI_MIN_COLOR_PARAMS : UI_MIN_COLOR_MARK_OFF),
+                0);
+        }
+        if (signal != s_min.signal) {
+            s_min.signal = signal;
+            lv_obj_invalidate(s_min.fm_signal);
+        }
+    }
+
+    if (input->now != NULL && tuner) {
+        /* The tuner's lines name the frequency where a name is missing -
+         * the heading is the frequency then, and the digits already say it. */
+        const ui_now_playing_t *now = input->now;
+        const char *name = now->artist[0] != '\0' ? now->heading : "";
+        const char *state = input->state != NULL ? input->state : "";
+        const char *upper = state[0] != '\0' ? state : name;
+#if UI_MIN_TRACK_ONE_LINE
+        if (upper[0] != '\0' && now->title[0] != '\0') {
+            snprintf(text, sizeof(text), "%s — %s", upper, now->title);
+            ui_min_marquee_set(&s_min.performer, text);
+        } else {
+            ui_min_marquee_set(&s_min.performer, upper[0] != '\0' ? upper : now->title);
+        }
+#else
+        ui_min_marquee_set(&s_min.performer, upper);
+        ui_min_marquee_set(&s_min.station, now->title);
+#endif
+    } else if (input->now != NULL) {
+        const ui_now_playing_t *now = input->now;
+        const char *performer =
+            input->state != NULL && input->state[0] != '\0' ? input->state : now->artist;
+        /* A station that sends no title has nothing for the large row; its
+         * own name takes it then, rather than leaving the screen's largest
+         * line blank above a small one saying what it should have. */
+        const bool titled = now->title[0] != '\0';
+        const char *large = titled ? now->title : now->heading;
+        const char *small = titled ? now->heading : "";
+#if UI_MIN_TITLE_LINES > 1
+        ui_min_set_text(s_min.title_wrapped, large);
+#else
+        ui_min_marquee_set(&s_min.title, large);
+#endif
+#if UI_MIN_TRACK_ONE_LINE
+        if (performer[0] != '\0' && small[0] != '\0') {
+            snprintf(text, sizeof(text), "%s — %s", performer, small);
+            ui_min_marquee_set(&s_min.performer, text);
+        } else {
+            ui_min_marquee_set(&s_min.performer, performer[0] != '\0' ? performer : small);
+        }
+#else
+        ui_min_marquee_set(&s_min.performer, performer);
+        ui_min_marquee_set(&s_min.station, small);
+#endif
+    }
+
+    if (input->like != s_min.like_shown) {
+        s_min.like_shown = input->like;
+        if (input->like >= 0) {
+            lv_image_set_src(s_min.like, input->like == 2   ? &ui_feed_icon_heart_slash_16
+                                         : input->like == 1 ? &ui_feed_icon_heart_filled_16
+                                                            : &ui_feed_icon_heart_16);
+            lv_obj_set_style_image_recolor(
+                s_min.like,
+                lv_color_hex(input->like == 1 ? UI_MIN_COLOR_ACCENT : UI_MIN_COLOR_CAPTION), 0);
+        }
+        ui_min_set_hidden(s_min.like, input->like < 0);
+    }
+
+    ui_min_params_text(text, sizeof(text), input->codec, input->bitrate_kbps,
+                       input->sample_rate_hz, UI_MIN_PARAMS_LINES > 1);
+    ui_min_set_text(s_min.params, text);
+    snprintf(text, sizeof(text), "%u", (unsigned int)input->volume);
+    ui_min_set_text(s_min.volume, text);
+    ui_min_update_sound_out(input->sound_out);
+
+    ui_min_line_t line;
+    ui_min_line(&line, input->source, input->have_fill, input->fill, input->have_progress,
+                input->elapsed_s, input->total_s, input->fm_khz, input->language);
+    ui_min_update_line(&line);
+}
+
+void ui_minimal_tick(ui_text_scroll_mode_t mode, uint32_t now_ms)
+{
+    if (s_min.panel == NULL) return;
+    s_min.now_ms = now_ms;
+#if UI_MIN_TITLE_LINES == 1
+    ui_min_marquee_tick(&s_min.title, mode, now_ms);
+#endif
+    ui_min_marquee_tick(&s_min.performer, mode, now_ms);
+#if !UI_MIN_TRACK_ONE_LINE
+    ui_min_marquee_tick(&s_min.station, mode, now_ms);
+#endif
+}

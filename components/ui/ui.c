@@ -40,6 +40,7 @@
 #include "ui_quick_menu.h"
 #include "ui_station_dial.h"
 #include "ui_level_text.h"
+#include "ui_minimal.h"
 #include "ui_now_playing.h"
 #include "ui_radio_text.h"
 #include "ui_seek.h"
@@ -9043,6 +9044,7 @@ static void ui_scroll_tick(void)
     if (active == s_source_screen) {
         ui_scroller_tick(&s_source_title, mode, now);
         ui_scroller_tick(&s_source_detail, mode, now);
+        ui_minimal_tick(mode, now);
 #if UI_SRC_FM_TEXT_ROW
         if (s_fm_text.box != NULL) ui_scroller_tick(&s_fm_text, mode, now);
 #endif
@@ -9207,6 +9209,66 @@ static bool ui_network_lost_for_good(const player_snapshot_t *snapshot)
            (snapshot->active_source == AUDIO_SOURCE_INTERNET_RADIO ||
             snapshot->active_source == AUDIO_SOURCE_YANDEX ||
             snapshot->active_source == AUDIO_SOURCE_DLNA);
+}
+
+/* Hands the minimal player what the classic one was just given, read back
+ * where the classic screen already decided it: the now-playing lines from
+ * ui_update_radio_status(), the state line - retries, errors and all - from
+ * its label. Two derivations of one answer is what ui_now_playing.c exists to
+ * prevent. Only while the player is on show; the panel is on its screen. */
+static void ui_update_minimal(const player_snapshot_t *snapshot)
+{
+    if (!ui_minimal_active() || lv_screen_active() != s_source_screen) return;
+    const audio_source_t source = ui_player_state_source(&s_player_ui);
+
+    ui_minimal_input_t input = {
+        .source = source,
+        .language = s_device_settings.language,
+        .now = &s_now_playing,
+        .codec = snapshot->codec,
+        .bitrate_kbps = snapshot->bitrate_kbps,
+        .sample_rate_hz = snapshot->sample_rate_hz,
+        .volume = board_audio_volume(),
+        .fm_khz = snapshot->fm_khz,
+        .fm_stereo = snapshot->fm_stereo,
+        .fm_rds = snapshot->fm_rds,
+        .fm_signal = snapshot->fm_signal,
+        .wifi_bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid, snapshot->wifi_rssi_dbm),
+    };
+    input.sound_out = bt_link_output_connected()  ? UI_MIN_SOUND_BLUETOOTH
+                      : board_audio_spdif_active() ? UI_MIN_SOUND_SPDIF
+                                                   : UI_MIN_SOUND_LOCAL;
+    input.like = !snapshot->track_likeable  ? -1
+                 : snapshot->track_disliked ? 2
+                 : snapshot->track_liked    ? 1
+                                            : 0;
+    input.state = lv_obj_has_flag(s_source_status, LV_OBJ_FLAG_HIDDEN)
+                      ? ""
+                      : lv_label_get_text(s_source_status);
+
+    // The number is the station's, and the one just picked while the switch is pending.
+    if (source == AUDIO_SOURCE_INTERNET_RADIO) {
+        size_t pending_item_index;
+        input.index = ui_player_state_pending_item(&s_player_ui, &pending_item_index)
+                          ? pending_item_index
+                          : snapshot->active_item_index;
+        input.count = snapshot->item_count;
+    }
+
+    int hour = 0;
+    int minute = 0;
+    const bool have_time = device_clock_now(&hour, &minute);
+    char clock_text[8];
+    ui_status_clock_text(clock_text, sizeof(clock_text), have_time, hour, minute);
+    input.clock = clock_text;
+    char temperature[16] = "";
+    weather_report_t report;
+    if (weather_current(&report)) weather_temperature_text(temperature, sizeof(temperature), &report);
+    input.temperature = temperature;
+
+    input.have_fill = player_control_input_fill(&input.fill);
+    input.have_progress = player_control_track_progress(&input.elapsed_s, &input.total_s);
+    ui_minimal_update(&input);
 }
 
 static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
@@ -9473,6 +9535,7 @@ static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
         }
     }
     ui_update_radio_status(snapshot);
+    ui_update_minimal(snapshot);
 }
 
 /* Coming back to the phone's screen, which is a handover rather than a start:
@@ -11612,6 +11675,7 @@ esp_err_t ui_init(void)
     ui_create_settings_screen();
     ui_create_yandex_screen();
     ui_create_source_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) ui_minimal_create(s_source_screen);
     ui_create_station_list_screen();
     ui_create_screensaver();
     ui_create_weather_saver();

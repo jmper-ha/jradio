@@ -1,0 +1,88 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "lvgl.h"
+
+#include "audio_source.h"
+#include "device_language.h"
+#include "ui_minimal_view.h"
+#include "ui_now_playing.h"
+#include "ui_text_scroll.h"
+
+/* The minimal style's player: one frame for every source, drawn from what
+ * ui.c hands it and from nothing else.
+ *
+ * Built only when the style is chosen (the switch takes a restart), as one
+ * opaque panel over the classic player's screen rather than as a screen of its
+ * own. Everything in ui.c that asks whether the player is on show compares
+ * against that screen - the strip refresh, the marquees, the touch - and the
+ * panel leaves every one of those answers as it was. LVGL starts drawing from
+ * the topmost object that covers an area, so the classic objects under it are
+ * kept up to date but never drawn.
+ *
+ * What to show is gathered by ui.c, which owns the state it comes from - the
+ * station just picked while the switch is pending, the clock, the weather -
+ * and passed in whole; the decisions in it are ui_minimal_view.c's. */
+
+typedef enum {
+    UI_MIN_SOUND_LOCAL = 0,
+    UI_MIN_SOUND_BLUETOOTH,
+    UI_MIN_SOUND_SPDIF,
+} ui_min_sound_out_t;
+
+typedef struct {
+    audio_source_t source;
+    device_language_t language;
+    // The media server's name, for the DLNA label; NULL or empty for "DLNA".
+    const char *dlna_server;
+
+    // The status row's right end.
+    const char *clock;
+    // Empty while there is no weather to show.
+    const char *temperature;
+    uint8_t wifi_bars;
+
+    // The station's place in its list; a count of zero shows no number.
+    size_t index;
+    size_t count;
+    const ui_now_playing_t *now;
+    /* What the player is doing, when it is worth a line: connecting,
+     * reconnecting, failed. It takes the performer's row while it lasts. */
+    const char *state;
+    /* The track's mark, for a source that keeps one: -1 none, 0 not marked,
+     * 1 liked, 2 disliked - ui.c's own encoding. It stands where the number
+     * would, which a Yandex wave has no use for. */
+    int8_t like;
+
+    const char *codec;
+    uint16_t bitrate_kbps;
+    uint32_t sample_rate_hz;
+    uint8_t volume;
+    ui_min_sound_out_t sound_out;
+
+    bool have_fill;
+    uint8_t fill;
+    bool have_progress;
+    uint32_t elapsed_s;
+    uint32_t total_s;
+    uint32_t fm_khz;
+    // The tuner's reception, drawn where a stream has its parameters.
+    bool fm_stereo;
+    bool fm_rds;
+    uint8_t fm_signal;  // 0..PLAYER_FM_SIGNAL_BARS
+} ui_minimal_input_t;
+
+// Builds the panel on `screen`. Once, at start-up.
+void ui_minimal_create(lv_obj_t *screen);
+
+// Whether the panel exists - the style was chosen at this boot.
+bool ui_minimal_active(void);
+
+// Brings the panel in line with `input`; touches LVGL only where it changed.
+void ui_minimal_update(const ui_minimal_input_t *input);
+
+// Moves the marquees one frame. From the poll loop, like the classic ones.
+void ui_minimal_tick(ui_text_scroll_mode_t mode, uint32_t now_ms);

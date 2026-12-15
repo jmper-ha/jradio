@@ -89,3 +89,23 @@ size_t ui_min_fm_marks(uint32_t *khz, size_t capacity, bool narrow);
  * just over zero is not a lit floor. */
 void ui_min_spectrum_cells(const uint8_t *levels, size_t band_count, uint8_t *cells,
                            size_t columns, uint8_t rows);
+
+/* A reading held until a new value has lasted, for the tuner's marks.
+ *
+ * The chip's stereo flag and signal level flicker at the edge of reception -
+ * a station on the line between stereo and mono flips several times a
+ * second, and the bars climb and drop by one with it - which on the screen
+ * read as a fault rather than as a margin. A value is shown once it has been
+ * read without a break for `hold_ms`; going back to the shown one cancels the
+ * wait, so a reading that wobbles between two values stays on the first. The
+ * first reading is shown at once - there is nothing to wait out yet. Pure:
+ * the clock is passed in. */
+typedef struct {
+    bool started;
+    uint8_t shown;
+    uint8_t candidate;
+    uint32_t since_ms;
+} ui_min_steady_t;
+
+uint8_t ui_min_steady(ui_min_steady_t *steady, uint8_t value, uint32_t hold_ms, uint32_t now_ms);
+

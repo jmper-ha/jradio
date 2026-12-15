@@ -1013,9 +1013,15 @@ _Static_assert(UI_SRC_PAUSE_X >= 0 && UI_SRC_PAUSE_X + UI_SRC_PAUSE_SIZE <= TFT_
 #define UI_MIN_ARTIST_Y (UI_MIN_TRACK_Y + UI_MIN_BODY_LINE_H)
 #define UI_MIN_TEXT_END \
     (UI_MIN_TRACK_ONE_LINE ? UI_MIN_ARTIST_Y : UI_MIN_ARTIST_Y + UI_MIN_SMALL_LINE_H)
-// The tuner puts its frequency where the name goes, and the station's name under it.
+/* The tuner's frequency is its first and largest line whatever else it has
+ * (Ден, 2026-12-15): it is what the station is found by. The name and the
+ * radiotext follow it in the rows the performer and the station take
+ * elsewhere, moved down to sit under the digits. */
 #define UI_MIN_FREQ_Y UI_MIN_TITLE_Y
-#define UI_MIN_FREQ_END (UI_MIN_FREQ_Y + UI_MIN_FREQ_LINE_H + UI_MIN_SMALL_LINE_H)
+#define UI_MIN_FM_NAME_Y (UI_MIN_FREQ_Y + UI_MIN_FREQ_LINE_H)
+#define UI_MIN_FM_TEXT_Y (UI_MIN_FM_NAME_Y + UI_MIN_BODY_LINE_H)
+#define UI_MIN_FREQ_END \
+    (UI_MIN_TRACK_ONE_LINE ? UI_MIN_FM_TEXT_Y : UI_MIN_FM_TEXT_Y + UI_MIN_SMALL_LINE_H)
 
 #define UI_MIN_BAR_H 2
 #define UI_MIN_CAPTIONS_Y (TFT_HEIGHT - UI_MIN_PAD_BOTTOM - UI_MIN_CAPTION_LINE_H)

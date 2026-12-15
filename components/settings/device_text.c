@@ -110,6 +110,7 @@ static const device_text_entry_t k_text[DEVICE_TEXT_COUNT] = {
     [DEVICE_TEXT_MIN_SOURCE_BLUETOOTH] = {"BLUETOOTH", "BLUETOOTH"},
     [DEVICE_TEXT_MIN_SOURCE_BLUETOOTH_SHORT] = {"BT", "BT"},
     [DEVICE_TEXT_MIN_BUFFER] = {"буфер", "buffer"},
+    [DEVICE_TEXT_MIN_SIGNAL] = {"сигнал", "signal"},
     [DEVICE_TEXT_ROW_THEME] = {"Тема", "Theme"},
     [DEVICE_TEXT_THEME_STANDARD] = {"Стандарт", "Standard"},
     [DEVICE_TEXT_THEME_CONTRAST] = {"Контраст", "Contrast"},

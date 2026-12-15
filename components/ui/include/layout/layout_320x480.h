@@ -213,3 +213,24 @@
 #define UI_MIN_EMPH_PX 24
 #define UI_MIN_TITLE_PX 38
 #define UI_MIN_FREQ_PX 72
+
+/* The minimal style's frame on this shape, from the mockups (canvas boards
+ * of this size): the name on two lines and the stream parameters on two, the room a
+ * portrait panel has to spend. ui_layout.h stacks
+ * the rest from these and refuses to build if it does not fit. */
+#define UI_MIN_PAD_X 20
+#define UI_MIN_PAD_TOP 22
+#define UI_MIN_PAD_BOTTOM 22
+#define UI_MIN_GAP 10
+#define UI_MIN_INDEX_IN_STATUS 0
+#define UI_MIN_TITLE_LINES 2
+#define UI_MIN_TRACK_ONE_LINE 0
+#define UI_MIN_PARAMS_LINES 2
+#define UI_MIN_NARROW 0
+#define UI_MIN_SPECTRUM_COLS 32
+#define UI_MIN_SPECTRUM_ROWS 12
+#define UI_MIN_SPECTRUM_CELL_H 4
+#define UI_MIN_SPECTRUM_COL_GAP 2
+#define UI_MIN_BAR_GAP 6
+#define UI_MIN_LIST_ROW_H 44
+#define UI_MIN_LIST_PAD_BOTTOM 8

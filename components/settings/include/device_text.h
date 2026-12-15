@@ -120,6 +120,16 @@ typedef enum {
     DEVICE_TEXT_STYLE_STANDARD,
     DEVICE_TEXT_STYLE_MINIMAL,
     DEVICE_TEXT_STYLE_AFTER_RESTART,
+    /* The minimal style's status-row labels, in capitals as it draws them,
+     * and the shorter ones for a 240 px wide panel; and the word under its
+     * buffer line. */
+    DEVICE_TEXT_MIN_SOURCE_RADIO,
+    DEVICE_TEXT_MIN_SOURCE_RADIO_SHORT,
+    DEVICE_TEXT_MIN_SOURCE_YANDEX,
+    DEVICE_TEXT_MIN_SOURCE_YANDEX_SHORT,
+    DEVICE_TEXT_MIN_SOURCE_BLUETOOTH,
+    DEVICE_TEXT_MIN_SOURCE_BLUETOOTH_SHORT,
+    DEVICE_TEXT_MIN_BUFFER,
     DEVICE_TEXT_ROW_THEME,
     DEVICE_TEXT_THEME_STANDARD,
     DEVICE_TEXT_THEME_CONTRAST,

@@ -815,6 +815,8 @@ static bool s_autoplay_volume_has_file;
 /* A source key that came while the controller was still busy with the last
  * command - see ui_remote_source_poll(). AUDIO_SOURCE_NONE otherwise. */
 static audio_source_t s_remote_source_waiting = AUDIO_SOURCE_NONE;
+// Whether that key is the web page's source tab rather than a key in the room.
+static bool s_remote_source_from_web;
 /* The source that played before the one playing now, for the remote's Back;
  * and the last one seen playing, which it is worked out from. Not saved: a
  * restart begins a new evening. */
@@ -8316,7 +8318,7 @@ static bool ui_volume_resume_file(audio_source_t source, char *out, size_t size)
         out, size);
 }
 
-static void ui_remote_open_source(audio_source_t source)
+static void ui_remote_open_source(audio_source_t source, bool from_web)
 {
     /* A newer key replaces a resume still under way: left armed, the drive's
      * resume finished after the card's key and the drive came up instead
@@ -8338,6 +8340,21 @@ static void ui_remote_open_source(audio_source_t source)
     if (!resume || (network && !snapshot.wifi_connected) ||
         snapshot.active_source == source) {
         ui_show_source();
+        /* The rotor never played has no wave to resume, and its list opens on
+         * this screen alone: the source is chosen by starting a wave there.
+         * From the web page that left the radio the source and the browser
+         * on its stations, the tab seemingly dead (forum, 2026-12-16). The
+         * page lists the waves of the source that is selected, so it is
+         * selected here, as the page's own row click would. */
+        if (from_web && source == AUDIO_SOURCE_YANDEX && snapshot.active_source != source &&
+            yandex_auth_is_authorized()) {
+            const player_command_t command = {
+                .kind = PLAYER_COMMAND_SELECT_SOURCE,
+                .source = AUDIO_SOURCE_YANDEX,
+                .item_index = PLAYER_ITEM_NONE,
+            };
+            (void)ui_submit_player_command(&command);
+        }
         return;
     }
     ESP_LOGI(TAG, "remote: resuming source %d", (int)source);
@@ -8368,11 +8385,16 @@ static void ui_remote_source_poll(void)
 {
     const int requested =
         atomic_exchange_explicit(&s_web_source_request, AUDIO_SOURCE_NONE, memory_order_acq_rel);
-    if (requested != AUDIO_SOURCE_NONE) s_remote_source_waiting = (audio_source_t)requested;
+    if (requested != AUDIO_SOURCE_NONE) {
+        s_remote_source_waiting = (audio_source_t)requested;
+        s_remote_source_from_web = true;
+    }
     if (s_remote_source_waiting == AUDIO_SOURCE_NONE) return;
     if (ui_player_state_is_pending(&s_player_ui)) return;
     const audio_source_t source = s_remote_source_waiting;
+    const bool from_web = s_remote_source_from_web;
     s_remote_source_waiting = AUDIO_SOURCE_NONE;
+    s_remote_source_from_web = false;
     /* Through the home screen's own path, which is what knows whether the
      * source is on this board, has its network, and how it opens. A source
      * not on the menu is a key that does nothing, quietly. */
@@ -8382,7 +8404,7 @@ static void ui_remote_source_poll(void)
         ESP_LOGW(TAG, "remote: Bluetooth key, but the module does not answer on its UART");
         return;
     }
-    if (ui_menu_select_source(&s_menu, source)) ui_remote_open_source(source);
+    if (ui_menu_select_source(&s_menu, source)) ui_remote_open_source(source, from_web);
 }
 
 /* The keys a remote has and the case does not. True when the action was one
@@ -8448,6 +8470,7 @@ static bool ui_handle_remote_action(board_input_action_t action)
         // Nothing before this one yet: a key that does nothing, quietly.
         if (s_previous_source != AUDIO_SOURCE_NONE) {
             s_remote_source_waiting = s_previous_source;
+            s_remote_source_from_web = false;
             ui_remote_source_poll();
         }
         return true;
@@ -8456,6 +8479,7 @@ static bool ui_handle_remote_action(board_input_action_t action)
     if (source != AUDIO_SOURCE_NONE) {
         // Now if the controller is free, else as soon as it is.
         s_remote_source_waiting = source;
+        s_remote_source_from_web = false;
         ui_remote_source_poll();
         return true;
     }
@@ -9321,6 +9345,7 @@ static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
     if (dlna_back_to != AUDIO_SOURCE_NONE) {
         // The way its own key would start it: its place, not its list.
         s_remote_source_waiting = dlna_back_to;
+        s_remote_source_from_web = false;
         ui_remote_source_poll();
     }
 
@@ -11065,6 +11090,7 @@ static void ui_touch_poll(void)
                 /* A frame is the remote's key for its source: the same queue,
                  * so it resumes what that source last played the same way. */
                 s_remote_source_waiting = ui_source_row_at(event.x, event.y);
+                s_remote_source_from_web = false;
 #endif
             } else if (ui_touch_player_tap_toggles(event.x, event.y, TFT_WIDTH, TFT_HEIGHT)) {
                 ui_toggle_playback();

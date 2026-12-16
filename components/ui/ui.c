@@ -4216,11 +4216,20 @@ static void ui_update_min_stations(int window_top, size_t cursor_row)
     /* The source in the style's capitals, then what the classic heading says
      * about where in it the list is - the folder, the server's container -
      * or, for a numbered list, how long it is. */
+    /* What the classic screen says in place of a list - no drive, no server -
+     * takes the rows' place here too, under the source it is about. */
+    const char *notice = lv_label_get_text(s_station_list_notice);
+    const bool noticed = notice != NULL && notice[0] != '\0';
+    ui_min_list_set_message(&s_min_stations, noticed ? notice : NULL);
     char title[96];
-    ui_min_source_label(title, sizeof(title), ui_player_state_source(&s_player_ui), NULL,
-                        UI_MIN_NARROW, s_device_settings.language);
+    ui_min_source_label(title, sizeof(title),
+                        s_files_unavailable ? s_files_unavailable_source
+                                            : ui_player_state_source(&s_player_ui),
+                        NULL, UI_MIN_NARROW, s_device_settings.language);
     const size_t used = strlen(title);
-    if (numbered) {
+    if (noticed || s_files_unavailable) {
+        // The source alone: a count or a folder of nothing says nothing.
+    } else if (numbered) {
         snprintf(title + used, sizeof(title) - used, "  ·  %u", (unsigned)count);
     } else {
         const char *heading = lv_label_get_text(s_station_list_title);
@@ -12087,9 +12096,6 @@ esp_err_t ui_init(void)
     ui_create_station_list_screen();
     if (s_built_style == DEVICE_STYLE_MINIMAL) {
         ui_min_list_create(&s_min_stations, s_station_list_screen);
-        // What the list says when there is nothing to list - no drive, no server.
-        lv_obj_move_foreground(s_station_list_notice_icon);
-        lv_obj_move_foreground(s_station_list_notice);
     }
     ui_create_screensaver();
     ui_create_weather_saver();

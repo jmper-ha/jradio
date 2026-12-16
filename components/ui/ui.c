@@ -698,6 +698,8 @@ static ui_min_list_t s_min_stations;
 static ui_min_list_t s_min_yandex;
 // The settings', stopping above the notice line and the address band.
 static ui_min_list_t s_min_settings;
+// The address band's cursor stripe, built only in that style.
+static lv_obj_t *s_settings_band_stripe;
 static lv_obj_t *s_station_list_progress;
 /* A scrollbar over the right end of the rows, for a finger: a folder of a few
  * hundred files is a long way to push a row at a time (Ден, 2026-12-10). Only
@@ -4973,6 +4975,50 @@ static void ui_apply_qr(const char *payload, bool available, const char *caption
     snprintf(s_qr_shown, sizeof(s_qr_shown), "%s", payload);
 }
 
+#define UI_SET_MIN_COLOR_BAND_SELECTED 0x161615U
+#define UI_SET_MIN_COLOR_ADDRESS 0xc8c8c4U
+#define UI_SET_MIN_COLOR_HINT 0x8a8a86U
+
+/* The address band, the notice over it and the QR cover in the minimal style:
+ * the same objects, the band ruled off from the list above instead of a strip
+ * of its own colour, and its cursor the lists' - a darker ground and the
+ * accent stripe. The code's card stays white: a phone reads dark on light. */
+static void ui_settings_restyle_minimal(void)
+{
+    lv_obj_set_style_text_font(s_settings_notice, UI_MIN_FONT_BODY, 0);
+    lv_obj_set_style_text_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_x(s_settings_notice, UI_MIN_PAD_X);
+    lv_obj_set_width(s_settings_notice, UI_MIN_W);
+
+    lv_obj_set_style_bg_color(s_settings_web_band, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_border_side(s_settings_web_band, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(s_settings_web_band, 1, 0);
+    lv_obj_set_style_border_color(s_settings_web_band, lv_color_hex(UI_MIN_COLOR_RULE), 0);
+    lv_obj_set_style_border_opa(s_settings_web_band, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_font(s_settings_web_address, UI_MIN_FONT_BODY, 0);
+    lv_obj_set_pos(s_settings_web_address, UI_MIN_PAD_X,
+                   (UI_SET_BAND_H - UI_MIN_BODY_LINE_H) / 2);
+    lv_obj_set_height(s_settings_web_address, UI_MIN_BODY_LINE_H);
+    lv_obj_set_style_text_font(s_settings_web_hint, UI_MIN_FONT_CAPTION, 0);
+    lv_obj_set_style_text_letter_space(s_settings_web_hint, 1, 0);
+    lv_obj_align(s_settings_web_hint, LV_ALIGN_RIGHT_MID, -UI_MIN_PAD_X, 0);
+    // The cursor's stripe, as on the rows above; shown only when the band has it.
+    s_settings_band_stripe = lv_obj_create(s_settings_web_band);
+    lv_obj_remove_style_all(s_settings_band_stripe);
+    lv_obj_set_pos(s_settings_band_stripe, 0, UI_SET_BAND_H / 5);
+    lv_obj_set_size(s_settings_band_stripe, 3, UI_SET_BAND_H - 2 * (UI_SET_BAND_H / 5));
+    lv_obj_set_style_bg_color(s_settings_band_stripe, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_opa(s_settings_band_stripe, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_settings_band_stripe, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_set_style_bg_color(s_qr_overlay, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_text_font(s_qr_caption, UI_MIN_FONT_BODY, 0);
+    lv_obj_set_style_text_color(s_qr_caption, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    lv_obj_set_style_text_font(s_qr_back, UI_MIN_FONT_CAPTION, 0);
+    lv_obj_set_style_text_color(s_qr_back, lv_color_hex(UI_SET_MIN_COLOR_HINT), 0);
+}
+
 static void ui_update_settings_web_band(void)
 {
     const wifi_provisioning_status_t status = wifi_provisioning_status();
@@ -4993,8 +5039,10 @@ static void ui_update_settings_web_band(void)
      * the 320x170 module 2026-10-31). The name is the one thing a visitor
      * cannot learn anywhere else, so the line takes the whole band and the
      * hint gives way; the press still brings the code up. */
+    const bool minimal = s_settings_band_stripe != NULL;
     lv_point_t text_size;
-    lv_text_get_size(&text_size, text, UI_FONT_BODY, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&text_size, text, minimal ? UI_MIN_FONT_BODY : UI_FONT_BODY, 0, 0,
+                     LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const bool whole_band = !mounted || text_size.x > UI_SET_BAND_ADDRESS_W;
     lv_obj_set_width(s_settings_web_address,
                      whole_band ? TFT_WIDTH - 2 * UI_SET_BAND_PAD : UI_SET_BAND_ADDRESS_W);
@@ -5019,6 +5067,19 @@ static void ui_update_settings_web_band(void)
      * can see. */
     const bool selected =
         ui_settings_model_selected(&s_settings_model) == UI_SETTINGS_ROW_ADDRESS_BAND;
+    if (minimal) {
+        ui_set_bg_color_if_changed(s_settings_web_band, selected ? UI_SET_MIN_COLOR_BAND_SELECTED
+                                                                 : UI_MIN_COLOR_GROUND);
+        ui_min_set_hidden(s_settings_band_stripe, !selected);
+        ui_set_text_color_if_changed(s_settings_web_address,
+                                     selected  ? UI_MIN_COLOR_TEXT
+                                     : mounted ? UI_SET_MIN_COLOR_ADDRESS
+                                               : UI_MIN_COLOR_ACCENT);
+        ui_set_text_color_if_changed(s_settings_web_hint,
+                                     selected ? UI_MIN_COLOR_ACCENT : UI_SET_MIN_COLOR_HINT);
+        ui_apply_qr(payload, available, text);
+        return;
+    }
     ui_set_bg_color_if_changed(s_settings_web_band,
                                selected ? ui_hex(UI_ROLE_CURSOR) : ui_hex(UI_ROLE_STRIP));
     ui_set_text_color_if_changed(s_settings_web_address,
@@ -12141,8 +12202,9 @@ esp_err_t ui_init(void)
         ui_min_list_create_rows(&s_min_settings, s_settings_screen,
                                 (size_t)((UI_SET_BAND_Y - UI_SET_NOTICE_H - UI_MIN_LIST_Y) /
                                          UI_MIN_LIST_ROW_H));
-        /* What stays drawn the classic way, over the panel: the line a refused
-         * change is explained on, the address band, and the two covers. */
+        /* Over the panel: the line a refused change is explained on, the
+         * address band and the two covers, the first three dressed for it. */
+        ui_settings_restyle_minimal();
         lv_obj_move_foreground(s_settings_notice);
         lv_obj_move_foreground(s_settings_web_band);
         lv_obj_move_foreground(s_qr_overlay);

@@ -41,6 +41,7 @@
 #include "ui_station_dial.h"
 #include "ui_level_text.h"
 #include "ui_minimal.h"
+#include "ui_minimal_feed.h"
 #include "ui_minimal_list.h"
 #include "ui_now_playing.h"
 #include "ui_radio_text.h"
@@ -3637,6 +3638,45 @@ static bool ui_home_screen_exists(void)
         ui_menu_visible_count(ui_menu_visible_mask(&s_menu)));
 }
 
+/* The minimal feed, from the same model as the classic carousel, three slots
+ * on every panel. */
+static void ui_update_min_feed(void)
+{
+    if (!ui_min_feed_active()) return;
+    const ui_menu_visible_mask_t shown = ui_feed_model_visible_mask(&s_feed_model);
+    ui_min_feed_input_t input = {
+        .title = ui_text(DEVICE_TEXT_MIN_MENU),
+        .dots = ui_menu_visible_count(shown),
+        .lit = ui_feed_model_lit_dot(&s_feed_model),
+    };
+    for (unsigned slot = 0; slot < UI_MIN_FEED_SLOTS; ++slot) {
+        const ui_feed_item_t item =
+            ui_feed_model_item_in_slot(&s_feed_model, slot, UI_MIN_FEED_SLOTS);
+        input.items[slot] = item;
+        input.enabled[slot] =
+            ui_menu_item_is_enabled((ui_menu_item_t)item, shown, s_last_wifi_connected);
+        input.names[slot] = ui_feed_item_title(item);
+    }
+    const audio_source_t source = ui_menu_item_source((ui_menu_item_t)input.items[1]);
+    if (source != AUDIO_SOURCE_NONE && source == s_min_menu_playing) {
+        input.playing = ui_text(DEVICE_TEXT_MIN_PLAYING);
+    }
+    // What plays, whichever tile is in the middle: the performer and the song.
+    char now[sizeof(s_now_playing.artist) + sizeof(s_now_playing.title) + 8];
+    now[0] = '\0';
+    if (s_min_menu_playing != AUDIO_SOURCE_NONE) {
+        const char *song = s_now_playing.title[0] != '\0' ? s_now_playing.title
+                                                          : s_now_playing.heading;
+        if (s_now_playing.artist[0] != '\0' && song[0] != '\0') {
+            snprintf(now, sizeof(now), "%s \u2014 %s", s_now_playing.artist, song);
+        } else {
+            snprintf(now, sizeof(now), "%s", song);
+        }
+    }
+    input.now = now;
+    ui_min_feed_update(&input);
+}
+
 static void ui_update_feed_screen(void)
 {
     const ui_feed_item_t selected = ui_feed_model_selected(&s_feed_model);
@@ -3728,6 +3768,7 @@ static void ui_update_feed_screen(void)
                                                                  : ui_hex(UI_ROLE_FEED_DOT)), 0);
     }
     lv_label_set_text(s_feed_title, ui_feed_item_title(selected));
+    ui_update_min_feed();
 }
 
 static void ui_create_feed_screen(void)
@@ -5717,8 +5758,16 @@ static void ui_update_yandex(void)
      * the line belongs to the rule and the bar, the way it does on the other
      * two lists - so nothing is said there unless something went wrong. */
     const bool list = view.mode == UI_YANDEX_MODE_LIST;
-    // The code to link the account and the messages stay as they are drawn.
-    ui_min_list_set_shown(&s_min_yandex, list);
+    /* The code to link the account stays as it is drawn; a sentence with
+     * nothing to list under it - loading, no network - takes the rows' place. */
+    ui_min_list_set_shown(&s_min_yandex, view.mode != UI_YANDEX_MODE_PAIRING);
+    if (ui_min_list_active(&s_min_yandex)) {
+        char title[64];
+        ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_NARROW,
+                            s_device_settings.language);
+        ui_min_list_set_title(&s_min_yandex, title);
+        ui_min_list_set_message(&s_min_yandex, message ? view.status : NULL);
+    }
     ui_set_label_text_if_changed(s_yandex_hint, notice_live ? s_yandex_notice
                                                 : list      ? ""
                                                             : view.hint);
@@ -11030,18 +11079,25 @@ static void ui_touch_drag(ui_touch_target_t target, const ui_touch_event_t *even
     }
 }
 
+// A slot's icon on the feed in view: the minimal one has three of them.
+static lv_obj_t *ui_touch_feed_icon(int slot)
+{
+    return ui_min_feed_active() ? ui_min_feed_slot((size_t)slot) : s_feed_icons[slot];
+}
+
 static void ui_touch_tap_feed(int x, int y)
 {
-    const int middle = UI_FEED_SLOTS / 2;
+    const int slots = ui_min_feed_active() ? UI_MIN_FEED_SLOTS : UI_FEED_SLOTS;
+    const int middle = slots / 2;
     lv_area_t tile;
-    lv_obj_get_coords(s_feed_icons[middle], &tile);
+    lv_obj_get_coords(ui_touch_feed_icon(middle), &tile);
     if (y < tile.y1 || y > tile.y2) return;
     // The slot whose icon's centre is nearest: halfway between two is the border.
     int nearest = middle;
     int nearest_distance = -1;
-    for (int slot = 0; slot < UI_FEED_SLOTS; ++slot) {
+    for (int slot = 0; slot < slots; ++slot) {
         lv_area_t icon;
-        lv_obj_get_coords(s_feed_icons[slot], &icon);
+        lv_obj_get_coords(ui_touch_feed_icon(slot), &icon);
         const int dx = x - (icon.x1 + icon.x2) / 2;
         const int distance = dx < 0 ? -dx : dx;
         if (nearest_distance < 0 || distance < nearest_distance) {
@@ -11659,6 +11715,17 @@ static void ui_task(void *arg)
                     &snapshot, clock_text, sizeof(clock_text), temperature, sizeof(temperature));
                 ui_min_list_update_status(min_list, &status);
             }
+            if (active == s_feed_screen && ui_min_feed_active()) {
+                char clock_text[8];
+                char temperature[16];
+                const ui_minimal_status_t status = ui_minimal_status_now(
+                    &snapshot, clock_text, sizeof(clock_text), temperature, sizeof(temperature));
+                ui_min_feed_update_status(&status);
+                s_min_menu_playing = ui_playback_running(&snapshot) ? snapshot.active_source
+                                                                    : AUDIO_SOURCE_NONE;
+                // Every pass: the song at the bottom changes without a key.
+                ui_update_min_feed();
+            }
             if (active == s_menu_screen && ui_min_list_active(&s_min_menu)) {
                 char clock_text[8];
                 char temperature[16];
@@ -11991,6 +12058,11 @@ esp_err_t ui_init(void)
         ui_update_menu_highlight();
     }
     ui_create_feed_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_feed_create(s_feed_screen);
+        lv_obj_move_foreground(s_feed_notice);
+        ui_update_min_feed();
+    }
     ui_create_settings_screen();
     if (s_built_style == DEVICE_STYLE_MINIMAL) {
         ui_min_list_create_rows(&s_min_settings, s_settings_screen,

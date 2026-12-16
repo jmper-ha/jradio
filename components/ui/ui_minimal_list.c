@@ -90,6 +90,15 @@ void ui_min_list_create_rows(ui_min_list_t *list, lv_obj_t *screen, size_t rows)
                                    UI_MIN_COLOR_ACCENT);
     lv_obj_add_flag(list->stripe, LV_OBJ_FLAG_HIDDEN);
 
+    list->message_box = ui_min_fill_box(list->panel, 0, UI_MIN_LIST_Y, TFT_WIDTH,
+                                        TFT_HEIGHT - UI_MIN_LIST_Y, UI_MIN_COLOR_GROUND);
+    list->message = ui_min_label(list->message_box, UI_MIN_FONT_BODY, UI_MIN_COLOR_ROW_TEXT);
+    lv_label_set_long_mode(list->message, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(list->message, UI_MIN_W);
+    lv_obj_set_style_text_align(list->message, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(list->message, LV_ALIGN_CENTER, 0, -UI_MIN_LIST_ROW_H / 2);
+    lv_obj_add_flag(list->message_box, LV_OBJ_FLAG_HIDDEN);
+
     list->track = ui_min_fill_box(list->panel, UI_MIN_LIST_BAR_X, UI_MIN_LIST_Y, UI_MIN_LIST_BAR_W,
                                   ui_min_list_h(list), UI_MIN_COLOR_TRACK);
     list->thumb = ui_min_fill_box(list->track, 0, 0, UI_MIN_LIST_BAR_W, ui_min_list_h(list),
@@ -106,6 +115,17 @@ void ui_min_list_set_shown(ui_min_list_t *list, bool shown)
 {
     if (!ui_min_list_active(list)) return;
     ui_min_set_hidden(list->panel, !shown);
+}
+
+void ui_min_list_set_message(ui_min_list_t *list, const char *text)
+{
+    if (!ui_min_list_active(list)) return;
+    const bool shown = text != NULL && text[0] != '\0';
+    if (shown) ui_min_set_text(list->message, text);
+    ui_min_set_hidden(list->message_box, !shown);
+    // Over the bar too, which belongs to the rows it stands beside.
+    if (shown) ui_min_set_hidden(list->track, true);
+    if (shown) list->scroll_total = 0U;
 }
 
 void ui_min_list_set_title(ui_min_list_t *list, const char *title)

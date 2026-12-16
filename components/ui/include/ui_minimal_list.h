@@ -71,6 +71,9 @@ typedef struct {
     bool values[UI_MIN_LIST_ROWS_MAX];
     size_t row_count;
     lv_obj_t *stripe;
+    // A sentence in place of the rows, when there is nothing to list yet.
+    lv_obj_t *message_box;
+    lv_obj_t *message;
     lv_obj_t *track;
     lv_obj_t *thumb;
     size_t scroll_top;
@@ -96,6 +99,10 @@ bool ui_min_list_active(const ui_min_list_t *list);
 /* Puts the panel up or takes it down, for a screen that is a list only some
  * of the time - Yandex shows a code to link the account in the same place. */
 void ui_min_list_set_shown(ui_min_list_t *list, bool shown);
+
+/* Puts a sentence in place of the rows - "loading the stations" - or, with
+ * NULL or "", takes it away and shows the rows again. */
+void ui_min_list_set_message(ui_min_list_t *list, const char *text);
 
 // The screen's name, in the status row; in capitals, as the style writes it.
 void ui_min_list_set_title(ui_min_list_t *list, const char *title);

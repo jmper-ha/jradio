@@ -695,6 +695,8 @@ static audio_source_t s_min_menu_playing;
 static ui_min_list_t s_min_stations;
 // The Yandex waves', up only while that screen is a list rather than a code.
 static ui_min_list_t s_min_yandex;
+// The settings', stopping above the notice line and the address band.
+static ui_min_list_t s_min_settings;
 static lv_obj_t *s_station_list_progress;
 /* A scrollbar over the right end of the rows, for a finger: a folder of a few
  * hundred files is a long way to push a row at a time (Ден, 2026-12-10). Only
@@ -4992,6 +4994,68 @@ static void ui_show_qr(void)
     ui_update_settings_web_band();
 }
 
+/* How many rows the settings show: the window, the touch and the drawing all
+ * have to count the same. */
+static size_t ui_settings_rows(void)
+{
+    return ui_min_list_active(&s_min_settings) ? ui_min_list_rows(&s_min_settings)
+                                               : (size_t)UI_SETTINGS_MAX_ROWS;
+}
+
+/* The minimal settings row, from the classic row's text: "  Label: value"
+ * splits into the name and the value, and the value the knob owns - "<+4>" -
+ * gets the style's single guillemets. A heading carries its open/closed mark
+ * in the lead column, and the fields stand in that column's place, so the
+ * names under a heading line up with it. */
+static void ui_update_min_settings(size_t window_top, ui_settings_row_id_t selected,
+                                   size_t row_count)
+{
+    if (!ui_min_list_active(&s_min_settings)) return;
+    ui_min_list_set_title(&s_min_settings, ui_text(DEVICE_TEXT_SETTINGS));
+    const size_t rows = ui_min_list_rows(&s_min_settings);
+    for (size_t row = 0; row < rows; ++row) {
+        const size_t model_row = window_top + row;
+        if (model_row >= row_count) {
+            ui_min_list_set_row(&s_min_settings, row, &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
+            continue;
+        }
+        const ui_settings_row_t item = ui_settings_model_row_at(&s_settings_model, model_row);
+        char text[96];
+        ui_settings_row_text(&item, text, sizeof(text));
+        const char *label = text;
+        while (*label == ' ') ++label;
+        char value[48];
+        bool has_value = false;
+        char *colon = strstr(text, ": ");
+        if (colon != NULL && item.kind != UI_SETTINGS_ROW_GROUP) {
+            *colon = '\0';
+            const char *shown = colon + 2;
+            const size_t length = strlen(shown);
+            if (length >= 2U && shown[0] == '<' && shown[length - 1U] == '>') {
+                snprintf(value, sizeof(value), "\u2039 %.*s \u203a", (int)(length - 2U),
+                         shown + 1);
+            } else {
+                snprintf(value, sizeof(value), "%s", shown);
+            }
+            has_value = true;
+        }
+        const bool is_group = item.kind == UI_SETTINGS_ROW_GROUP;
+        const ui_min_row_t content = {
+            .state = item.id == selected ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_NORMAL,
+            .text = label,
+            .value = has_value ? value : NULL,
+            .number = is_group ? NULL : "",
+            .mark = is_group ? (ui_settings_model_is_expanded(&s_settings_model, item.group)
+                                    ? LV_SYMBOL_DOWN
+                                    : LV_SYMBOL_RIGHT)
+                             : NULL,
+        };
+        ui_min_list_set_row(&s_min_settings, row, &content);
+    }
+    ui_min_list_set_scroll(&s_min_settings, s_settings_model.cursor,
+                           row_count);
+}
+
 static void ui_update_settings(void)
 {
     if (!s_settings_open) return;
@@ -5003,7 +5067,7 @@ static void ui_update_settings(void)
     const size_t row_count = ui_settings_model_row_count(&s_settings_model);
     const ui_settings_row_id_t selected = ui_settings_model_selected(&s_settings_model);
     const size_t window_top = ui_settings_model_window_top(&s_settings_model,
-                                                           UI_SETTINGS_MAX_ROWS);
+                                                           ui_settings_rows());
     bool switch_used[UI_SETTINGS_SWITCH_COUNT] = {false};
     /* Arrows rather than a scroll bar: the rows already reach both edges, and
      * the one thing the user needs to know is that the list continues. */
@@ -5012,7 +5076,7 @@ static void ui_update_settings(void)
                                                                                      : "");
     ui_set_label_text_if_changed(s_settings_more_below,
                                  ui_settings_model_has_rows_below(&s_settings_model,
-                                                                  UI_SETTINGS_MAX_ROWS)
+                                                                  ui_settings_rows())
                                      ? LV_SYMBOL_DOWN
                                      : "");
     bool shown[UI_SETTINGS_MAX_ROWS] = {false};
@@ -5122,6 +5186,7 @@ static void ui_update_settings(void)
         s_settings_divider_colour[row] = colour;
         lv_obj_set_style_bg_color(s_settings_decor.dividers[row], lv_color_hex(colour), 0);
     }
+    ui_update_min_settings(window_top, selected, row_count);
 }
 
 /* Applies the two flip settings and repaints everything.
@@ -9208,6 +9273,8 @@ static void ui_scroll_tick(void)
             ui_scroller_tick(&s_yandex_rows[row], mode, now);
         }
         ui_min_list_tick(&s_min_yandex, mode, now);
+    } else if (active == s_settings_screen) {
+        ui_min_list_tick(&s_min_settings, mode, now);
     }
 }
 
@@ -10577,6 +10644,10 @@ static ui_touch_rows_t ui_touch_menu_rows(void)
 
 static ui_touch_rows_t ui_touch_settings_rows(void)
 {
+    if (ui_min_list_active(&s_min_settings)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_settings, 0),
+                             ui_min_list_row(&s_min_settings, 1));
+    }
     return ui_touch_rows(s_settings_rows[0], s_settings_rows[1]);
 }
 
@@ -10721,7 +10792,7 @@ static void ui_touch_settings_value(int steps)
     if (!ui_settings_model_is_editing(&s_settings_model)) {
         const ui_touch_rows_t rows = ui_touch_settings_rows();
         const int row = ui_touch_row_at(s_touch.start_y, rows.first_y, rows.pitch,
-                                        (int)UI_SETTINGS_MAX_ROWS);
+                                        (int)ui_settings_rows());
         if (row < 0) return;
         const size_t target = s_settings_model.window_top + (size_t)row;
         if (!ui_settings_row_is_number(ui_settings_model_row_at(&s_settings_model, target).id)) {
@@ -10749,9 +10820,9 @@ static int ui_touch_settings_arrow(int x, int y)
     if (y < rows.first_y + 2 * rows.pitch && ui_settings_model_has_rows_above(&s_settings_model)) {
         return -1;
     }
-    const int end = rows.first_y + (int)UI_SETTINGS_MAX_ROWS * rows.pitch;
+    const int end = rows.first_y + (int)ui_settings_rows() * rows.pitch;
     if (y >= end - 2 * rows.pitch && y < end &&
-        ui_settings_model_has_rows_below(&s_settings_model, UI_SETTINGS_MAX_ROWS)) {
+        ui_settings_model_has_rows_below(&s_settings_model, ui_settings_rows())) {
         return 1;
     }
     return 0;
@@ -10760,7 +10831,7 @@ static int ui_touch_settings_arrow(int x, int y)
 static void ui_touch_arrow_step(uint32_t now_ms)
 {
     s_touch_arrow_ms = now_ms;
-    if (ui_settings_model_scroll(&s_settings_model, s_touch_arrow, UI_SETTINGS_MAX_ROWS) ==
+    if (ui_settings_model_scroll(&s_settings_model, s_touch_arrow, ui_settings_rows()) ==
         UI_SETTINGS_MODEL_CHANGED) {
         ui_update_settings();
     }
@@ -11032,7 +11103,7 @@ static void ui_touch_tap_settings(int y)
         return;
     }
     const ui_touch_rows_t rows = ui_touch_settings_rows();
-    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)UI_SETTINGS_MAX_ROWS);
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)ui_settings_rows());
     if (row < 0) return;
     const size_t target = s_settings_model.window_top + (size_t)row;
     if (target >= ui_settings_model_row_count(&s_settings_model)) return;
@@ -11579,6 +11650,7 @@ static void ui_task(void *arg)
             ui_status_strip_update(strip, &snapshot);
             ui_min_list_t *min_list = active == s_station_list_screen ? &s_min_stations
                                       : active == s_yandex_screen       ? &s_min_yandex
+                                      : active == s_settings_screen     ? &s_min_settings
                                                                         : NULL;
             if (ui_min_list_active(min_list)) {
                 char clock_text[8];
@@ -11920,6 +11992,17 @@ esp_err_t ui_init(void)
     }
     ui_create_feed_screen();
     ui_create_settings_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create_rows(&s_min_settings, s_settings_screen,
+                                (size_t)((UI_SET_BAND_Y - UI_SET_NOTICE_H - UI_MIN_LIST_Y) /
+                                         UI_MIN_LIST_ROW_H));
+        /* What stays drawn the classic way, over the panel: the line a refused
+         * change is explained on, the address band, and the two covers. */
+        lv_obj_move_foreground(s_settings_notice);
+        lv_obj_move_foreground(s_settings_web_band);
+        lv_obj_move_foreground(s_qr_overlay);
+        lv_obj_move_foreground(s_about_overlay);
+    }
     ui_create_yandex_screen();
     if (s_built_style == DEVICE_STYLE_MINIMAL) {
         ui_min_list_create(&s_min_yandex, s_yandex_screen);

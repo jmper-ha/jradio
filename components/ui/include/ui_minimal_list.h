@@ -44,6 +44,9 @@ typedef struct {
     const char *text;
     // At the right, in the accent and in capitals: "ИГРАЕТ". NULL for none.
     const char *note;
+    /* Or a setting's value there instead, in the accent in the row's own
+     * face - a value is read, not glanced at like a note. */
+    const char *value;
     // The lead, one or the other: a number in grey, or an LVGL symbol glyph.
     const char *number;
     const char *mark;
@@ -64,6 +67,9 @@ typedef struct {
     ui_min_row_state_t states[UI_MIN_LIST_ROWS_MAX];
     // The lead's kind last drawn per row: 0 none, 1 number, 2 mark.
     uint8_t lead_kinds[UI_MIN_LIST_ROWS_MAX];
+    // Whether a row's right end holds a value rather than a note.
+    bool values[UI_MIN_LIST_ROWS_MAX];
+    size_t row_count;
     lv_obj_t *stripe;
     lv_obj_t *track;
     lv_obj_t *thumb;
@@ -76,6 +82,13 @@ typedef struct {
 } ui_min_list_t;
 
 void ui_min_list_create(ui_min_list_t *list, lv_obj_t *screen);
+
+/* With fewer rows than fit, for a screen that keeps a line of its own under
+ * them - the settings' address band. */
+void ui_min_list_create_rows(ui_min_list_t *list, lv_obj_t *screen, size_t rows);
+
+// How many rows the list was built with.
+size_t ui_min_list_rows(const ui_min_list_t *list);
 
 // Whether the list was built - the minimal style was chosen at this boot.
 bool ui_min_list_active(const ui_min_list_t *list);

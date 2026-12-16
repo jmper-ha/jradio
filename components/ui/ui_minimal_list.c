@@ -15,7 +15,6 @@
 /* The scroll bar in the right margin, clear of the rows' notes. */
 #define UI_MIN_LIST_BAR_W 2
 #define UI_MIN_LIST_BAR_X (TFT_WIDTH - UI_MIN_PAD_X / 2 - UI_MIN_LIST_BAR_W)
-#define UI_MIN_LIST_H (UI_MIN_LIST_ROWS * UI_MIN_LIST_ROW_H)
 // The stripe stops short of the row's edges, as on the mockups.
 #define UI_MIN_LIST_STRIPE_INSET (UI_MIN_LIST_ROW_H / 5)
 #define UI_MIN_LIST_STRIPE_W 3
@@ -40,13 +39,24 @@ static int32_t ui_min_lead_w(void)
     return width;
 }
 
+static int32_t ui_min_list_h(const ui_min_list_t *list)
+{
+    return (int32_t)list->row_count * UI_MIN_LIST_ROW_H;
+}
+
 void ui_min_list_create(ui_min_list_t *list, lv_obj_t *screen)
 {
+    ui_min_list_create_rows(list, screen, UI_MIN_LIST_ROWS);
+}
+
+void ui_min_list_create_rows(ui_min_list_t *list, lv_obj_t *screen, size_t rows)
+{
     if (list == NULL || screen == NULL || list->panel != NULL) return;
+    list->row_count = rows < UI_MIN_LIST_ROWS ? rows : UI_MIN_LIST_ROWS;
     list->panel = ui_min_fill_box(screen, 0, 0, TFT_WIDTH, TFT_HEIGHT, UI_MIN_COLOR_GROUND);
     ui_min_status_create(&list->status, list->panel);
 
-    for (size_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+    for (size_t row = 0; row < list->row_count; ++row) {
         lv_obj_t *box = ui_min_fill_box(list->panel, 0,
                                         UI_MIN_LIST_Y + (int32_t)row * UI_MIN_LIST_ROW_H,
                                         TFT_WIDTH, UI_MIN_LIST_ROW_H, UI_MIN_COLOR_GROUND);
@@ -81,8 +91,8 @@ void ui_min_list_create(ui_min_list_t *list, lv_obj_t *screen)
     lv_obj_add_flag(list->stripe, LV_OBJ_FLAG_HIDDEN);
 
     list->track = ui_min_fill_box(list->panel, UI_MIN_LIST_BAR_X, UI_MIN_LIST_Y, UI_MIN_LIST_BAR_W,
-                                  UI_MIN_LIST_H, UI_MIN_COLOR_TRACK);
-    list->thumb = ui_min_fill_box(list->track, 0, 0, UI_MIN_LIST_BAR_W, UI_MIN_LIST_H,
+                                  ui_min_list_h(list), UI_MIN_COLOR_TRACK);
+    list->thumb = ui_min_fill_box(list->track, 0, 0, UI_MIN_LIST_BAR_W, ui_min_list_h(list),
                                   UI_MIN_COLOR_THUMB);
     lv_obj_add_flag(list->track, LV_OBJ_FLAG_HIDDEN);
 }
@@ -117,7 +127,9 @@ static void ui_min_list_place_text(ui_min_list_t *list, size_t row)
     int32_t end = 0;
     const char *note = lv_label_get_text(list->notes[row]);
     if (note != NULL && note[0] != '\0') {
-        end = ui_min_text_width(note, UI_MIN_FONT_CAPTION, 1) + UI_MIN_LIST_GAP;
+        end = ui_min_text_width(note, list->values[row] ? UI_MIN_FONT_BODY : UI_MIN_FONT_CAPTION,
+                                list->values[row] ? 0 : 1) +
+              UI_MIN_LIST_GAP;
     }
     const int32_t room = UI_MIN_W - lead - end;
     lv_obj_set_x(list->views[row], UI_MIN_PAD_X + lead);
@@ -143,7 +155,7 @@ static void ui_min_list_set_travelling(ui_min_list_t *list, size_t row, bool tra
 
 void ui_min_list_set_row(ui_min_list_t *list, size_t row, const ui_min_row_t *content)
 {
-    if (!ui_min_list_active(list) || row >= UI_MIN_LIST_ROWS || content == NULL) return;
+    if (!ui_min_list_active(list) || row >= list->row_count || content == NULL) return;
     const ui_min_row_state_t state = content->state;
     if (state == UI_MIN_ROW_HIDDEN) {
         if (list->states[row] != UI_MIN_ROW_HIDDEN) {
@@ -178,7 +190,15 @@ void ui_min_list_set_row(ui_min_list_t *list, size_t row, const ui_min_row_t *co
                                       : lead_kind == 2U ? content->mark
                                                         : "");
 
-    const char *note = content->note != NULL ? content->note : "";
+    const bool value = content->value != NULL;
+    if (value != list->values[row]) {
+        list->values[row] = value;
+        lv_obj_set_style_text_font(list->notes[row], value ? UI_MIN_FONT_BODY : UI_MIN_FONT_CAPTION,
+                                   0);
+        lv_obj_set_style_text_letter_space(list->notes[row], value ? 0 : 1, 0);
+        place = true;
+    }
+    const char *note = value ? content->value : content->note != NULL ? content->note : "";
     const char *shown_note = lv_label_get_text(list->notes[row]);
     if (shown_note == NULL || strcmp(shown_note, note) != 0) {
         lv_label_set_text(list->notes[row], note);
@@ -229,15 +249,16 @@ void ui_min_list_set_scroll(ui_min_list_t *list, size_t position, size_t total)
     if (position == list->scroll_top && total == list->scroll_total) return;
     list->scroll_top = position;
     list->scroll_total = total;
-    const bool fits = total <= UI_MIN_LIST_ROWS;
+    const bool fits = total <= list->row_count;
     ui_min_set_hidden(list->track, fits);
     if (fits) return;
     // The thumb is the window's share of the list, standing where the cursor does.
-    int32_t thumb_h = (int32_t)(UI_MIN_LIST_H * UI_MIN_LIST_ROWS / total);
+    const int32_t height = ui_min_list_h(list);
+    int32_t thumb_h = (int32_t)(height * (int32_t)list->row_count / (int32_t)total);
     if (thumb_h < 8) thumb_h = 8;
     const size_t last = total - 1U;
     const int32_t y =
-        (int32_t)((UI_MIN_LIST_H - thumb_h) * (int32_t)(position > last ? last : position) /
+        (int32_t)((height - thumb_h) * (int32_t)(position > last ? last : position) /
                   (int32_t)last);
     lv_obj_set_height(list->thumb, thumb_h);
     lv_obj_set_y(list->thumb, y);
@@ -253,7 +274,7 @@ void ui_min_list_tick(ui_min_list_t *list, ui_text_scroll_mode_t mode, uint32_t 
 {
     if (!ui_min_list_active(list)) return;
     list->now_ms = now_ms;
-    for (size_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+    for (size_t row = 0; row < list->row_count; ++row) {
         if (!ui_min_row_selected(list->states[row])) continue;
         const char *text = lv_label_get_text(list->texts[row]);
         if (text == NULL || text[0] == '\0') return;
@@ -271,7 +292,12 @@ void ui_min_list_tick(ui_min_list_t *list, ui_text_scroll_mode_t mode, uint32_t 
 
 lv_obj_t *ui_min_list_row(const ui_min_list_t *list, size_t row)
 {
-    return ui_min_list_active(list) && row < UI_MIN_LIST_ROWS ? list->rows[row] : NULL;
+    return ui_min_list_active(list) && row < list->row_count ? list->rows[row] : NULL;
+}
+
+size_t ui_min_list_rows(const ui_min_list_t *list)
+{
+    return ui_min_list_active(list) ? list->row_count : 0U;
 }
 
 lv_obj_t *ui_min_list_bar(const ui_min_list_t *list)

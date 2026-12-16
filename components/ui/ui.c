@@ -8451,12 +8451,16 @@ static void ui_quick_apply_step(int direction)
         // Round the four either way, off included, as the settings row does.
         const unsigned count = DEVICE_LOUDNESS_STRONG + 1U;
         const unsigned next = (s_device_settings.loudness + count + (direction > 0 ? 1U : count - 1U)) % count;
-        if (!device_settings_set_loudness(&s_device_settings, next)) {
+        /* In the background: written here, a detent held the screen until
+         * the card had the file back, and the word under the arrows caught up
+         * seconds after the knob (Ден, 2026-12-16). */
+        if (!device_settings_save_loudness_later(&s_device_settings, next)) {
             ESP_LOGW(TAG, "quick panel: loudness was not saved");
             break;
         }
         ui_apply_tone();
         device_settings_publish(&s_device_settings);
+        ESP_LOGI(TAG, "quick panel: loudness %u", next);
         break;
     }
     default:

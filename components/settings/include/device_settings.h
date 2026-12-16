@@ -489,6 +489,9 @@ bool device_settings_set_tone_treble(device_settings_t *settings, int db);
 bool device_settings_save_tone_later(device_settings_t *settings, int bass_db, int treble_db);
 // A device_loudness_t; stored as "off", "weak", "medium", "strong".
 bool device_settings_set_loudness(device_settings_t *settings, unsigned int loudness);
+/* The same, written in the background: the quick panel steps it a detent at a
+ * time, and a write per detent held the screen for seconds. */
+bool device_settings_save_loudness_later(device_settings_t *settings, unsigned int loudness);
 bool device_settings_set_loudness_treble(device_settings_t *settings, bool enabled);
 bool device_settings_set_level_normalize(device_settings_t *settings, bool enabled);
 bool device_settings_set_spdif_output(device_settings_t *settings, bool enabled);

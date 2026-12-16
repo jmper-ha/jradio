@@ -1192,6 +1192,13 @@ static void test_tone_and_loudness_persist(void)
     assert(settings_csv_flush_pending() == 2U);
     assert(device_settings_init_at(&reloaded, test_path));
     assert(reloaded.tone_bass == 5 && reloaded.tone_treble == -2);
+    // The quick panel's loudness, deferred the same way.
+    assert(device_settings_save_loudness_later(&settings, DEVICE_LOUDNESS_STRONG));
+    assert(settings.loudness == DEVICE_LOUDNESS_STRONG);
+    assert(!device_settings_save_loudness_later(&settings, DEVICE_LOUDNESS_STRONG + 1U));
+    assert(settings_csv_flush_pending() == 1U);
+    assert(device_settings_init_at(&reloaded, test_path));
+    assert(reloaded.loudness == DEVICE_LOUDNESS_STRONG);
     // A hand-damaged line leaves the default rather than a guess.
     (void)unlink(test_path);
     FILE *file = fopen(test_path, "w");

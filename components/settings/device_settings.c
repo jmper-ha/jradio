@@ -1102,12 +1102,27 @@ bool device_settings_set_tone_treble(device_settings_t *settings, int db)
     return settings != NULL && set_tone_db(settings, "tone_treble", &settings->tone_treble, db);
 }
 
+static const char *const k_loudness[] = {"off", "weak", "medium", "strong"};
+
 bool device_settings_set_loudness(device_settings_t *settings, unsigned int loudness)
 {
-    static const char *const k_loudness[] = {"off", "weak", "medium", "strong"};
     if (settings == NULL || loudness > DEVICE_LOUDNESS_STRONG) return false;
     if (settings->loudness == loudness) return true;
     if (!save_value(settings, "loudness", k_loudness[loudness])) return false;
+    settings->loudness = (unsigned char)loudness;
+    return true;
+}
+
+bool device_settings_save_loudness_later(device_settings_t *settings, unsigned int loudness)
+{
+    if (settings == NULL || settings->storage_path[0] == '\0' ||
+        loudness > DEVICE_LOUDNESS_STRONG) {
+        return false;
+    }
+    if (settings->loudness == loudness) return true;
+    if (!settings_csv_set_later(settings->storage_path, "loudness", k_loudness[loudness])) {
+        return false;
+    }
     settings->loudness = (unsigned char)loudness;
     return true;
 }

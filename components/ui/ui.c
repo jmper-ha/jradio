@@ -691,6 +691,10 @@ static uint8_t s_menu_window_top;
  * menu is also redrawn from input, which has no snapshot to hand. */
 static ui_min_list_t s_min_menu;
 static audio_source_t s_min_menu_playing;
+// The station list's - and the presets', and the browser's - in that style.
+static ui_min_list_t s_min_stations;
+// The Yandex waves', up only while that screen is a list rather than a code.
+static ui_min_list_t s_min_yandex;
 static lv_obj_t *s_station_list_progress;
 /* A scrollbar over the right end of the rows, for a finger: a folder of a few
  * hundred files is a long way to push a row at a time (Ден, 2026-12-10). Only
@@ -3808,7 +3812,7 @@ static void ui_update_min_menu(void)
     ui_min_list_set_title(&s_min_menu, ui_text(DEVICE_TEXT_MIN_MENU));
     for (uint8_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
         if (s_menu_window_top + row >= visible) {
-            ui_min_list_set_row(&s_min_menu, row, UI_MIN_ROW_HIDDEN, "", "");
+            ui_min_list_set_row(&s_min_menu, row, &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
             continue;
         }
         const ui_menu_item_t item =
@@ -3817,14 +3821,16 @@ static void ui_update_min_menu(void)
         const bool enabled = ui_menu_item_is_enabled(item, shown, s_last_wifi_connected);
         const audio_source_t source = ui_menu_item_source(item);
         const bool playing = source != AUDIO_SOURCE_NONE && source == s_min_menu_playing;
-        ui_min_list_set_row(&s_min_menu, row,
-                            is_selected ? (enabled ? UI_MIN_ROW_SELECTED
-                                                   : UI_MIN_ROW_SELECTED_DISABLED)
-                                        : (enabled ? UI_MIN_ROW_NORMAL : UI_MIN_ROW_DISABLED),
-                            ui_menu_item_label(item, s_device_settings.language),
-                            playing ? ui_text(DEVICE_TEXT_MIN_PLAYING) : "");
+        const ui_min_row_t content = {
+            .state = is_selected ? (enabled ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_SELECTED_DISABLED)
+                                 : (enabled ? UI_MIN_ROW_NORMAL : UI_MIN_ROW_DISABLED),
+            .text = ui_menu_item_label(item, s_device_settings.language),
+            .note = playing ? ui_text(DEVICE_TEXT_MIN_PLAYING) : NULL,
+        };
+        ui_min_list_set_row(&s_min_menu, row, &content);
     }
-    ui_min_list_set_scroll(&s_min_menu, s_menu_window_top, visible);
+    ui_min_list_set_scroll(&s_min_menu, ui_menu_visible_position((ui_menu_item_t)selected, shown),
+                           visible);
 }
 
 /* Rows, not items: a hidden item leaves no gap, so the row a name lands on
@@ -4148,12 +4154,70 @@ static void ui_list_bar_update(ui_list_bar_t *bar, const station_list_state_t *l
     lv_obj_remove_flag(bar->track, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* How many rows the station list shows: the minimal list's are taller. The
+ * window, the touch and the drawing all have to count the same. */
+static size_t ui_station_rows(void)
+{
+    return ui_min_list_active(&s_min_stations) ? (size_t)UI_MIN_LIST_ROWS
+                                               : (size_t)UI_STATION_LIST_MAX_ROWS;
+}
+
+/* The minimal station list, from the same rows the classic one is drawn from:
+ * a station's number, a folder's mark, the playing row's dot. */
+static void ui_update_min_stations(int window_top, size_t cursor_row)
+{
+    if (!ui_min_list_active(&s_min_stations)) return;
+    const int count = (int)s_station_list.count;
+    const bool numbered = !ui_list_shows_files() && !ui_list_shows_dlna();
+
+    /* The source in the style's capitals, then what the classic heading says
+     * about where in it the list is - the folder, the server's container -
+     * or, for a numbered list, how long it is. */
+    char title[96];
+    ui_min_source_label(title, sizeof(title), ui_player_state_source(&s_player_ui), NULL,
+                        UI_MIN_NARROW, s_device_settings.language);
+    const size_t used = strlen(title);
+    if (numbered) {
+        snprintf(title + used, sizeof(title) - used, "  ·  %u", (unsigned)count);
+    } else {
+        const char *heading = lv_label_get_text(s_station_list_title);
+        if (heading != NULL && heading[0] != '\0' && strcmp(heading, "DLNA") != 0) {
+            snprintf(title + used, sizeof(title) - used, "  ·  %s", heading);
+        }
+    }
+    ui_min_list_set_title(&s_min_stations, title);
+
+    for (size_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+        const int entry_index = window_top + (int)row;
+        if (entry_index < 0 || entry_index >= count) {
+            ui_min_list_set_row(&s_min_stations, row,
+                                &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
+            continue;
+        }
+        char text[UI_LIST_ROW_TEXT_MAX];
+        bool active = false;
+        const char *mark = NULL;
+        (void)ui_list_row_text((size_t)entry_index, text, sizeof(text), &active, &mark);
+        char number[12];
+        snprintf(number, sizeof(number), "%02u", (unsigned)(entry_index + 1));
+        const ui_min_row_t content = {
+            .state = row == cursor_row ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_NORMAL,
+            .text = text,
+            .number = numbered ? number : NULL,
+            .mark = numbered ? NULL : mark,
+            .dot = active,
+        };
+        ui_min_list_set_row(&s_min_stations, row, &content);
+    }
+    ui_min_list_set_scroll(&s_min_stations, s_station_list.selected_index, (size_t)count);
+}
+
 static void ui_update_station_list(void)
 {
     size_t cursor_row = 0U;
     const int count = (int)s_station_list.count;
-    const int window_top = station_list_window_top(&s_station_list,
-                                                   UI_STATION_LIST_MAX_ROWS, &cursor_row);
+    const int window_top = station_list_window_top(&s_station_list, ui_station_rows(),
+                                                   &cursor_row);
     bool shown[UI_STATION_LIST_MAX_ROWS] = {false};
     for (size_t row = 0; row < UI_STATION_LIST_MAX_ROWS; ++row) {
         const int entry_index = window_top + (int)row;
@@ -4239,6 +4303,7 @@ static void ui_update_station_list(void)
     ui_list_decor_update(&s_station_list_decor, shown, cursor_row, UI_CONTENT_X);
     ui_update_list_progress();
     ui_list_bar_update(&s_station_list_bar, &s_station_list);
+    ui_update_min_stations(window_top, cursor_row);
 }
 
 /* Whether there is a player screen worth returning to. The idle timers on the
@@ -5418,12 +5483,50 @@ static void ui_create_yandex_screen(void)
 /* Draws the station rows. Separate from the update below because setting a
  * label's text restarts its scroll animation: called every pass of the poll
  * loop, the selected row would never finish scrolling its name. */
+// The minimal list of waves, from the same window and names as the classic rows.
+static void ui_update_min_yandex(int window_top, size_t cursor_row)
+{
+    if (!ui_min_list_active(&s_min_yandex)) return;
+    const int count = (int)s_yandex_list.count;
+    char title[64];
+    ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_NARROW,
+                        s_device_settings.language);
+    const size_t used = strlen(title);
+    snprintf(title + used, sizeof(title) - used, "  ·  %u", (unsigned)count);
+    ui_min_list_set_title(&s_min_yandex, title);
+    for (size_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+        const int entry_index = window_top + (int)row;
+        yandex_station_t station;
+        if (entry_index < 0 || entry_index >= count ||
+            !yandex_catalog_station_at((size_t)entry_index, &station)) {
+            ui_min_list_set_row(&s_min_yandex, row, &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
+            continue;
+        }
+        char text[YANDEX_STATION_NAME_MAX + 32];
+        if (yandex_station_is_artist_wave(station.id)) {
+            snprintf(text, sizeof(text), "%s \u00b7 %s", station.name,
+                     ui_text(DEVICE_TEXT_ARTIST_WAVE_NOTE));
+        } else {
+            snprintf(text, sizeof(text), "%s", station.name);
+        }
+        const ui_min_row_t content = {
+            .state = row == cursor_row ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_NORMAL,
+            .text = text,
+            .dot = (size_t)entry_index == station_list_active_index(&s_yandex_list),
+        };
+        ui_min_list_set_row(&s_min_yandex, row, &content);
+    }
+    ui_min_list_set_scroll(&s_min_yandex, s_yandex_list.selected_index, (size_t)count);
+}
+
 static void ui_update_yandex_rows(void)
 {
     size_t cursor_row = 0U;
     const int count = (int)s_yandex_list.count;
-    const int window_top = station_list_window_top(&s_yandex_list, UI_YANDEX_LIST_ROWS,
-                                                   &cursor_row);
+    const int window_top = station_list_window_top(
+        &s_yandex_list,
+        ui_min_list_active(&s_min_yandex) ? (size_t)UI_MIN_LIST_ROWS : UI_YANDEX_LIST_ROWS,
+        &cursor_row);
     bool shown[UI_YANDEX_LIST_ROWS] = {false};
     for (size_t row = 0; row < UI_YANDEX_LIST_ROWS; ++row) {
         const int entry_index = window_top + (int)row;
@@ -5465,6 +5568,7 @@ static void ui_update_yandex_rows(void)
     lv_bar_set_value(s_yandex_progress, station_list_progress_percent(&s_yandex_list),
                      LV_ANIM_OFF);
     ui_list_bar_update(&s_yandex_bar, &s_yandex_list);
+    ui_update_min_yandex(window_top, cursor_row);
 }
 
 /* Which row is playing, or `count` for none. Asked of the player's own view
@@ -5548,6 +5652,8 @@ static void ui_update_yandex(void)
      * the line belongs to the rule and the bar, the way it does on the other
      * two lists - so nothing is said there unless something went wrong. */
     const bool list = view.mode == UI_YANDEX_MODE_LIST;
+    // The code to link the account and the messages stay as they are drawn.
+    ui_min_list_set_shown(&s_min_yandex, list);
     ui_set_label_text_if_changed(s_yandex_hint, notice_live ? s_yandex_notice
                                                 : list      ? ""
                                                             : view.hint);
@@ -9096,10 +9202,12 @@ static void ui_scroll_tick(void)
         for (size_t row = 0; row < UI_STATION_LIST_MAX_ROWS; ++row) {
             ui_scroller_tick(&s_station_list_rows[row], mode, now);
         }
+        ui_min_list_tick(&s_min_stations, mode, now);
     } else if (active == s_yandex_screen) {
         for (size_t row = 0; row < UI_YANDEX_LIST_ROWS; ++row) {
             ui_scroller_tick(&s_yandex_rows[row], mode, now);
         }
+        ui_min_list_tick(&s_min_yandex, mode, now);
     }
 }
 
@@ -10474,6 +10582,13 @@ static ui_touch_rows_t ui_touch_settings_rows(void)
 
 static ui_touch_rows_t ui_touch_list_rows(const station_list_state_t *list)
 {
+    if (list == &s_station_list && ui_min_list_active(&s_min_stations)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_stations, 0),
+                             ui_min_list_row(&s_min_stations, 1));
+    }
+    if (list == &s_yandex_list && ui_min_list_active(&s_min_yandex)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_yandex, 0), ui_min_list_row(&s_min_yandex, 1));
+    }
     const ui_scroller_t *rows = list == &s_yandex_list ? s_yandex_rows : s_station_list_rows;
     return ui_touch_rows(rows[0].box, rows[1].box);
 }
@@ -10874,9 +10989,12 @@ static void ui_touch_tap_feed(int x, int y)
 static void ui_touch_tap_list(station_list_state_t *list, void (*update)(void), int y)
 {
     const ui_touch_rows_t rows = ui_touch_list_rows(list);
-    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)UI_STATION_LIST_MAX_ROWS);
+    const size_t fit = list == &s_station_list ? ui_station_rows()
+                       : ui_min_list_active(&s_min_yandex) ? (size_t)UI_MIN_LIST_ROWS
+                                                           : UI_YANDEX_LIST_ROWS;
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)fit);
     if (row < 0) return;
-    const int entry = station_list_window_top(list, UI_STATION_LIST_MAX_ROWS, NULL) + row;
+    const int entry = station_list_window_top(list, fit, NULL) + row;
     if (entry < 0 || !station_list_select(list, (size_t)entry)) return;
     update();
     ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
@@ -10981,15 +11099,27 @@ static void ui_touch_quick_bar_move(int y)
                   BOARD_INPUT_ACTION_ENCODER_LEFT);
 }
 
+/* The bar's track on show for a list target - the minimal list's own over
+ * the classic station list. */
+static lv_obj_t *ui_touch_list_track(ui_touch_target_t target)
+{
+    if (target == UI_TOUCH_TARGET_STATIONS && ui_min_list_active(&s_min_stations)) {
+        return ui_min_list_bar(&s_min_stations);
+    }
+    if (target == UI_TOUCH_TARGET_YANDEX && ui_min_list_active(&s_min_yandex)) {
+        return ui_min_list_bar(&s_min_yandex);
+    }
+    return target == UI_TOUCH_TARGET_STATIONS ? s_station_list_bar.track
+           : target == UI_TOUCH_TARGET_YANDEX ? s_yandex_bar.track
+                                              : NULL;
+}
+
 static bool ui_touch_on_list_bar(ui_touch_target_t target, int x, int y)
 {
-    const ui_list_bar_t *bar = target == UI_TOUCH_TARGET_STATIONS ? &s_station_list_bar
-                               : target == UI_TOUCH_TARGET_YANDEX ? &s_yandex_bar
-                                                                  : NULL;
-    return bar != NULL && bar->track != NULL &&
-           !lv_obj_has_flag(bar->track, LV_OBJ_FLAG_HIDDEN) &&
-           x >= TFT_WIDTH - UI_TOUCH_LIST_BAR_INSIDE_PX && y >= (int)lv_obj_get_y(bar->track) &&
-           y < (int)(lv_obj_get_y(bar->track) + lv_obj_get_height(bar->track));
+    lv_obj_t *track = ui_touch_list_track(target);
+    return track != NULL && !lv_obj_has_flag(track, LV_OBJ_FLAG_HIDDEN) &&
+           x >= TFT_WIDTH - UI_TOUCH_LIST_BAR_INSIDE_PX && y >= (int)lv_obj_get_y(track) &&
+           y < (int)(lv_obj_get_y(track) + lv_obj_get_height(track));
 }
 
 /* The bubble beside the bar while a finger works it, level with the thumb, so
@@ -11054,8 +11184,9 @@ static void ui_touch_list_bar_move(ui_touch_target_t target, int y)
     const bool yandex = target == UI_TOUCH_TARGET_YANDEX;
     station_list_state_t *list = yandex ? &s_yandex_list : &s_station_list;
     ui_list_bar_t *bar = yandex ? &s_yandex_bar : &s_station_list_bar;
-    const int item = ui_touch_scrollbar_item(y, (int)lv_obj_get_y(bar->track),
-                                             (int)lv_obj_get_height(bar->track), (int)list->count);
+    lv_obj_t *track = ui_touch_list_track(target);
+    const int item = ui_touch_scrollbar_item(y, (int)lv_obj_get_y(track),
+                                             (int)lv_obj_get_height(track), (int)list->count);
     station_list_note_activity(list, ui_tick_get_ms());
     if ((size_t)item != list->selected_index && station_list_select(list, (size_t)item)) {
         if (yandex) {
@@ -11065,7 +11196,9 @@ static void ui_touch_list_bar_move(ui_touch_target_t target, int y)
         }
     }
     // The same question the rows ask before drawing their numbers.
-    if (!yandex && !ui_list_shows_files() && !ui_list_shows_dlna()) {
+    // Not over the minimal list, whose bar is elsewhere: the number is on its rows.
+    if (!yandex && !ui_list_shows_files() && !ui_list_shows_dlna() &&
+        !ui_min_list_active(&s_min_stations)) {
         ui_list_bubble_show(bar, list->selected_index);
     }
 }
@@ -11444,6 +11577,16 @@ static void ui_task(void *arg)
                                        : active == s_yandex_screen       ? &s_yandex_strip
                                                                          : NULL;
             ui_status_strip_update(strip, &snapshot);
+            ui_min_list_t *min_list = active == s_station_list_screen ? &s_min_stations
+                                      : active == s_yandex_screen       ? &s_min_yandex
+                                                                        : NULL;
+            if (ui_min_list_active(min_list)) {
+                char clock_text[8];
+                char temperature[16];
+                const ui_minimal_status_t status = ui_minimal_status_now(
+                    &snapshot, clock_text, sizeof(clock_text), temperature, sizeof(temperature));
+                ui_min_list_update_status(min_list, &status);
+            }
             if (active == s_menu_screen && ui_min_list_active(&s_min_menu)) {
                 char clock_text[8];
                 char temperature[16];
@@ -11778,9 +11921,21 @@ esp_err_t ui_init(void)
     ui_create_feed_screen();
     ui_create_settings_screen();
     ui_create_yandex_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create(&s_min_yandex, s_yandex_screen);
+        ui_min_list_set_shown(&s_min_yandex, false);
+        // A press's passing answer is said on the hint line; keep it over the panel.
+        lv_obj_move_foreground(s_yandex_hint);
+    }
     ui_create_source_screen();
     if (s_built_style == DEVICE_STYLE_MINIMAL) ui_minimal_create(s_source_screen);
     ui_create_station_list_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create(&s_min_stations, s_station_list_screen);
+        // What the list says when there is nothing to list - no drive, no server.
+        lv_obj_move_foreground(s_station_list_notice_icon);
+        lv_obj_move_foreground(s_station_list_notice);
+    }
     ui_create_screensaver();
     ui_create_weather_saver();
     ui_quick_create();

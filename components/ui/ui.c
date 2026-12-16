@@ -4643,25 +4643,34 @@ static void ui_create_about_overlay(void)
 
 /* About in the minimal style: the same labels in the style's faces, the
  * name white rather than in the accent, which is kept for the notice row. */
-static void ui_about_restyle_minimal(void)
+static void ui_about_paint_minimal(void)
 {
     lv_obj_set_style_bg_color(s_about_overlay, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(s_about_overlay, 0),
+                                lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    for (size_t row = 0U; row < UI_ABOUT_ROWS; ++row) {
+        lv_obj_set_style_text_color(s_about_rows[row],
+                                    lv_color_hex(row + 1U == UI_ABOUT_ROWS
+                                                     ? UI_MIN_COLOR_ACCENT
+                                                     : UI_MIN_COLOR_ROW_TEXT),
+                                    0);
+    }
+    lv_obj_set_style_text_color(s_about_author, lv_color_hex(UI_MIN_COLOR_CAPTION), 0);
+    lv_obj_set_style_text_color(s_about_hint, lv_color_hex(UI_MIN_COLOR_LEAD), 0);
+}
+
+static void ui_about_restyle_minimal(void)
+{
     lv_obj_t *title = lv_obj_get_child(s_about_overlay, 0);
     lv_obj_set_style_text_font(title, UI_MIN_FONT_EMPH, 0);
-    lv_obj_set_style_text_color(title, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
     lv_obj_set_style_text_letter_space(title, 2, 0);
     for (size_t row = 0U; row < UI_ABOUT_ROWS; ++row) {
         lv_obj_set_style_text_font(s_about_rows[row], UI_MIN_FONT_BODY, 0);
         lv_obj_set_height(s_about_rows[row], UI_MIN_BODY_LINE_H);
-        lv_obj_set_style_text_color(s_about_rows[row],
-                                    lv_color_hex(row + 1U == UI_ABOUT_ROWS ? UI_MIN_COLOR_ACCENT
-                                                                           : 0xc8c8c4U),
-                                    0);
     }
     lv_obj_set_style_text_font(s_about_author, UI_MIN_FONT_SMALL, 0);
-    lv_obj_set_style_text_color(s_about_author, lv_color_hex(0xa8a8a4U), 0);
     lv_obj_set_style_text_font(s_about_hint, UI_MIN_FONT_CAPTION, 0);
-    lv_obj_set_style_text_color(s_about_hint, lv_color_hex(0x8a8a86U), 0);
+    ui_about_paint_minimal();
 }
 
 static const char *ui_settings_group_text(ui_settings_group_t group)
@@ -4856,6 +4865,13 @@ static void ui_settings_row_text(const ui_settings_row_t *row, char *text, size_
                               : DEVICE_TEXT_STYLE_STANDARD);
         break;
     case UI_SETTINGS_ROW_THEME_FIELD:
+        if (s_built_style == DEVICE_STYLE_MINIMAL) {
+            ui_settings_field(text, text_size, DEVICE_TEXT_ROW_THEME,
+                              s_device_settings.min_theme == DEVICE_THEME_CUSTOM
+                                  ? DEVICE_TEXT_THEME_CUSTOM
+                                  : DEVICE_TEXT_THEME_STANDARD);
+            break;
+        }
         ui_settings_field(text, text_size, DEVICE_TEXT_ROW_THEME,
                           s_device_settings.theme == DEVICE_THEME_CONTRAST
                               ? DEVICE_TEXT_THEME_CONTRAST
@@ -4999,9 +5015,22 @@ static void ui_apply_qr(const char *payload, bool available, const char *caption
     snprintf(s_qr_shown, sizeof(s_qr_shown), "%s", payload);
 }
 
-#define UI_SET_MIN_COLOR_BAND_SELECTED 0x161615U
-#define UI_SET_MIN_COLOR_ADDRESS 0xc8c8c4U
-#define UI_SET_MIN_COLOR_HINT 0x8a8a86U
+#define UI_SET_MIN_COLOR_BAND_SELECTED UI_MIN_COLOR_ROW_SELECTED
+#define UI_SET_MIN_COLOR_ADDRESS UI_MIN_COLOR_ROW_TEXT
+#define UI_SET_MIN_COLOR_HINT UI_MIN_COLOR_LEAD
+
+/* The colours of the parts below that keep them; the band's own follow the
+ * cursor and are set by its update. */
+static void ui_settings_paint_minimal(void)
+{
+    lv_obj_set_style_text_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_border_color(s_settings_web_band, lv_color_hex(UI_MIN_COLOR_RULE), 0);
+    lv_obj_set_style_bg_color(s_settings_band_stripe, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_color(s_qr_overlay, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_text_color(s_qr_caption, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(s_qr_back, lv_color_hex(UI_SET_MIN_COLOR_HINT), 0);
+}
 
 /* The address band, the notice over it and the QR cover in the minimal style:
  * the same objects, the band ruled off from the list above instead of a strip
@@ -5010,15 +5039,12 @@ static void ui_apply_qr(const char *payload, bool available, const char *caption
 static void ui_settings_restyle_minimal(void)
 {
     lv_obj_set_style_text_font(s_settings_notice, UI_MIN_FONT_BODY, 0);
-    lv_obj_set_style_text_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
-    lv_obj_set_style_bg_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
     lv_obj_set_x(s_settings_notice, UI_MIN_PAD_X);
     lv_obj_set_width(s_settings_notice, UI_MIN_W);
 
     lv_obj_set_style_bg_color(s_settings_web_band, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
     lv_obj_set_style_border_side(s_settings_web_band, LV_BORDER_SIDE_TOP, 0);
     lv_obj_set_style_border_width(s_settings_web_band, 1, 0);
-    lv_obj_set_style_border_color(s_settings_web_band, lv_color_hex(UI_MIN_COLOR_RULE), 0);
     lv_obj_set_style_border_opa(s_settings_web_band, LV_OPA_COVER, 0);
     lv_obj_set_style_text_font(s_settings_web_address, UI_MIN_FONT_BODY, 0);
     lv_obj_set_pos(s_settings_web_address, UI_MIN_PAD_X,
@@ -5032,15 +5058,12 @@ static void ui_settings_restyle_minimal(void)
     lv_obj_remove_style_all(s_settings_band_stripe);
     lv_obj_set_pos(s_settings_band_stripe, 0, UI_SET_BAND_H / 5);
     lv_obj_set_size(s_settings_band_stripe, 3, UI_SET_BAND_H - 2 * (UI_SET_BAND_H / 5));
-    lv_obj_set_style_bg_color(s_settings_band_stripe, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
     lv_obj_set_style_bg_opa(s_settings_band_stripe, LV_OPA_COVER, 0);
     lv_obj_add_flag(s_settings_band_stripe, LV_OBJ_FLAG_HIDDEN);
 
-    lv_obj_set_style_bg_color(s_qr_overlay, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
     lv_obj_set_style_text_font(s_qr_caption, UI_MIN_FONT_BODY, 0);
-    lv_obj_set_style_text_color(s_qr_caption, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
     lv_obj_set_style_text_font(s_qr_back, UI_MIN_FONT_CAPTION, 0);
-    lv_obj_set_style_text_color(s_qr_back, lv_color_hex(UI_SET_MIN_COLOR_HINT), 0);
+    ui_settings_paint_minimal();
 }
 
 static void ui_update_settings_web_band(void)
@@ -5544,20 +5567,25 @@ static void ui_reload_settings(void)
  * rows: the code in the style's large face and the accent, the address and
  * the countdown under it, no tile behind them. And the hint line, which also
  * carries a press's passing answer on the list. */
+static void ui_yandex_paint_minimal(void)
+{
+    lv_obj_set_style_text_color(s_yandex_status, lv_color_hex(UI_MIN_COLOR_CAPTION), 0);
+    lv_obj_set_style_text_color(s_yandex_code, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_text_color(s_yandex_url, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(s_yandex_countdown, lv_color_hex(UI_MIN_COLOR_LEAD), 0);
+    lv_obj_set_style_text_color(s_yandex_hint, lv_color_hex(UI_MIN_COLOR_LEAD), 0);
+}
+
 static void ui_yandex_restyle_minimal(void)
 {
     lv_obj_set_style_text_font(s_yandex_status, UI_MIN_FONT_SMALL, 0);
-    lv_obj_set_style_text_color(s_yandex_status, lv_color_hex(0xa8a8a4U), 0);
     lv_obj_set_style_bg_opa(s_yandex_code_panel, LV_OPA_TRANSP, 0);
     lv_obj_set_style_text_font(s_yandex_code, UI_MIN_FONT_TITLE, 0);
     lv_obj_set_style_text_letter_space(s_yandex_code, 4, 0);
-    lv_obj_set_style_text_color(s_yandex_code, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
     lv_obj_set_style_text_font(s_yandex_url, UI_MIN_FONT_EMPH, 0);
-    lv_obj_set_style_text_color(s_yandex_url, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
     lv_obj_set_style_text_font(s_yandex_countdown, UI_MIN_FONT_CAPTION, 0);
-    lv_obj_set_style_text_color(s_yandex_countdown, lv_color_hex(0x8a8a86U), 0);
     lv_obj_set_style_text_font(s_yandex_hint, UI_MIN_FONT_CAPTION, 0);
-    lv_obj_set_style_text_color(s_yandex_hint, lv_color_hex(0x8a8a86U), 0);
+    ui_yandex_paint_minimal();
     lv_obj_move_foreground(s_yandex_status);
     lv_obj_move_foreground(s_yandex_code_panel);
     lv_obj_move_foreground(s_yandex_hint);
@@ -6147,9 +6175,17 @@ static void ui_settings_change_selected(void)
          * its colours: they start as the standard ones, so it is never a
          * stop that shows nothing. And it is the one way back from a custom
          * theme that cannot be read - the presets do not depend on it. */
-        changed = device_settings_set_theme(
-            &s_device_settings,
-            (device_theme_t)((s_device_settings.theme + 1) % (DEVICE_THEME_CUSTOM + 1)));
+        if (s_built_style == DEVICE_STYLE_MINIMAL) {
+            // The minimal style's own two, and no contrast among them.
+            changed = device_settings_set_min_theme(
+                &s_device_settings, s_device_settings.min_theme == DEVICE_THEME_CUSTOM
+                                        ? DEVICE_THEME_STANDARD
+                                        : DEVICE_THEME_CUSTOM);
+        } else {
+            changed = device_settings_set_theme(
+                &s_device_settings,
+                (device_theme_t)((s_device_settings.theme + 1) % (DEVICE_THEME_CUSTOM + 1)));
+        }
         if (changed) ui_apply_theme();
         break;
     case UI_SETTINGS_ROW_STYLE_FIELD:
@@ -8223,9 +8259,22 @@ static void ui_quick_create(void)
     }
 }
 
-#define UI_QUICK_MIN_COLOR_WINDOW 0x121212U
-#define UI_QUICK_MIN_COLOR_CURSOR 0x1e1e1dU
-#define UI_QUICK_MIN_COLOR_NAME 0xc8c8c4U
+#define UI_QUICK_MIN_COLOR_NAME UI_MIN_COLOR_ROW_TEXT
+
+/* The window's colours that stay put; the rows' follow the cursor and are set
+ * by ui_quick_refresh. */
+static void ui_quick_paint_minimal(void)
+{
+    lv_obj_set_style_bg_color(s_quick_window, lv_color_hex(ui_min_rgb(UI_MIN_ROLE_WINDOW)), 0);
+    lv_obj_set_style_border_color(s_quick_window, lv_color_hex(UI_MIN_COLOR_RULE), 0);
+    lv_obj_set_style_bg_color(s_quick_bar, lv_color_hex(ui_min_rgb(UI_MIN_ROLE_TRACK)), 0);
+    lv_obj_set_style_bg_color(s_quick_bar_thumb, lv_color_hex(ui_min_rgb(UI_MIN_ROLE_THUMB)), 0);
+    for (unsigned row = 0U; row < UI_QUICK_ROW_COUNT; ++row) {
+        lv_obj_set_style_bg_color(s_quick_row[row], lv_color_hex(ui_min_rgb(UI_MIN_ROLE_TRACK)),
+                                  0);
+        lv_obj_set_style_border_color(s_quick_row[row], lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    }
+}
 
 /* The window in the minimal style: the same objects, dressed like its lists.
  * A ruled edge instead of a tile, the cursor a lighter row with the accent
@@ -8233,12 +8282,8 @@ static void ui_quick_create(void)
  * switches - the settings screen made that call already. */
 static void ui_quick_restyle_minimal(void)
 {
-    lv_obj_set_style_bg_color(s_quick_window, lv_color_hex(UI_QUICK_MIN_COLOR_WINDOW), 0);
-    lv_obj_set_style_border_color(s_quick_window, lv_color_hex(UI_MIN_COLOR_RULE), 0);
     lv_obj_set_style_radius(s_quick_window, 2, 0);
-    lv_obj_set_style_bg_color(s_quick_bar, lv_color_hex(0x1e1e1dU), 0);
     lv_obj_set_style_radius(s_quick_bar, 0, 0);
-    lv_obj_set_style_bg_color(s_quick_bar_thumb, lv_color_hex(0x5a5a57U), 0);
     lv_obj_set_style_radius(s_quick_bar_thumb, 0, 0);
     lv_obj_set_width(s_quick_bar, 2);
     lv_obj_set_width(s_quick_bar_thumb, 2);
@@ -8246,10 +8291,8 @@ static void ui_quick_restyle_minimal(void)
         const int32_t row_y = UI_QUICK_PAD_Y + (int32_t)row * UI_QUICK_ROW_H;
         const int32_t text_y = row_y + (UI_QUICK_ROW_H - UI_MIN_BODY_LINE_H) / 2;
         lv_obj_set_style_radius(s_quick_row[row], 0, 0);
-        lv_obj_set_style_bg_color(s_quick_row[row], lv_color_hex(UI_QUICK_MIN_COLOR_CURSOR), 0);
         lv_obj_set_style_border_side(s_quick_row[row], LV_BORDER_SIDE_LEFT, 0);
         lv_obj_set_style_border_width(s_quick_row[row], 3, 0);
-        lv_obj_set_style_border_color(s_quick_row[row], lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
         lv_obj_set_style_border_opa(s_quick_row[row], LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_font(s_quick_name[row], UI_MIN_FONT_BODY, 0);
         lv_obj_set_y(s_quick_name[row], text_y);
@@ -8257,7 +8300,7 @@ static void ui_quick_restyle_minimal(void)
         lv_obj_set_style_text_font(s_quick_value[row], UI_MIN_FONT_BODY, 0);
         lv_obj_set_y(s_quick_value[row], text_y);
         lv_obj_set_height(s_quick_value[row], UI_MIN_BODY_LINE_H);
-    }
+    }    ui_quick_paint_minimal();
 }
 
 /* The value as the window shows it. Every row is read from where the value
@@ -12105,10 +12148,47 @@ static void ui_task(void *arg)
  * to forget, and the rest are simply run again. The Wi-Fi bars and the VU
  * blocks remember the colour itself, so a new palette is already a change to
  * them. */
+/* The minimal style's theme, from its own two settings. */
+static void ui_min_palette_from_settings(ui_min_palette_t *palette)
+{
+    _Static_assert(DEVICE_MIN_THEME_COLORS == UI_MIN_THEME_BASE_ROLES,
+                   "the stored colours are the minimal theme's base roles");
+    if (s_device_settings.min_theme == DEVICE_THEME_CUSTOM) {
+        ui_min_theme_derive(s_device_settings.min_theme_colors, palette);
+    } else {
+        ui_min_theme_standard(palette);
+    }
+}
+
+/* The minimal screens and the classic objects dressed for them, in a new
+ * theme: what each set locally by its state, set again. */
+static void ui_min_repaint(void)
+{
+    ui_minimal_repaint();
+    ui_min_feed_repaint();
+    ui_min_list_repaint(&s_min_menu);
+    ui_min_list_repaint(&s_min_stations);
+    ui_min_list_repaint(&s_min_yandex);
+    ui_min_list_repaint(&s_min_settings);
+    ui_settings_paint_minimal();
+    ui_about_paint_minimal();
+    ui_yandex_paint_minimal();
+    ui_quick_paint_minimal();
+}
+
 static void ui_apply_theme(void)
 {
+    /* Under the minimal style its own theme decides everything, the windows
+     * over its screens and the screensavers included: the classic theme is
+     * kept for the classic style and moves nothing here (Ден, 2026-12-16). */
     ui_palette_t palette;
-    if (s_device_settings.theme == DEVICE_THEME_CUSTOM) {
+    bool minimal_changed = false;
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_palette_t minimal;
+        ui_min_palette_from_settings(&minimal);
+        minimal_changed = ui_min_set_palette(&minimal);
+        ui_min_theme_classic(&minimal, &palette);
+    } else if (s_device_settings.theme == DEVICE_THEME_CUSTOM) {
         _Static_assert(DEVICE_THEME_COLORS == UI_THEME_BASE_ROLES,
                        "the stored colours are the theme's base roles");
         ui_theme_derive(s_device_settings.theme_colors, &palette);
@@ -12117,7 +12197,8 @@ static void ui_apply_theme(void)
                                                                          : UI_THEME_STANDARD,
                         &palette);
     }
-    if (memcmp(&palette, &s_palette, sizeof(palette)) == 0) return;
+    if (minimal_changed) ui_min_repaint();
+    if (memcmp(&palette, &s_palette, sizeof(palette)) == 0 && !minimal_changed) return;
     s_palette = palette;
     for (int paint = 0; paint < UI_PAINT_COUNT; ++paint) {
         for (int role = 0; role < UI_ROLE_COUNT; ++role) {
@@ -12126,8 +12207,16 @@ static void ui_apply_theme(void)
             }
         }
     }
-    lv_obj_report_style_change(NULL);
-    lv_obj_refresh_style(lv_layer_top(), LV_PART_ANY, LV_STYLE_PROP_ANY);
+    /* Colours only, so under the minimal style a redraw does - as in
+     * ui_min_set_palette(), and for the same second this would cost. The
+     * classic style keeps the full report it was released with. */
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        lv_obj_invalidate(lv_screen_active());
+        lv_obj_invalidate(lv_layer_top());
+    } else {
+        lv_obj_report_style_change(NULL);
+        lv_obj_refresh_style(lv_layer_top(), LV_PART_ANY, LV_STYLE_PROP_ANY);
+    }
 
     s_saver_recolour = true;
     s_source_like_shown = -2;
@@ -12274,6 +12363,13 @@ esp_err_t ui_init(void)
      * the style decides which screens are built, and they are built now. */
     s_built_style = device_settings_init(&s_device_settings) ? s_device_settings.style
                                                              : DEVICE_STYLE_STANDARD;
+    /* Before the first minimal object: each takes its colour from the theme
+     * as it is made. */
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_palette_t minimal;
+        ui_min_palette_from_settings(&minimal);
+        (void)ui_min_set_palette(&minimal);
+    }
     ui_create_menu_screen();
     if (s_built_style == DEVICE_STYLE_MINIMAL) {
         ui_min_list_create(&s_min_menu, s_menu_screen);

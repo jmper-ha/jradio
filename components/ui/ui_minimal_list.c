@@ -4,13 +4,6 @@
 
 #include "ui_fonts.h"
 
-#define UI_MIN_COLOR_ROW_SELECTED 0x161615U
-// The list's rows read lighter than the mockup's: its grey was pale on the glass.
-#define UI_MIN_COLOR_ROW_TEXT 0xc8c8c4U
-#define UI_MIN_COLOR_ROW_DISABLED 0x6a6a66U
-#define UI_MIN_COLOR_LEAD 0x8a8a86U
-#define UI_MIN_COLOR_TRACK 0x1e1e1dU
-#define UI_MIN_COLOR_THUMB 0x5a5a57U
 
 /* The scroll bar in the right margin, clear of the rows' notes. */
 #define UI_MIN_LIST_BAR_W 2
@@ -53,29 +46,29 @@ void ui_min_list_create_rows(ui_min_list_t *list, lv_obj_t *screen, size_t rows)
 {
     if (list == NULL || screen == NULL || list->panel != NULL) return;
     list->row_count = rows < UI_MIN_LIST_ROWS ? rows : UI_MIN_LIST_ROWS;
-    list->panel = ui_min_fill_box(screen, 0, 0, TFT_WIDTH, TFT_HEIGHT, UI_MIN_COLOR_GROUND);
+    list->panel = ui_min_fill_box(screen, 0, 0, TFT_WIDTH, TFT_HEIGHT, UI_MIN_ROLE_GROUND);
     ui_min_status_create(&list->status, list->panel);
 
     for (size_t row = 0; row < list->row_count; ++row) {
         lv_obj_t *box = ui_min_fill_box(list->panel, 0,
                                         UI_MIN_LIST_Y + (int32_t)row * UI_MIN_LIST_ROW_H,
-                                        TFT_WIDTH, UI_MIN_LIST_ROW_H, UI_MIN_COLOR_GROUND);
+                                        TFT_WIDTH, UI_MIN_LIST_ROW_H, UI_MIN_ROLE_GROUND);
         list->rows[row] = box;
-        list->leads[row] = ui_min_label(box, UI_MIN_FONT_SMALL, UI_MIN_COLOR_LEAD);
+        list->leads[row] = ui_min_label(box, UI_MIN_FONT_SMALL, UI_MIN_ROLE_LEAD);
         lv_obj_align(list->leads[row], LV_ALIGN_LEFT_MID, UI_MIN_PAD_X, 0);
         list->views[row] = ui_min_box(box, UI_MIN_PAD_X, 0, UI_MIN_W, UI_MIN_LIST_ROW_H);
-        list->texts[row] = ui_min_label(list->views[row], UI_MIN_FONT_BODY, UI_MIN_COLOR_ROW_TEXT);
+        list->texts[row] = ui_min_label(list->views[row], UI_MIN_FONT_BODY, UI_MIN_ROLE_ROW_TEXT);
         lv_label_set_long_mode(list->texts[row], LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_width(list->texts[row], UI_MIN_W);
         /* One line high: a label of a fixed width and a free height wraps a
          * long file name onto the rows below instead of ending it in dots. */
         lv_obj_set_height(list->texts[row], lv_font_get_line_height(UI_MIN_FONT_BODY));
         lv_obj_align(list->texts[row], LV_ALIGN_LEFT_MID, 0, 0);
-        list->notes[row] = ui_min_label(box, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_ACCENT);
+        list->notes[row] = ui_min_label(box, UI_MIN_FONT_CAPTION, UI_MIN_ROLE_ACCENT);
         lv_obj_set_style_text_letter_space(list->notes[row], 1, 0);
         lv_obj_align(list->notes[row], LV_ALIGN_RIGHT_MID, -UI_MIN_PAD_X, 0);
         list->dots[row] = ui_min_fill_box(box, 0, 0, UI_MIN_LIST_DOT, UI_MIN_LIST_DOT,
-                                          UI_MIN_COLOR_ACCENT);
+                                          UI_MIN_ROLE_ACCENT);
         lv_obj_set_style_radius(list->dots[row], LV_RADIUS_CIRCLE, 0);
         /* In the left margin, between the stripe and the number: at the right
          * end a long name ran up to it and it went unseen (Ден, 2026-12-16). */
@@ -87,12 +80,12 @@ void ui_min_list_create_rows(ui_min_list_t *list, lv_obj_t *screen, size_t rows)
     }
     list->stripe = ui_min_fill_box(list->panel, 0, 0, UI_MIN_LIST_STRIPE_W,
                                    UI_MIN_LIST_ROW_H - 2 * UI_MIN_LIST_STRIPE_INSET,
-                                   UI_MIN_COLOR_ACCENT);
+                                   UI_MIN_ROLE_ACCENT);
     lv_obj_add_flag(list->stripe, LV_OBJ_FLAG_HIDDEN);
 
     list->message_box = ui_min_fill_box(list->panel, 0, UI_MIN_LIST_Y, TFT_WIDTH,
-                                        TFT_HEIGHT - UI_MIN_LIST_Y, UI_MIN_COLOR_GROUND);
-    list->message = ui_min_label(list->message_box, UI_MIN_FONT_BODY, UI_MIN_COLOR_ROW_TEXT);
+                                        TFT_HEIGHT - UI_MIN_LIST_Y, UI_MIN_ROLE_GROUND);
+    list->message = ui_min_label(list->message_box, UI_MIN_FONT_BODY, UI_MIN_ROLE_ROW_TEXT);
     lv_label_set_long_mode(list->message, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(list->message, UI_MIN_W);
     lv_obj_set_style_text_align(list->message, LV_TEXT_ALIGN_CENTER, 0);
@@ -100,10 +93,38 @@ void ui_min_list_create_rows(ui_min_list_t *list, lv_obj_t *screen, size_t rows)
     lv_obj_add_flag(list->message_box, LV_OBJ_FLAG_HIDDEN);
 
     list->track = ui_min_fill_box(list->panel, UI_MIN_LIST_BAR_X, UI_MIN_LIST_Y, UI_MIN_LIST_BAR_W,
-                                  ui_min_list_h(list), UI_MIN_COLOR_TRACK);
+                                  ui_min_list_h(list), UI_MIN_ROLE_TRACK);
     list->thumb = ui_min_fill_box(list->track, 0, 0, UI_MIN_LIST_BAR_W, ui_min_list_h(list),
-                                  UI_MIN_COLOR_THUMB);
+                                  UI_MIN_ROLE_THUMB);
     lv_obj_add_flag(list->track, LV_OBJ_FLAG_HIDDEN);
+}
+
+static bool ui_min_row_selected(ui_min_row_state_t state);
+
+/* A row's colours, which follow its state rather than the theme alone: set
+ * when the state changes and again when the theme does. */
+static void ui_min_list_paint_row(ui_min_list_t *list, size_t row)
+{
+    const ui_min_row_state_t state = list->states[row];
+    const bool selected = ui_min_row_selected(state);
+    const bool disabled = state == UI_MIN_ROW_DISABLED || state == UI_MIN_ROW_SELECTED_DISABLED;
+    lv_obj_set_style_bg_color(
+        list->rows[row], lv_color_hex(selected ? UI_MIN_COLOR_ROW_SELECTED : UI_MIN_COLOR_GROUND),
+        0);
+    lv_obj_set_style_text_color(list->texts[row],
+                                lv_color_hex(disabled   ? UI_MIN_COLOR_BUFFER
+                                             : selected ? UI_MIN_COLOR_TEXT
+                                                        : UI_MIN_COLOR_ROW_TEXT),
+                                0);
+}
+
+void ui_min_list_repaint(ui_min_list_t *list)
+{
+    if (list == NULL || list->panel == NULL) return;
+    for (size_t row = 0; row < list->row_count; ++row) {
+        if (list->states[row] != UI_MIN_ROW_HIDDEN) ui_min_list_paint_row(list, row);
+    }
+    lv_obj_invalidate(list->panel);
 }
 
 bool ui_min_list_active(const ui_min_list_t *list)
@@ -233,19 +254,10 @@ void ui_min_list_set_row(ui_min_list_t *list, size_t row, const ui_min_row_t *co
         list->states[row] = state;
         ui_min_set_hidden(list->rows[row], false);
         const bool selected = ui_min_row_selected(state);
-        const bool disabled =
-            state == UI_MIN_ROW_DISABLED || state == UI_MIN_ROW_SELECTED_DISABLED;
-        lv_obj_set_style_bg_color(
-            list->rows[row],
-            lv_color_hex(selected ? UI_MIN_COLOR_ROW_SELECTED : UI_MIN_COLOR_GROUND), 0);
+        ui_min_list_paint_row(list, row);
         const lv_font_t *font = selected ? UI_MIN_FONT_EMPH : UI_MIN_FONT_BODY;
         lv_obj_set_style_text_font(list->texts[row], font, 0);
         lv_obj_set_height(list->texts[row], lv_font_get_line_height(font));
-        lv_obj_set_style_text_color(list->texts[row],
-                                    lv_color_hex(disabled   ? UI_MIN_COLOR_ROW_DISABLED
-                                                 : selected ? UI_MIN_COLOR_TEXT
-                                                            : UI_MIN_COLOR_ROW_TEXT),
-                                    0);
         if (selected) {
             lv_obj_set_y(list->stripe, UI_MIN_LIST_Y + (int32_t)row * UI_MIN_LIST_ROW_H +
                                            UI_MIN_LIST_STRIPE_INSET);

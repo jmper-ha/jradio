@@ -105,6 +105,14 @@ const ids = [
   'device-theme-accent', 'device-theme-accent-row',
   'device-theme-saver', 'device-theme-saver-row', 'device-theme-source',
   'device-theme-source-row',
+  'device-theme-classic', 'device-theme-minimal',
+  'device-min-theme', 'device-min-theme-reset', 'device-min-theme-reset-row',
+  'device-min-theme-ground', 'device-min-theme-ground-row',
+  'device-min-theme-text', 'device-min-theme-text-row',
+  'device-min-theme-artist', 'device-min-theme-artist-row',
+  'device-min-theme-station', 'device-min-theme-station-row',
+  'device-min-theme-dim', 'device-min-theme-dim-row',
+  'device-min-theme-accent', 'device-min-theme-accent-row',
   'device-fm-gain', 'device-fm-gain-value', 'device-fm-gain-block',
   'device-spdif-output', 'device-spdif-block', 'device-soft-start',
   'device-screensaver', 'device-screensaver-after', 'device-idle-brightness',
@@ -209,6 +217,9 @@ let settingsReply = {
   theme_ground: '#000000', theme_text: '#ffffff', theme_artist: '#e8e8e8',
   theme_secondary: '#e0e6ea', theme_dim: '#b0bec5', theme_accent: '#ffb74d',
   theme_saver: '#000000', theme_source: '#ffb74d',
+  min_theme: 'standard', min_theme_ground: '#0b0b0c', min_theme_text: '#f2f2ef',
+  min_theme_artist: '#d8d8d4', min_theme_station: '#b8b8b4', min_theme_dim: '#9a9a96',
+  min_theme_accent: '#ffb347',
   brightness: 45, volume: 62,
   available: {home_screen: true, yandex_music: false, dlna: true, bt_output: true},
   brightness_min: 10, brightness_max: 90, volume_step_min: 1, volume_step_max: 20,
@@ -716,6 +727,14 @@ function lastYandexTimer() {
   assert.equal(elements['#device-theme-source'].value, '#ffb74d');
   assert.equal(elements['#device-theme-source-row'].hidden, false);
   assert.equal(elements['#device-theme-reset-row'].hidden, false);
+  /* The style chosen is the minimal one, so its theme is what the page shows:
+     the classic block steps aside, and the minimal one's colours wait behind
+     its own Custom. */
+  assert.equal(elements['#device-theme-minimal'].hidden, false);
+  assert.equal(elements['#device-theme-classic'].hidden, true);
+  assert.equal(elements['#device-min-theme'].value, 'standard');
+  assert.equal(elements['#device-min-theme-accent-row'].hidden, true);
+  assert.equal(elements['#device-min-theme-reset-row'].hidden, true);
   assert.equal(elements['#device-volume-step'].value, '7');
   assert.equal(elements['#device-volume-step-value'].textContent, '7');
   assert.equal(elements['#device-volume-step'].min, '1');
@@ -1086,12 +1105,30 @@ function lastYandexTimer() {
   assert.deepEqual(lastOffPost(), {field: 'theme', value: 'contrast'});
   assert.equal(elements['#device-theme-ground-row'].hidden, true);
   assert.equal(elements['#device-theme-reset-row'].hidden, true);
-  // The style goes by name, like the theme.
+  // The minimal theme goes by its own fields.
+  settingsReply = {...settingsReply, min_theme: 'custom'};
+  elements['#device-min-theme'].value = 'custom';
+  elements['#device-min-theme'].emit('change');
+  await settle();
+  assert.deepEqual(lastOffPost(), {field: 'min_theme', value: 'custom'});
+  assert.equal(elements['#device-min-theme-station-row'].hidden, false);
+  assert.equal(elements['#device-min-theme-reset-row'].hidden, false);
+  elements['#device-min-theme-accent'].value = '#4fc3f7';
+  elements['#device-min-theme-accent'].emit('input');
+  elements['#device-min-theme-accent'].emit('change');
+  await settle();
+  assert.deepEqual(lastOffPost(), {field: 'min_theme_accent', value: '#4fc3f7'});
+  elements['#device-min-theme-reset'].emit('click');
+  await settle();
+  assert.deepEqual(lastOffPost(), {field: 'min_theme_reset', value: true});
+  // The style goes by name, like the theme, and brings its theme back with it.
   settingsReply = {...settingsReply, style: 'standard'};
   elements['#device-style'].value = 'standard';
   elements['#device-style'].emit('change');
   await settle();
   assert.deepEqual(lastOffPost(), {field: 'style', value: 'standard'});
+  assert.equal(elements['#device-theme-classic'].hidden, false);
+  assert.equal(elements['#device-theme-minimal'].hidden, true);
 
   /* The wait goes out as a number, the way the slider's value does, even
      though it is picked off a list: the device validates it against the same

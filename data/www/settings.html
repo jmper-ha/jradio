@@ -444,6 +444,9 @@
                   <input id="device-invert-colors" type="checkbox" data-field="invert_colors">
                 </div>
                 <p class="field-note" data-i18n="note.invert_colors">Если картинка выглядит негативом — у вашего дисплея другое стекло; включите.</p>
+                <!-- Each style has a theme of its own, and the page shows the one
+                     of the style that is chosen. -->
+                <div id="device-theme-classic">
                 <div class="device-row">
                   <label for="device-theme" data-i18n="settings.theme">Тема</label>
                   <select id="device-theme" data-field="theme">
@@ -489,6 +492,43 @@
                 </div>
                 <div class="settings-actions" id="device-theme-reset-row" hidden>
                   <button id="device-theme-reset" class="secondary-button" type="button" data-i18n="settings.theme_reset">Сбросить к стандартным цветам</button>
+                </div>
+                </div>
+                <div id="device-theme-minimal" hidden>
+                  <div class="device-row">
+                    <label for="device-min-theme" data-i18n="settings.theme">Тема</label>
+                    <select id="device-min-theme" data-field="min_theme">
+                      <option value="standard" data-i18n="settings.theme_standard">Стандарт</option>
+                      <option value="custom" data-i18n="settings.theme_custom">Своя</option>
+                    </select>
+                  </div>
+                  <div class="device-row" id="device-min-theme-ground-row" hidden>
+                    <label for="device-min-theme-ground" data-i18n="settings.theme_ground">Фон</label>
+                    <input id="device-min-theme-ground" type="color" data-field="min_theme_ground">
+                  </div>
+                  <div class="device-row" id="device-min-theme-text-row" hidden>
+                    <label for="device-min-theme-text" data-i18n="settings.theme_text">Основной текст</label>
+                    <input id="device-min-theme-text" type="color" data-field="min_theme_text">
+                  </div>
+                  <div class="device-row" id="device-min-theme-artist-row" hidden>
+                    <label for="device-min-theme-artist" data-i18n="settings.theme_artist">Исполнитель</label>
+                    <input id="device-min-theme-artist" type="color" data-field="min_theme_artist">
+                  </div>
+                  <div class="device-row" id="device-min-theme-station-row" hidden>
+                    <label for="device-min-theme-station" data-i18n="settings.theme_station">Станция</label>
+                    <input id="device-min-theme-station" type="color" data-field="min_theme_station">
+                  </div>
+                  <div class="device-row" id="device-min-theme-dim-row" hidden>
+                    <label for="device-min-theme-dim" data-i18n="settings.theme_dim">Тусклый текст</label>
+                    <input id="device-min-theme-dim" type="color" data-field="min_theme_dim">
+                  </div>
+                  <div class="device-row" id="device-min-theme-accent-row" hidden>
+                    <label for="device-min-theme-accent" data-i18n="settings.theme_accent">Акцент</label>
+                    <input id="device-min-theme-accent" type="color" data-field="min_theme_accent">
+                  </div>
+                  <div class="settings-actions" id="device-min-theme-reset-row" hidden>
+                    <button id="device-min-theme-reset" class="secondary-button" type="button" data-i18n="settings.theme_reset">Сбросить к стандартным цветам</button>
+                  </div>
                 </div>
                 <p class="field-note" data-i18n="note.theme">Цвета меняются на экране устройства сразу. Если что-то стало не прочитать — строка «Тема» на устройстве возвращает стандартную.</p>
               </div>

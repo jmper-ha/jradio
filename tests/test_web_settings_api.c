@@ -197,6 +197,15 @@ static void test_numbers_are_range_checked(void)
     assert(!parse_one("{\"field\":\"theme_dim\",\"value\":\"#a0b1c\"}", &change));
     assert(!parse_one("{\"field\":\"theme_dim\",\"value\":\"red\"}", &change));
     assert(!parse_one("{\"field\":\"theme_reset\",\"value\":false}", &change));
+    // The minimal style's own: two presets, no contrast.
+    assert(parse_one("{\"field\":\"min_theme\",\"value\":\"custom\"}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_MIN_THEME && change.value == 1);
+    assert(!parse_one("{\"field\":\"min_theme\",\"value\":\"contrast\"}", &change));
+    assert(parse_one("{\"field\":\"min_theme_station\",\"value\":\"#a0b1c2\"}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_MIN_THEME_STATION);
+    assert(parse_one("{\"field\":\"min_theme_reset\",\"value\":true}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_MIN_THEME_RESET && change.value == 1);
+    assert(!parse_one("{\"field\":\"min_theme_reset\",\"value\":false}", &change));
     // The switch that reversed the encoder is gone; a page that still sends it is refused.
     assert(!parse_one("{\"field\":\"encoder_reverse\",\"value\":true}", &change));
 
@@ -267,6 +276,18 @@ static void test_apply_writes_through_to_the_file(void)
     const web_settings_change_t no_reset = {WEB_SETTINGS_FIELD_THEME_RESET, 0, ""};
     assert(!web_settings_apply(&settings, &no_reset));
     assert(settings.theme_colors[5] == 0x00FF00);
+    // The minimal theme goes to its own keys and leaves the classic one alone.
+    const web_settings_change_t min_theme = {WEB_SETTINGS_FIELD_MIN_THEME, 1, ""};
+    assert(web_settings_apply(&settings, &min_theme));
+    assert(settings.min_theme == DEVICE_THEME_CUSTOM);
+    const web_settings_change_t min_accent = {WEB_SETTINGS_FIELD_MIN_THEME_ACCENT, 0, "#4fc3f7"};
+    assert(web_settings_apply(&settings, &min_accent));
+    assert(settings.min_theme_colors[5] == 0x4FC3F7);
+    assert(settings.theme_colors[5] == 0x00FF00);
+    const web_settings_change_t min_reset = {WEB_SETTINGS_FIELD_MIN_THEME_RESET, 1, ""};
+    assert(web_settings_apply(&settings, &min_reset));
+    assert(settings.min_theme_colors[5] == 0xFFB347);
+    assert(web_settings_apply(&settings, &min_accent));
 
     const web_settings_change_t scroll = {WEB_SETTINGS_FIELD_SCROLL, DEVICE_SCROLL_LEFT, ""};
     assert(web_settings_apply(&settings, &scroll));
@@ -455,6 +476,7 @@ static void test_document_names_what_the_build_has(void)
         .weather_temperature = -3,
         .weather_icon = "snow",
         .theme_colors = settings.theme_colors,
+        .min_theme_colors = settings.min_theme_colors,
     };
     size_t length = web_settings_serialize(document, sizeof(document), &view, &extras);
     assert(length > 0U && length == strlen(document));
@@ -478,6 +500,9 @@ static void test_document_names_what_the_build_has(void)
     assert(strstr(document, "\"theme_ground\":\"#101820\"") != NULL);
     assert(strstr(document, "\"theme_accent\":\"#f2a33c\"") != NULL);
     assert(strstr(document, "\"theme_saver\":\"#000000\"") != NULL);
+    assert(strstr(document, "\"min_theme\":\"standard\"") != NULL);
+    assert(strstr(document, "\"min_theme_ground\":\"#0b0b0c\"") != NULL);
+    assert(strstr(document, "\"min_theme_accent\":\"#ffb347\"") != NULL);
     assert(strstr(document, "\"theme_source\":\"#f2a33c\"") != NULL);
     assert(strstr(document, "\"volume_step_max\":20") != NULL);
     // A build without Yandex Music or a media server says so, so the page

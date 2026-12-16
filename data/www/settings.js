@@ -183,6 +183,20 @@
     // The lit icon in the player's row of sources.
     {field: 'theme_source', kind: 'text', node: document.querySelector('#device-theme-source'),
      row: document.querySelector('#device-theme-source-row'), when: {field: 'theme', is: 'custom'}},
+    // The minimal style's own theme: two presets and six colours.
+    {field: 'min_theme', kind: 'choice', node: document.querySelector('#device-min-theme')},
+    {field: 'min_theme_ground', kind: 'text', node: document.querySelector('#device-min-theme-ground'),
+     row: document.querySelector('#device-min-theme-ground-row'), when: {field: 'min_theme', is: 'custom'}},
+    {field: 'min_theme_text', kind: 'text', node: document.querySelector('#device-min-theme-text'),
+     row: document.querySelector('#device-min-theme-text-row'), when: {field: 'min_theme', is: 'custom'}},
+    {field: 'min_theme_artist', kind: 'text', node: document.querySelector('#device-min-theme-artist'),
+     row: document.querySelector('#device-min-theme-artist-row'), when: {field: 'min_theme', is: 'custom'}},
+    {field: 'min_theme_station', kind: 'text', node: document.querySelector('#device-min-theme-station'),
+     row: document.querySelector('#device-min-theme-station-row'), when: {field: 'min_theme', is: 'custom'}},
+    {field: 'min_theme_dim', kind: 'text', node: document.querySelector('#device-min-theme-dim'),
+     row: document.querySelector('#device-min-theme-dim-row'), when: {field: 'min_theme', is: 'custom'}},
+    {field: 'min_theme_accent', kind: 'text', node: document.querySelector('#device-min-theme-accent'),
+     row: document.querySelector('#device-min-theme-accent-row'), when: {field: 'min_theme', is: 'custom'}},
     {field: 'volume_step', kind: 'number', node: deviceVolumeStep,
      output: document.querySelector('#device-volume-step-value')},
     {field: 'fm_gain', kind: 'number', node: deviceFmGain,
@@ -541,6 +555,10 @@
   const btScanButton = document.querySelector('#bt-scan');
   const themeResetRow = document.querySelector('#device-theme-reset-row');
   const themeResetButton = document.querySelector('#device-theme-reset');
+  const themeClassic = document.querySelector('#device-theme-classic');
+  const themeMinimal = document.querySelector('#device-theme-minimal');
+  const minThemeResetRow = document.querySelector('#device-min-theme-reset-row');
+  const minThemeResetButton = document.querySelector('#device-min-theme-reset');
   let btTimer = null;
   /* idle | starting (asked, the module not yet begun) | scanning | done */
   let btScan = 'idle';
@@ -1339,6 +1357,15 @@
     }
     // The way back to the standard colours belongs with the colours.
     if (typeof payload.theme === 'string') themeResetRow.hidden = payload.theme !== 'custom';
+    if (typeof payload.min_theme === 'string') {
+      if (minThemeResetRow) minThemeResetRow.hidden = payload.min_theme !== 'custom';
+    }
+    /* The theme of the chosen style, which is the one the panel shows after
+       its restart: picked now, it is ready when the panel comes up in it. */
+    if (typeof payload.style === 'string' && themeClassic && themeMinimal) {
+      themeMinimal.hidden = payload.style !== 'minimal';
+      themeClassic.hidden = !themeMinimal.hidden;
+    }
     /* The note under the name says what the name is for, and Bluetooth is
        only one of those on a board that has the module. */
     const nameNote = document.querySelector('#device-name-note');
@@ -1514,6 +1541,11 @@
     /* One write that puts all six back, rather than six that each repaint
        the panel on the way. */
     themeResetButton.addEventListener('click', () => { sendDeviceChange('theme_reset', true); });
+    if (minThemeResetButton) {
+      minThemeResetButton.addEventListener('click', () => {
+        sendDeviceChange('min_theme_reset', true);
+      });
+    }
     renderSleepChoices();
     alarmDayPicker.bind();
     alarmOffDayPicker.bind();

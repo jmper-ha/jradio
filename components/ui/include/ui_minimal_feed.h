@@ -39,6 +39,7 @@ typedef struct {
 void ui_min_feed_create(lv_obj_t *screen);
 
 // Whether the panel was built - the minimal style was chosen at this boot.
+void ui_min_feed_repaint(void);
 bool ui_min_feed_active(void);
 
 void ui_min_feed_update(const ui_min_feed_input_t *input);

@@ -99,6 +99,9 @@ lv_obj_t *ui_minimal_volume_icon(void);
 
 // Moves the marquees one frame. From the poll loop, like the classic ones.
 void ui_minimal_tick(ui_text_scroll_mode_t mode, uint32_t now_ms);
+/* After ui_min_set_palette: the colours the player set by its state, set
+ * again in the new theme. */
+void ui_minimal_repaint(void);
 
 /* The analyser's bands, 0..255 each, low first: the spectrum redraws when a
  * column's lit cells change. */

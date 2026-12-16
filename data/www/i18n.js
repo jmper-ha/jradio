@@ -717,6 +717,7 @@
     'settings.theme_text': ['Основной текст', 'Main text'],
     'settings.theme_artist': ['Исполнитель', 'Artist'],
     'settings.theme_secondary': ['Второстепенный текст', 'Secondary text'],
+    'settings.theme_station': ['Станция', 'Station'],
     'settings.theme_dim': ['Тусклый текст', 'Dim text'],
     'settings.theme_accent': ['Акцент', 'Accent'],
     'settings.theme_source': ['Активный источник', 'Active source'],

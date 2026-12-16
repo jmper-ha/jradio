@@ -128,6 +128,88 @@ void ui_theme_preset(ui_theme_preset_t preset, ui_palette_t *palette)
     *palette = k_standard;
 }
 
+static const ui_min_palette_t k_min_standard = {.rgb = {
+    [UI_MIN_ROLE_GROUND] = 0x0b0b0c,
+    [UI_MIN_ROLE_TEXT] = 0xf2f2ef,
+    [UI_MIN_ROLE_ARTIST] = 0xd8d8d4,
+    [UI_MIN_ROLE_STATION] = 0xb8b8b4,
+    [UI_MIN_ROLE_DIM] = 0x9a9a96,
+    [UI_MIN_ROLE_ACCENT] = 0xffb347,
+    [UI_MIN_ROLE_CAPTION] = 0xa8a8a4,
+    // The list's rows read lighter than the mockup's: its grey was pale on the glass.
+    [UI_MIN_ROLE_ROW_TEXT] = 0xc8c8c4,
+    [UI_MIN_ROLE_LEAD] = 0x8a8a86,
+    [UI_MIN_ROLE_PARAMS] = 0xe8a443,
+    [UI_MIN_ROLE_RULE] = 0x262625,
+    [UI_MIN_ROLE_BUFFER] = 0x6a6a66,
+    [UI_MIN_ROLE_CELL_OFF] = 0x1c1c1b,
+    [UI_MIN_ROLE_BAR_OFF] = 0x333331,
+    [UI_MIN_ROLE_MARK_OFF] = 0x4a4a47,
+    [UI_MIN_ROLE_ROW_SELECTED] = 0x161615,
+    [UI_MIN_ROLE_TRACK] = 0x1e1e1d,
+    [UI_MIN_ROLE_THUMB] = 0x5a5a57,
+    [UI_MIN_ROLE_WINDOW] = 0x121212,
+    /* The feed's neighbours stand back in grey, and a tile that cannot be
+     * used now in a grey darker still - dimmer than the mockup's 45 % on the
+     * glass would be unreadable, as the probe showed (2026-12-15). */
+    [UI_MIN_ROLE_FEED_NEAR] = 0x7a7a76,
+    [UI_MIN_ROLE_FEED_NEAR_DISABLED] = 0x3a3a38,
+}};
+
+void ui_min_theme_standard(ui_min_palette_t *palette)
+{
+    if (palette != NULL) *palette = k_min_standard;
+}
+
+/* Each weight was fitted to the standard greys above, so the standard six
+ * put through here land within a few steps of them - the test holds that -
+ * and a custom ground and text get the same ladder between them. */
+void ui_min_theme_derive(const uint32_t base[UI_MIN_THEME_BASE_ROLES], ui_min_palette_t *palette)
+{
+    if (base == NULL || palette == NULL) return;
+    for (unsigned role = 0U; role < UI_MIN_THEME_BASE_ROLES; ++role) {
+        palette->rgb[role] = base[role] & 0xFFFFFFU;
+    }
+    const uint32_t ground = palette->rgb[UI_MIN_ROLE_GROUND];
+    const uint32_t text = palette->rgb[UI_MIN_ROLE_TEXT];
+    palette->rgb[UI_MIN_ROLE_CAPTION] =
+        ui_theme_mix(palette->rgb[UI_MIN_ROLE_DIM], palette->rgb[UI_MIN_ROLE_STATION], 116U);
+    palette->rgb[UI_MIN_ROLE_ROW_TEXT] = ui_theme_mix(palette->rgb[UI_MIN_ROLE_STATION], text, 69U);
+    palette->rgb[UI_MIN_ROLE_PARAMS] = ui_theme_mix(ground, palette->rgb[UI_MIN_ROLE_ACCENT], 233U);
+    palette->rgb[UI_MIN_ROLE_WINDOW] = ui_theme_mix(ground, text, 8U);
+    palette->rgb[UI_MIN_ROLE_ROW_SELECTED] = ui_theme_mix(ground, text, 12U);
+    palette->rgb[UI_MIN_ROLE_CELL_OFF] = ui_theme_mix(ground, text, 19U);
+    palette->rgb[UI_MIN_ROLE_TRACK] = ui_theme_mix(ground, text, 21U);
+    palette->rgb[UI_MIN_ROLE_RULE] = ui_theme_mix(ground, text, 30U);
+    palette->rgb[UI_MIN_ROLE_BAR_OFF] = ui_theme_mix(ground, text, 44U);
+    palette->rgb[UI_MIN_ROLE_FEED_NEAR_DISABLED] = ui_theme_mix(ground, text, 52U);
+    palette->rgb[UI_MIN_ROLE_MARK_OFF] = ui_theme_mix(ground, text, 70U);
+    palette->rgb[UI_MIN_ROLE_THUMB] = ui_theme_mix(ground, text, 87U);
+    palette->rgb[UI_MIN_ROLE_BUFFER] = ui_theme_mix(ground, text, 105U);
+    palette->rgb[UI_MIN_ROLE_FEED_NEAR] = ui_theme_mix(ground, text, 123U);
+    palette->rgb[UI_MIN_ROLE_LEAD] = ui_theme_mix(ground, text, 141U);
+}
+
+/* The screensaver's ground is the style's own: a light theme's dark text on
+ * black would be no clock at all, and the standard ground is as good as black
+ * on the glass. */
+void ui_min_theme_classic(const ui_min_palette_t *minimal, ui_palette_t *palette)
+{
+    if (minimal == NULL || palette == NULL) return;
+    const uint32_t *rgb = minimal->rgb;
+    const uint32_t base[UI_THEME_BASE_ROLES] = {
+        [UI_ROLE_GROUND] = rgb[UI_MIN_ROLE_GROUND],
+        [UI_ROLE_TEXT] = rgb[UI_MIN_ROLE_TEXT],
+        [UI_ROLE_ARTIST] = rgb[UI_MIN_ROLE_ARTIST],
+        [UI_ROLE_SECONDARY] = rgb[UI_MIN_ROLE_STATION],
+        [UI_ROLE_DIM] = rgb[UI_MIN_ROLE_DIM],
+        [UI_ROLE_ACCENT] = rgb[UI_MIN_ROLE_ACCENT],
+        [UI_ROLE_SAVER] = rgb[UI_MIN_ROLE_GROUND],
+        [UI_ROLE_SOURCE] = rgb[UI_MIN_ROLE_ACCENT],
+    };
+    ui_theme_derive(base, palette);
+}
+
 static int hex_digit(char c)
 {
     if (c >= '0' && c <= '9') return c - '0';

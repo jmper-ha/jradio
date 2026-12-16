@@ -129,6 +129,13 @@ typedef enum {
 #define DEVICE_THEME_COLORS 8U
 extern const uint32_t device_theme_default_colors[DEVICE_THEME_COLORS];
 
+/* The minimal style's own theme, apart from the classic one so that neither
+ * moves the other (Ден, 2026-12-16): standard or custom, no contrast, and six
+ * colours - ground, text, performer, station, dim, accent - in ui_theme.h's
+ * minimal role order. Keys min_theme and min_theme_custom. */
+#define DEVICE_MIN_THEME_COLORS 6U
+extern const uint32_t device_min_theme_default_colors[DEVICE_MIN_THEME_COLORS];
+
 /* The waits offered, in seconds. A closed list rather than a free number: the
  * knob steps through it, and a page has to offer the same steps or the two
  * would show values the other cannot set. */
@@ -391,6 +398,9 @@ typedef struct {
     device_screensaver_t screensaver;
     device_theme_t theme;
     uint32_t theme_colors[DEVICE_THEME_COLORS];
+    // DEVICE_THEME_STANDARD or DEVICE_THEME_CUSTOM.
+    device_theme_t min_theme;
+    uint32_t min_theme_colors[DEVICE_MIN_THEME_COLORS];
     device_style_t style;
     device_screensaver_when_t screensaver_when;
     /* One of device_screensaver_seconds_choices. */
@@ -558,6 +568,10 @@ bool device_settings_set_style(device_settings_t *settings, device_style_t style
 bool device_settings_set_theme_color(device_settings_t *settings, size_t index, uint32_t rgb);
 bool device_settings_set_theme_colors(device_settings_t *settings,
                                       const uint32_t colors[DEVICE_THEME_COLORS]);
+bool device_settings_set_min_theme(device_settings_t *settings, device_theme_t theme);
+bool device_settings_set_min_theme_color(device_settings_t *settings, size_t index, uint32_t rgb);
+bool device_settings_set_min_theme_colors(device_settings_t *settings,
+                                          const uint32_t colors[DEVICE_MIN_THEME_COLORS]);
 /* "#RRGGBB" or "RRGGBB", either case. */
 bool device_settings_parse_color(const char *text, uint32_t *rgb);
 /* Only a value off the list is taken; anything else is refused, not rounded. */

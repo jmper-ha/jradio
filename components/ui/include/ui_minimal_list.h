@@ -94,6 +94,9 @@ void ui_min_list_create_rows(ui_min_list_t *list, lv_obj_t *screen, size_t rows)
 size_t ui_min_list_rows(const ui_min_list_t *list);
 
 // Whether the list was built - the minimal style was chosen at this boot.
+/* After ui_min_set_palette: the rows' colours, which follow their state, set
+ * again in the new theme. */
+void ui_min_list_repaint(ui_min_list_t *list);
 bool ui_min_list_active(const ui_min_list_t *list);
 
 /* Puts the panel up or takes it down, for a screen that is a list only some

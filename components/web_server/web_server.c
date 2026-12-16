@@ -1731,6 +1731,7 @@ static esp_err_t web_server_settings_api_get(httpd_req_t *request)
         .weather_icon = weather_icon_name(weather.report.icon),
         .sleep_minutes = sleep_timer_service_minutes(),
         .theme_colors = s_settings_scratch.theme_colors,
+        .min_theme_colors = s_settings_scratch.min_theme_colors,
     };
     const size_t length = web_settings_serialize(s_file_chunk_buffer,
                                                  sizeof(s_file_chunk_buffer),

@@ -5,13 +5,10 @@
 #include "ui_fonts.h"
 #include "ui_layout.h"
 
-/* The neighbours stand back in grey, and a tile that cannot be used now in a
- * grey darker still - dimmer than the mockup's 45 % on the glass would be
- * unreadable, as the probe showed (2026-12-15). */
-#define UI_MIN_FEED_COLOR_NEAR 0x7a7a76U
-#define UI_MIN_FEED_COLOR_DISABLED 0x6a6a66U
-#define UI_MIN_FEED_COLOR_NEAR_DISABLED 0x3a3a38U
-#define UI_MIN_FEED_COLOR_DOT 0x4a4a47U
+#define UI_MIN_FEED_COLOR_NEAR ui_min_rgb(UI_MIN_ROLE_FEED_NEAR)
+#define UI_MIN_FEED_COLOR_DISABLED ui_min_rgb(UI_MIN_ROLE_BUFFER)
+#define UI_MIN_FEED_COLOR_NEAR_DISABLED ui_min_rgb(UI_MIN_ROLE_FEED_NEAR_DISABLED)
+#define UI_MIN_FEED_COLOR_DOT ui_min_rgb(UI_MIN_ROLE_MARK_OFF)
 
 /* The middle icon's size; the neighbours' is a little under half of it. */
 #define UI_MIN_FEED_ICON (TFT_HEIGHT >= 300 ? 84 : TFT_HEIGHT >= 200 ? 60 : 40)
@@ -279,7 +276,7 @@ static void ui_min_feed_dots_draw(lv_event_t *event)
 void ui_min_feed_create(lv_obj_t *screen)
 {
     if (screen == NULL || s_feed.panel != NULL) return;
-    s_feed.panel = ui_min_fill_box(screen, 0, 0, TFT_WIDTH, TFT_HEIGHT, UI_MIN_COLOR_GROUND);
+    s_feed.panel = ui_min_fill_box(screen, 0, 0, TFT_WIDTH, TFT_HEIGHT, UI_MIN_ROLE_GROUND);
     ui_min_status_create(&s_feed.status, s_feed.panel);
 
     const int32_t axis = UI_MIN_FEED_ICON_Y + UI_MIN_FEED_ICON / 2;
@@ -299,7 +296,7 @@ void ui_min_feed_create(lv_obj_t *screen)
         const int32_t name_w = middle ? TFT_WIDTH - 2 * UI_MIN_FEED_SIDE_W : UI_MIN_FEED_SIDE_W;
         s_feed.names[slot] =
             ui_min_label(s_feed.panel, middle ? UI_MIN_FONT_EMPH : UI_MIN_FONT_CAPTION,
-                         middle ? UI_MIN_COLOR_TEXT : UI_MIN_FEED_COLOR_NEAR);
+                         middle ? UI_MIN_ROLE_TEXT : UI_MIN_ROLE_FEED_NEAR);
         lv_label_set_long_mode(s_feed.names[slot], LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_style_text_align(s_feed.names[slot], LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_size(s_feed.names[slot], name_w,
@@ -308,7 +305,7 @@ void ui_min_feed_create(lv_obj_t *screen)
                        axis + size / 2 + UI_MIN_GAP);
         if (!middle && !UI_MIN_FEED_ROOMY) ui_min_set_hidden(s_feed.names[slot], true);
     }
-    s_feed.playing = ui_min_label(s_feed.panel, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_ACCENT);
+    s_feed.playing = ui_min_label(s_feed.panel, UI_MIN_FONT_CAPTION, UI_MIN_ROLE_ACCENT);
     lv_obj_set_style_text_letter_space(s_feed.playing, 2, 0);
     lv_obj_set_style_text_align(s_feed.playing, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_size(s_feed.playing, TFT_WIDTH, UI_MIN_CAPTION_LINE_H);
@@ -318,7 +315,7 @@ void ui_min_feed_create(lv_obj_t *screen)
     s_feed.dots = ui_min_box(s_feed.panel, 0, UI_MIN_FEED_DOTS_Y, TFT_WIDTH, UI_MIN_FEED_DOT);
     lv_obj_add_event_cb(s_feed.dots, ui_min_feed_dots_draw, LV_EVENT_DRAW_MAIN, NULL);
 
-    s_feed.now = ui_min_label(s_feed.panel, UI_MIN_FONT_CAPTION, UI_MIN_FEED_COLOR_DISABLED);
+    s_feed.now = ui_min_label(s_feed.panel, UI_MIN_FONT_CAPTION, UI_MIN_ROLE_BUFFER);
     lv_label_set_long_mode(s_feed.now, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_style_text_align(s_feed.now, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_size(s_feed.now, UI_MIN_W, UI_MIN_CAPTION_LINE_H);
@@ -359,6 +356,13 @@ void ui_min_feed_update(const ui_min_feed_input_t *input)
         lv_obj_invalidate(s_feed.dots);
     }
     ui_min_set_text(s_feed.now, input->now != NULL ? input->now : "");
+}
+
+/* The names follow the theme on the next update, which compares colours, not
+ * states; the strokes and the dots read it as they draw. */
+void ui_min_feed_repaint(void)
+{
+    if (ui_min_feed_active()) lv_obj_invalidate(s_feed.panel);
 }
 
 void ui_min_feed_update_status(const ui_minimal_status_t *status)

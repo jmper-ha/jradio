@@ -4603,7 +4603,7 @@ static void ui_create_about_overlay(void)
     lv_obj_set_style_text_font(title, UI_FONT_TITLE, 0);
     ui_paint(title, UI_PAINT_TEXT, UI_ROLE_ACCENT, 0);
     /* Not translated, and not "О устройстве": it is the name of the thing. */
-    lv_label_set_text(title, "jradio");
+    lv_label_set_text(title, "jRadio");
 
     for (size_t row = 0U; row < UI_ABOUT_ROWS; ++row) {
         s_about_rows[row] = lv_label_create(s_about_overlay);
@@ -4638,6 +4638,29 @@ static void ui_create_about_overlay(void)
      * the overlay being built and anybody looking at it. */
     lv_label_set_text(hint, "");
     s_about_hint = hint;
+}
+
+/* About in the minimal style: the same labels in the style's faces, the
+ * name white rather than in the accent, which is kept for the notice row. */
+static void ui_about_restyle_minimal(void)
+{
+    lv_obj_set_style_bg_color(s_about_overlay, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_t *title = lv_obj_get_child(s_about_overlay, 0);
+    lv_obj_set_style_text_font(title, UI_MIN_FONT_EMPH, 0);
+    lv_obj_set_style_text_color(title, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    lv_obj_set_style_text_letter_space(title, 2, 0);
+    for (size_t row = 0U; row < UI_ABOUT_ROWS; ++row) {
+        lv_obj_set_style_text_font(s_about_rows[row], UI_MIN_FONT_BODY, 0);
+        lv_obj_set_height(s_about_rows[row], UI_MIN_BODY_LINE_H);
+        lv_obj_set_style_text_color(s_about_rows[row],
+                                    lv_color_hex(row + 1U == UI_ABOUT_ROWS ? UI_MIN_COLOR_ACCENT
+                                                                           : 0xc8c8c4U),
+                                    0);
+    }
+    lv_obj_set_style_text_font(s_about_author, UI_MIN_FONT_SMALL, 0);
+    lv_obj_set_style_text_color(s_about_author, lv_color_hex(0xa8a8a4U), 0);
+    lv_obj_set_style_text_font(s_about_hint, UI_MIN_FONT_CAPTION, 0);
+    lv_obj_set_style_text_color(s_about_hint, lv_color_hex(0x8a8a86U), 0);
 }
 
 static const char *ui_settings_group_text(ui_settings_group_t group)
@@ -5516,6 +5539,29 @@ static void ui_reload_settings(void)
     }
 }
 
+/* The pairing code in the minimal style, over the minimal list's cleared
+ * rows: the code in the style's large face and the accent, the address and
+ * the countdown under it, no tile behind them. And the hint line, which also
+ * carries a press's passing answer on the list. */
+static void ui_yandex_restyle_minimal(void)
+{
+    lv_obj_set_style_text_font(s_yandex_status, UI_MIN_FONT_SMALL, 0);
+    lv_obj_set_style_text_color(s_yandex_status, lv_color_hex(0xa8a8a4U), 0);
+    lv_obj_set_style_bg_opa(s_yandex_code_panel, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_text_font(s_yandex_code, UI_MIN_FONT_TITLE, 0);
+    lv_obj_set_style_text_letter_space(s_yandex_code, 4, 0);
+    lv_obj_set_style_text_color(s_yandex_code, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_text_font(s_yandex_url, UI_MIN_FONT_EMPH, 0);
+    lv_obj_set_style_text_color(s_yandex_url, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    lv_obj_set_style_text_font(s_yandex_countdown, UI_MIN_FONT_CAPTION, 0);
+    lv_obj_set_style_text_color(s_yandex_countdown, lv_color_hex(0x8a8a86U), 0);
+    lv_obj_set_style_text_font(s_yandex_hint, UI_MIN_FONT_CAPTION, 0);
+    lv_obj_set_style_text_color(s_yandex_hint, lv_color_hex(0x8a8a86U), 0);
+    lv_obj_move_foreground(s_yandex_status);
+    lv_obj_move_foreground(s_yandex_code_panel);
+    lv_obj_move_foreground(s_yandex_hint);
+}
+
 /* Yandex Music pairing screen. It exists because the device flow needs a place
  * to print the code and the address the user types it into: the code is
  * useless in the serial log, which nobody has open while linking a phone. */
@@ -5828,15 +5874,19 @@ static void ui_update_yandex(void)
      * the line belongs to the rule and the bar, the way it does on the other
      * two lists - so nothing is said there unless something went wrong. */
     const bool list = view.mode == UI_YANDEX_MODE_LIST;
-    /* The code to link the account stays as it is drawn; a sentence with
-     * nothing to list under it - loading, no network - takes the rows' place. */
-    ui_min_list_set_shown(&s_min_yandex, view.mode != UI_YANDEX_MODE_PAIRING);
+    /* A sentence with nothing to list under it - loading, no network - takes
+     * the rows' place; while the account is being linked the place is
+     * cleared, and the code, its caption and the address stand over it. */
     if (ui_min_list_active(&s_min_yandex)) {
         char title[64];
         ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_NARROW,
                             s_device_settings.language);
         ui_min_list_set_title(&s_min_yandex, title);
-        ui_min_list_set_message(&s_min_yandex, message ? view.status : NULL);
+        ui_min_list_set_message(&s_min_yandex, message ? view.status
+                                               : view.mode == UI_YANDEX_MODE_PAIRING ? ""
+                                                                                     : NULL);
+        // The caption is only the code's: over the rows it would cover one.
+        ui_min_set_hidden(s_yandex_status, view.mode != UI_YANDEX_MODE_PAIRING);
     }
     ui_set_label_text_if_changed(s_yandex_hint, notice_live ? s_yandex_notice
                                                 : list      ? ""
@@ -12205,6 +12255,7 @@ esp_err_t ui_init(void)
         /* Over the panel: the line a refused change is explained on, the
          * address band and the two covers, the first three dressed for it. */
         ui_settings_restyle_minimal();
+        ui_about_restyle_minimal();
         lv_obj_move_foreground(s_settings_notice);
         lv_obj_move_foreground(s_settings_web_band);
         lv_obj_move_foreground(s_qr_overlay);
@@ -12213,9 +12264,7 @@ esp_err_t ui_init(void)
     ui_create_yandex_screen();
     if (s_built_style == DEVICE_STYLE_MINIMAL) {
         ui_min_list_create(&s_min_yandex, s_yandex_screen);
-        ui_min_list_set_shown(&s_min_yandex, false);
-        // A press's passing answer is said on the hint line; keep it over the panel.
-        lv_obj_move_foreground(s_yandex_hint);
+        ui_yandex_restyle_minimal();
     }
     ui_create_source_screen();
     if (s_built_style == DEVICE_STYLE_MINIMAL) ui_minimal_create(s_source_screen);

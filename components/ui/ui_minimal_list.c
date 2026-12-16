@@ -120,7 +120,7 @@ void ui_min_list_set_shown(ui_min_list_t *list, bool shown)
 void ui_min_list_set_message(ui_min_list_t *list, const char *text)
 {
     if (!ui_min_list_active(list)) return;
-    const bool shown = text != NULL && text[0] != '\0';
+    const bool shown = text != NULL;
     if (shown) ui_min_set_text(list->message, text);
     ui_min_set_hidden(list->message_box, !shown);
     // Over the bar too, which belongs to the rows it stands beside.

@@ -101,7 +101,8 @@ bool ui_min_list_active(const ui_min_list_t *list);
 void ui_min_list_set_shown(ui_min_list_t *list, bool shown);
 
 /* Puts a sentence in place of the rows - "loading the stations" - or, with
- * NULL or "", takes it away and shows the rows again. */
+ * NULL, takes it away and shows the rows again. "" clears the rows without a
+ * sentence, for a screen that draws its own thing there. */
 void ui_min_list_set_message(ui_min_list_t *list, const char *text);
 
 // The screen's name, in the status row; in capitals, as the style writes it.

@@ -8,31 +8,8 @@
 #include "device_text.h"
 #include "player_control_types.h"
 #include "ui_layout.h"
+#include "ui_minimal_parts.h"
 
-/* The style's own colours. Fixed here until the themes are split per style:
- * the classic themes' roles were chosen for a different screen and do not
- * map onto this one. The greys are the ones the bench probe settled on
- * (2026-12-15) - the mockups' were "pale, barely readable" on the glass. */
-#define UI_MIN_COLOR_GROUND 0x0b0b0cU
-#define UI_MIN_COLOR_TEXT 0xf2f2efU
-#define UI_MIN_COLOR_ARTIST 0xd8d8d4U
-#define UI_MIN_COLOR_STATION 0xb8b8b4U
-#define UI_MIN_COLOR_CAPTION 0xa8a8a4U
-#define UI_MIN_COLOR_DIM 0x9a9a96U
-#define UI_MIN_COLOR_ACCENT 0xffb347U
-#define UI_MIN_COLOR_PARAMS 0xe8a443U
-#define UI_MIN_COLOR_RULE 0x262625U
-#define UI_MIN_COLOR_BUFFER 0x6a6a66U
-#define UI_MIN_COLOR_CELL_ON 0x6a6a66U
-#define UI_MIN_COLOR_CELL_OFF 0x1c1c1bU
-#define UI_MIN_COLOR_BAR_OFF 0x333331U
-// A mark that is off - mono, no RDS - stays in its place in this, so the row does not shift.
-#define UI_MIN_COLOR_MARK_OFF 0x4a4a47U
-// The classic style's colours for where the sound goes, kept so a speaker reads the same.
-#define UI_MIN_COLOR_BLUETOOTH 0x4f9cffU
-#define UI_MIN_COLOR_SPDIF 0xffb347U
-
-#define UI_MIN_WIFI_BARS 4
 #define UI_MIN_FM_MARKS_MAX 6
 /* How long a new reading of the tuner's marks has to last before it is shown
  * (ui_min_steady): long enough to sit out a station on the edge of stereo,
@@ -51,11 +28,8 @@ typedef struct {
 
 typedef struct {
     lv_obj_t *panel;
-    lv_obj_t *source;
+    ui_min_status_t status;
     lv_obj_t *index;
-    lv_obj_t *wifi;
-    lv_obj_t *temperature;
-    lv_obj_t *clock;
     /* The song first and largest, its performer under it, and the station -
      * or album - last and smallest (Ден, 2026-12-15): what is playing is what
      * the screen is looked at for, and the station is already known. The
@@ -97,7 +71,6 @@ typedef struct {
     lv_obj_t *caption_left;
     lv_obj_t *caption_right;
 
-    uint8_t wifi_bars;
     ui_min_sound_out_t sound_out;
     ui_min_line_kind_t line_kind;
     uint16_t line_permille;
@@ -107,14 +80,14 @@ typedef struct {
 
 static ui_min_t s_min;
 
-static void ui_min_set_text(lv_obj_t *label, const char *text)
+void ui_min_set_text(lv_obj_t *label, const char *text)
 {
     if (label == NULL || text == NULL) return;
     const char *current = lv_label_get_text(label);
     if (current == NULL || strcmp(current, text) != 0) lv_label_set_text(label, text);
 }
 
-static void ui_min_set_hidden(lv_obj_t *object, bool hidden)
+void ui_min_set_hidden(lv_obj_t *object, bool hidden)
 {
     if (object == NULL || lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN) == hidden) return;
     if (hidden) {
@@ -128,7 +101,7 @@ static void ui_min_set_hidden(lv_obj_t *object, bool hidden)
  * of which anything on this screen has. Not clickable either - the touch is
  * ui.c's, worked out from where the classic objects stand, and a panel that
  * took the press would end it here. */
-static lv_obj_t *ui_min_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
+lv_obj_t *ui_min_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
 {
     lv_obj_t *box = lv_obj_create(parent);
     lv_obj_remove_style_all(box);
@@ -139,7 +112,7 @@ static lv_obj_t *ui_min_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, i
     return box;
 }
 
-static lv_obj_t *ui_min_label(lv_obj_t *parent, const lv_font_t *font, uint32_t colour)
+lv_obj_t *ui_min_label(lv_obj_t *parent, const lv_font_t *font, uint32_t colour)
 {
     lv_obj_t *label = lv_label_create(parent);
     lv_obj_remove_flag(label, LV_OBJ_FLAG_CLICKABLE);
@@ -193,6 +166,7 @@ static void ui_min_marquee_tick(ui_min_marquee_t *marquee, ui_text_scroll_mode_t
  * objects - the pool is what runs out first on this firmware. */
 static void ui_min_wifi_draw(lv_event_t *event)
 {
+    const ui_min_status_t *status = lv_event_get_user_data(event);
     lv_obj_t *object = lv_event_get_target(event);
     lv_layer_t *layer = lv_event_get_layer(event);
     if (object == NULL || layer == NULL) return;
@@ -203,8 +177,8 @@ static void ui_min_wifi_draw(lv_event_t *event)
     lv_draw_rect_dsc_init(&bar);
     bar.bg_opa = LV_OPA_COVER;
     for (int index = 0; index < UI_MIN_WIFI_BARS; ++index) {
-        bar.bg_color = lv_color_hex(index < (int)s_min.wifi_bars ? UI_MIN_COLOR_CAPTION
-                                                                  : UI_MIN_COLOR_BAR_OFF);
+        bar.bg_color = lv_color_hex(index < (int)status->wifi_bars ? UI_MIN_COLOR_CAPTION
+                                                                     : UI_MIN_COLOR_BAR_OFF);
         const int32_t bar_h = height * (index + 1) / UI_MIN_WIFI_BARS;
         const lv_area_t area = {
             .x1 = box.x1 + index * 5,
@@ -300,7 +274,7 @@ static void ui_min_signal_draw(lv_event_t *event)
     }
 }
 
-static lv_obj_t *ui_min_fill_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h,
+lv_obj_t *ui_min_fill_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h,
                                  uint32_t colour)
 {
     lv_obj_t *box = ui_min_box(parent, x, y, w, h);
@@ -309,28 +283,57 @@ static lv_obj_t *ui_min_fill_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t
     return box;
 }
 
+void ui_min_status_create(ui_min_status_t *status, lv_obj_t *panel)
+{
+    /* The source or the screen's name on the left, the signal, the
+     * temperature and the clock on the right. Both ends are rows that lay
+     * themselves out, so a label's width moves what is beside it, and the
+     * left one takes more marks after the name where a screen has them. */
+    status->left = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_STATUS_Y, UI_MIN_W * 2 / 3,
+                              UI_MIN_STATUS_H);
+    lv_obj_set_flex_flow(status->left, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(status->left, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(status->left, 10, 0);
+    status->title = ui_min_label(status->left, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_CAPTION);
+    lv_obj_set_style_text_letter_space(status->title, 2, 0);
+
+    lv_obj_t *right = ui_min_box(panel, UI_MIN_PAD_X + UI_MIN_W / 3, UI_MIN_STATUS_Y,
+                                 UI_MIN_W - UI_MIN_W / 3, UI_MIN_STATUS_H);
+    lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(right, 12, 0);
+    status->wifi = ui_min_box(right, 0, 0, UI_MIN_WIFI_BARS * 5 - 2, UI_MIN_STATUS_H * 3 / 5);
+    lv_obj_add_event_cb(status->wifi, ui_min_wifi_draw, LV_EVENT_DRAW_MAIN, status);
+    status->temperature = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_COLOR_CAPTION);
+    status->clock = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_COLOR_CAPTION);
+}
+
+void ui_min_status_update(ui_min_status_t *status, const ui_minimal_status_t *input)
+{
+    if (status->left == NULL || input == NULL) return;
+    if (input->wifi_bars != status->wifi_bars) {
+        status->wifi_bars = input->wifi_bars;
+        lv_obj_invalidate(status->wifi);
+    }
+    const char *temperature = input->temperature != NULL ? input->temperature : "";
+    ui_min_set_text(status->temperature, temperature);
+    ui_min_set_hidden(status->temperature, temperature[0] == '\0');
+    ui_min_set_text(status->clock, input->clock != NULL ? input->clock : "");
+}
+
 void ui_minimal_create(lv_obj_t *screen)
 {
     if (screen == NULL || s_min.panel != NULL) return;
     s_min.panel = ui_min_fill_box(screen, 0, 0, TFT_WIDTH, TFT_HEIGHT, UI_MIN_COLOR_GROUND);
     lv_obj_t *panel = s_min.panel;
 
-    /* The status row: the source, and on a low panel the number after it, on
-     * the left; the signal, the temperature and the clock on the right. Both
-     * ends are rows that lay themselves out, so a label's width moves what is
-     * beside it. */
-    lv_obj_t *left = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_STATUS_Y, UI_MIN_W * 2 / 3,
-                                UI_MIN_STATUS_H);
-    lv_obj_set_flex_flow(left, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(left, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(left, 10, 0);
-    s_min.source = ui_min_label(left, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_CAPTION);
-    lv_obj_set_style_text_letter_space(s_min.source, 2, 0);
+    ui_min_status_create(&s_min.status, panel);
     /* The number, or the heart in its place, and the pause mark after
      * either: one row of marks, in the status row on a low panel and on a
      * line of its own above the name everywhere else. */
 #if UI_MIN_INDEX_IN_STATUS
-    lv_obj_t *mark_row = left;
+    lv_obj_t *mark_row = s_min.status.left;
 #else
     lv_obj_t *mark_row = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_INDEX_Y, UI_MIN_W,
                                     UI_MIN_SMALL_LINE_H);
@@ -357,15 +360,6 @@ void ui_minimal_create(lv_obj_t *screen)
     lv_obj_add_flag(s_min.pause, LV_OBJ_FLAG_HIDDEN);
     s_min.like_shown = -1;
 
-    lv_obj_t *right = ui_min_box(panel, UI_MIN_PAD_X + UI_MIN_W / 3, UI_MIN_STATUS_Y,
-                                 UI_MIN_W - UI_MIN_W / 3, UI_MIN_STATUS_H);
-    lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(right, 12, 0);
-    s_min.wifi = ui_min_box(right, 0, 0, UI_MIN_WIFI_BARS * 5 - 2, UI_MIN_STATUS_H * 3 / 5);
-    lv_obj_add_event_cb(s_min.wifi, ui_min_wifi_draw, LV_EVENT_DRAW_MAIN, NULL);
-    s_min.temperature = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_COLOR_CAPTION);
-    s_min.clock = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_COLOR_CAPTION);
 
 #if UI_MIN_TITLE_LINES > 1
     s_min.title_wrapped = ui_min_label(panel, UI_MIN_FONT_TITLE, UI_MIN_COLOR_TEXT);
@@ -529,19 +523,12 @@ void ui_minimal_update(const ui_minimal_input_t *input)
 
     ui_min_source_label(text, sizeof(text), input->source, input->dlna_server, UI_MIN_NARROW,
                         input->language);
-    ui_min_set_text(s_min.source, text);
+    ui_min_set_text(s_min.status.title, text);
     ui_min_index_text(text, sizeof(text), input->index, input->count);
     ui_min_set_text(s_min.index, text);
     ui_min_set_hidden(s_min.index, text[0] == '\0');
 
-    if (input->wifi_bars != s_min.wifi_bars) {
-        s_min.wifi_bars = input->wifi_bars;
-        lv_obj_invalidate(s_min.wifi);
-    }
-    const char *temperature = input->temperature != NULL ? input->temperature : "";
-    ui_min_set_text(s_min.temperature, temperature);
-    ui_min_set_hidden(s_min.temperature, temperature[0] == '\0');
-    ui_min_set_text(s_min.clock, input->clock != NULL ? input->clock : "");
+    ui_min_status_update(&s_min.status, &input->status);
 
     /* The tuner swaps the large row for its digits and moves the two rows
      * under them; everything else in the frame stays where it is. */

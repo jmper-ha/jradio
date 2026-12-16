@@ -42,6 +42,17 @@ static void test_activate_maps_current_source(void)
     assert(ui_menu_activate(&state) == AUDIO_SOURCE_NONE);
 }
 
+static void test_each_item_names_the_source_it_opens(void)
+{
+    assert(ui_menu_item_source(UI_MENU_ITEM_INTERNET_RADIO) == AUDIO_SOURCE_INTERNET_RADIO);
+    assert(ui_menu_item_source(UI_MENU_ITEM_USB_FILES) == AUDIO_SOURCE_USB);
+    assert(ui_menu_item_source(UI_MENU_ITEM_SD_CARD) == AUDIO_SOURCE_SD);
+    assert(ui_menu_item_source(UI_MENU_ITEM_FM_RADIO) == AUDIO_SOURCE_FM);
+    assert(ui_menu_item_source(UI_MENU_ITEM_YANDEX_MUSIC) == AUDIO_SOURCE_YANDEX);
+    assert(ui_menu_item_source(UI_MENU_ITEM_SETTINGS) == AUDIO_SOURCE_NONE);
+    assert(ui_menu_item_source(UI_MENU_ITEM_COUNT) == AUDIO_SOURCE_NONE);
+}
+
 static void test_select_source_moves_menu_cursor(void)
 {
     ui_menu_state_t state;
@@ -332,6 +343,7 @@ int main(void)
 {
     test_the_screens_order_groups_the_sources();
     test_encoder_navigation_wraps();
+    test_each_item_names_the_source_it_opens();
     test_activate_maps_current_source();
     test_select_source_moves_menu_cursor();
     test_settings_is_the_last_row_and_is_not_a_source();

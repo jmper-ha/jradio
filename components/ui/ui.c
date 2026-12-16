@@ -41,6 +41,7 @@
 #include "ui_station_dial.h"
 #include "ui_level_text.h"
 #include "ui_minimal.h"
+#include "ui_minimal_list.h"
 #include "ui_now_playing.h"
 #include "ui_radio_text.h"
 #include "ui_seek.h"
@@ -685,6 +686,11 @@ static ui_list_decor_t s_settings_decor;
 static ui_list_decor_t s_menu_decor;
 /* The first visible item on the home list's top row. */
 static uint8_t s_menu_window_top;
+/* The minimal style's menu, over the classic one; built only in that style.
+ * The source it marks as playing is kept from the poll loop, since the
+ * menu is also redrawn from input, which has no snapshot to hand. */
+static ui_min_list_t s_min_menu;
+static audio_source_t s_min_menu_playing;
 static lv_obj_t *s_station_list_progress;
 /* A scrollbar over the right end of the rows, for a finger: a folder of a few
  * hundred files is a long way to push a row at a time (Ден, 2026-12-10). Only
@@ -3784,6 +3790,43 @@ static void ui_flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixe
     lv_display_flush_ready(display);
 }
 
+/* How many menu rows the screen holds: the minimal list's rows are taller, so
+ * it holds fewer, and the window and the touch have to count the same. */
+static uint8_t ui_menu_rows_fit(void)
+{
+    return ui_min_list_active(&s_min_menu) ? (uint8_t)UI_MIN_LIST_ROWS : (uint8_t)UI_MENU_ROWS_FIT;
+}
+
+/* The minimal menu, from the same model and window as the classic one; the
+ * row of the source that is playing says so. */
+static void ui_update_min_menu(void)
+{
+    if (!ui_min_list_active(&s_min_menu)) return;
+    const uint8_t selected = ui_menu_selected_index(&s_menu);
+    const ui_menu_visible_mask_t shown = ui_menu_visible_mask(&s_menu);
+    const uint8_t visible = ui_menu_visible_count(shown);
+    ui_min_list_set_title(&s_min_menu, ui_text(DEVICE_TEXT_MIN_MENU));
+    for (uint8_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+        if (s_menu_window_top + row >= visible) {
+            ui_min_list_set_row(&s_min_menu, row, UI_MIN_ROW_HIDDEN, "", "");
+            continue;
+        }
+        const ui_menu_item_t item =
+            ui_menu_visible_item_at((uint8_t)(s_menu_window_top + row), shown);
+        const bool is_selected = (uint8_t)item == selected;
+        const bool enabled = ui_menu_item_is_enabled(item, shown, s_last_wifi_connected);
+        const audio_source_t source = ui_menu_item_source(item);
+        const bool playing = source != AUDIO_SOURCE_NONE && source == s_min_menu_playing;
+        ui_min_list_set_row(&s_min_menu, row,
+                            is_selected ? (enabled ? UI_MIN_ROW_SELECTED
+                                                   : UI_MIN_ROW_SELECTED_DISABLED)
+                                        : (enabled ? UI_MIN_ROW_NORMAL : UI_MIN_ROW_DISABLED),
+                            ui_menu_item_label(item, s_device_settings.language),
+                            playing ? ui_text(DEVICE_TEXT_MIN_PLAYING) : "");
+    }
+    ui_min_list_set_scroll(&s_min_menu, s_menu_window_top, visible);
+}
+
 /* Rows, not items: a hidden item leaves no gap, so the row a name lands on
  * depends on what is switched off above it. The model does that arithmetic. */
 static void ui_update_menu_highlight(void)
@@ -3793,11 +3836,11 @@ static void ui_update_menu_highlight(void)
     const uint8_t visible = ui_menu_visible_count(shown);
     s_menu_window_top = ui_menu_window_top(
         s_menu_window_top, ui_menu_visible_position((ui_menu_item_t)selected, shown), visible,
-        UI_MENU_ROWS_FIT);
+        ui_menu_rows_fit());
     bool on_screen[UI_MENU_ITEM_COUNT] = {false};
     size_t cursor_row = UI_MENU_ITEM_COUNT;
     for (uint8_t row = 0; row < UI_MENU_ITEM_COUNT; ++row) {
-        on_screen[row] = row < UI_MENU_ROWS_FIT && s_menu_window_top + row < visible;
+        on_screen[row] = row < ui_menu_rows_fit() && s_menu_window_top + row < visible;
         if (!on_screen[row]) {
             // Hidden rather than blanked: the row tile is opaque and would
             // otherwise leave a bar of background colour below the last name.
@@ -3844,6 +3887,7 @@ static void ui_update_menu_highlight(void)
     if (s_menu_decor.mark != NULL) {
         ui_list_decor_update(&s_menu_decor, on_screen, cursor_row, UI_MENU_ROW_X);
     }
+    ui_update_min_menu();
 }
 
 static void ui_create_menu_screen(void)
@@ -9216,6 +9260,26 @@ static bool ui_network_lost_for_good(const player_snapshot_t *snapshot)
  * ui_update_radio_status(), the state line - retries, errors and all - from
  * its label. Two derivations of one answer is what ui_now_playing.c exists to
  * prevent. Only while the player is on show; the panel is on its screen. */
+/* The status row's readings for a minimal screen, as the classic strip
+ * reads them. The text goes into the caller's buffers. */
+static ui_minimal_status_t ui_minimal_status_now(const player_snapshot_t *snapshot,
+                                                 char *clock_text, size_t clock_size,
+                                                 char *temperature, size_t temperature_size)
+{
+    int hour = 0;
+    int minute = 0;
+    const bool have_time = device_clock_now(&hour, &minute);
+    ui_status_clock_text(clock_text, clock_size, have_time, hour, minute);
+    temperature[0] = '\0';
+    weather_report_t report;
+    if (weather_current(&report)) weather_temperature_text(temperature, temperature_size, &report);
+    return (ui_minimal_status_t){
+        .clock = clock_text,
+        .temperature = temperature,
+        .wifi_bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid, snapshot->wifi_rssi_dbm),
+    };
+}
+
 static void ui_update_minimal(const player_snapshot_t *snapshot)
 {
     if (!ui_minimal_active() || lv_screen_active() != s_source_screen) return;
@@ -9233,7 +9297,6 @@ static void ui_update_minimal(const player_snapshot_t *snapshot)
         .fm_stereo = snapshot->fm_stereo,
         .fm_rds = snapshot->fm_rds,
         .fm_signal = snapshot->fm_signal,
-        .wifi_bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid, snapshot->wifi_rssi_dbm),
     };
     input.sound_out = bt_link_output_connected()  ? UI_MIN_SOUND_BLUETOOTH
                       : board_audio_spdif_active() ? UI_MIN_SOUND_SPDIF
@@ -9258,16 +9321,10 @@ static void ui_update_minimal(const player_snapshot_t *snapshot)
         input.count = snapshot->item_count;
     }
 
-    int hour = 0;
-    int minute = 0;
-    const bool have_time = device_clock_now(&hour, &minute);
     char clock_text[8];
-    ui_status_clock_text(clock_text, sizeof(clock_text), have_time, hour, minute);
-    input.clock = clock_text;
-    char temperature[16] = "";
-    weather_report_t report;
-    if (weather_current(&report)) weather_temperature_text(temperature, sizeof(temperature), &report);
-    input.temperature = temperature;
+    char temperature[16];
+    input.status = ui_minimal_status_now(snapshot, clock_text, sizeof(clock_text), temperature,
+                                         sizeof(temperature));
 
     input.have_fill = player_control_input_fill(&input.fill);
     input.have_progress = player_control_track_progress(&input.elapsed_s, &input.total_s);
@@ -10404,6 +10461,9 @@ static ui_touch_rows_t ui_touch_rows(const lv_obj_t *first, const lv_obj_t *seco
 
 static ui_touch_rows_t ui_touch_menu_rows(void)
 {
+    if (ui_min_list_active(&s_min_menu)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_menu, 0), ui_min_list_row(&s_min_menu, 1));
+    }
     return ui_touch_rows(s_menu_rows[0], s_menu_rows[1]);
 }
 
@@ -10738,7 +10798,7 @@ static void ui_touch_drag(ui_touch_target_t target, const ui_touch_event_t *even
     }
     const int steps = event->steps;
     const bool menu_fits = target == UI_TOUCH_TARGET_MENU &&
-                           ui_menu_visible_count(ui_menu_visible_mask(&s_menu)) <= UI_MENU_ROWS_FIT;
+                           ui_menu_visible_count(ui_menu_visible_mask(&s_menu)) <= ui_menu_rows_fit();
     const bool settings = target == UI_TOUCH_TARGET_SETTINGS;
     /* Rolling on is for a list whose rows move under a fixed cursor. A number
      * being edited would run off by however hard the finger left, and where the
@@ -10826,7 +10886,7 @@ static void ui_touch_tap_menu(int y)
 {
     const ui_menu_visible_mask_t shown = ui_menu_visible_mask(&s_menu);
     const ui_touch_rows_t rows = ui_touch_menu_rows();
-    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)UI_MENU_ROWS_FIT);
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)ui_menu_rows_fit());
     if (row < 0 || s_menu_window_top + row >= ui_menu_visible_count(shown)) return;
     const ui_menu_item_t item = ui_menu_visible_item_at((uint8_t)(s_menu_window_top + row), shown);
     if (!ui_menu_select_item(&s_menu, item)) return;
@@ -11384,6 +11444,22 @@ static void ui_task(void *arg)
                                        : active == s_yandex_screen       ? &s_yandex_strip
                                                                          : NULL;
             ui_status_strip_update(strip, &snapshot);
+            if (active == s_menu_screen && ui_min_list_active(&s_min_menu)) {
+                char clock_text[8];
+                char temperature[16];
+                const ui_minimal_status_t status = ui_minimal_status_now(
+                    &snapshot, clock_text, sizeof(clock_text), temperature, sizeof(temperature));
+                ui_min_list_update_status(&s_min_menu, &status);
+                /* "ИГРАЕТ" follows what plays, which moves without a key -
+                 * a station that stops, autoplay that starts one. */
+                const audio_source_t playing = ui_playback_running(&snapshot)
+                                                   ? snapshot.active_source
+                                                   : AUDIO_SOURCE_NONE;
+                if (playing != s_min_menu_playing) {
+                    s_min_menu_playing = playing;
+                    ui_update_min_menu();
+                }
+            }
         }
         ui_update_vu();
         ui_update_footer();
@@ -11692,6 +11768,13 @@ esp_err_t ui_init(void)
     s_built_style = device_settings_init(&s_device_settings) ? s_device_settings.style
                                                              : DEVICE_STYLE_STANDARD;
     ui_create_menu_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create(&s_min_menu, s_menu_screen);
+        /* Why a source refused to open is said on the classic screen's bottom
+         * line, which the panel would cover. */
+        lv_obj_move_foreground(s_menu_notice);
+        ui_update_menu_highlight();
+    }
     ui_create_feed_screen();
     ui_create_settings_screen();
     ui_create_yandex_screen();

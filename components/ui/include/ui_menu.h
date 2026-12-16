@@ -99,6 +99,9 @@ const char *ui_menu_item_label(ui_menu_item_t item, device_language_t language);
  * which is not the enum's. */
 ui_menu_item_t ui_menu_item_in_order(uint8_t rank);
 audio_source_t ui_menu_activate(const ui_menu_state_t *state);
+/* The source an item opens; AUDIO_SOURCE_NONE for Settings and for no item.
+ * What the minimal menu asks to find the playing source's row. */
+audio_source_t ui_menu_item_source(ui_menu_item_t item);
 
 /* True when the highlighted row opens the settings screen instead of starting
  * a source. Needed because ui_menu_activate() reports AUDIO_SOURCE_NONE both

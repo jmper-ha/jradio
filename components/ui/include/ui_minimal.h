@@ -8,6 +8,7 @@
 
 #include "audio_source.h"
 #include "device_language.h"
+#include "ui_minimal_parts.h"
 #include "ui_minimal_view.h"
 #include "ui_now_playing.h"
 #include "ui_text_scroll.h"
@@ -39,11 +40,7 @@ typedef struct {
     // The media server's name, for the DLNA label; NULL or empty for "DLNA".
     const char *dlna_server;
 
-    // The status row's right end.
-    const char *clock;
-    // Empty while there is no weather to show.
-    const char *temperature;
-    uint8_t wifi_bars;
+    ui_minimal_status_t status;
 
     // The station's place in its list; a count of zero shows no number.
     size_t index;

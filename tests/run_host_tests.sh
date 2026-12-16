@@ -129,6 +129,7 @@ run_test audio_volume tests/test_audio_volume.c components/board/audio_volume.c
 run_test audio_tone tests/test_audio_tone.c components/board/audio_tone.c components/board/audio_volume.c -lm
 run_test audio_level tests/test_audio_level.c components/board/audio_level.c \
     components/board/audio_tone.c components/board/audio_volume.c -lm
+run_test audio_spectrum tests/test_audio_spectrum.c components/board/audio_spectrum.c -lm
 run_test audio_source tests/test_audio_source.c components/audio/audio_source_manager.c
 run_test rda5807 tests/test_rda5807.c components/fm_tuner/rda5807.c
 run_test fm_presets tests/test_fm_presets.c components/fm_tuner/fm_presets.c

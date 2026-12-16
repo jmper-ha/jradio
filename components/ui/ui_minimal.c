@@ -662,6 +662,16 @@ lv_obj_t *ui_minimal_volume_icon(void)
     return s_min.volume_icon;
 }
 
+void ui_minimal_spectrum(const uint8_t *levels, size_t bands)
+{
+    if (!ui_minimal_active() || levels == NULL) return;
+    uint8_t cells[UI_MIN_SPECTRUM_COLS];
+    ui_min_spectrum_cells(levels, bands, cells, UI_MIN_SPECTRUM_COLS, UI_MIN_SPECTRUM_ROWS);
+    if (memcmp(cells, s_min.cells, sizeof(cells)) == 0) return;
+    memcpy(s_min.cells, cells, sizeof(cells));
+    lv_obj_invalidate(s_min.spectrum);
+}
+
 void ui_minimal_tick(ui_text_scroll_mode_t mode, uint32_t now_ms)
 {
     if (s_min.panel == NULL) return;

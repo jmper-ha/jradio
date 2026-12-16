@@ -41,6 +41,7 @@
 #include "ui_station_dial.h"
 #include "ui_level_text.h"
 #include "ui_minimal.h"
+#include "audio_spectrum.h"
 #include "ui_minimal_feed.h"
 #include "ui_minimal_list.h"
 #include "ui_now_playing.h"
@@ -9473,6 +9474,9 @@ static void ui_handle_input(board_input_action_t action)
     }
 }
 
+// Defined beside the player's update, which it belongs with.
+static void ui_update_min_spectrum(uint32_t now_ms);
+
 /* Keeps the resume point current. Written from the poll loop rather than at
  * the moment of selection because this is the one place that sees both the
  * active source and the file the USB player actually opened; the setters skip
@@ -9493,6 +9497,7 @@ static void ui_scroll_tick(void)
         ui_scroller_tick(&s_source_title, mode, now);
         ui_scroller_tick(&s_source_detail, mode, now);
         ui_minimal_tick(mode, now);
+        ui_update_min_spectrum(now);
 #if UI_SRC_FM_TEXT_ROW
         if (s_fm_text.box != NULL) ui_scroller_tick(&s_fm_text, mode, now);
 #endif
@@ -9686,6 +9691,42 @@ static ui_minimal_status_t ui_minimal_status_now(const player_snapshot_t *snapsh
         .temperature = temperature,
         .wifi_bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid, snapshot->wifi_rssi_dbm),
     };
+}
+
+/* The minimal player's spectrum, about 25 times a second while it is on
+ * screen. The transform runs here, on the screen's task, not in the audio
+ * path: what it costs is paid only while somebody is looking. */
+#define UI_MIN_SPECTRUM_FRAME_MS 40U
+static audio_spectrum_t *s_spectrum;
+static int16_t *s_spectrum_samples;
+static uint32_t s_spectrum_frame_ms;
+
+static void ui_update_min_spectrum(uint32_t now_ms)
+{
+    if (!ui_minimal_active() || lv_screen_active() != s_source_screen) return;
+    const uint32_t elapsed = now_ms - s_spectrum_frame_ms;
+    if (elapsed < UI_MIN_SPECTRUM_FRAME_MS) return;
+    s_spectrum_frame_ms = now_ms;
+    if (s_spectrum == NULL) {
+        s_spectrum = heap_caps_malloc(sizeof(*s_spectrum), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (s_spectrum == NULL) return;
+        audio_spectrum_init(s_spectrum);
+        s_spectrum_samples = heap_caps_malloc(AUDIO_SPECTRUM_SAMPLES * sizeof(int16_t),
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (s_spectrum_samples == NULL) return;
+    }
+    if (s_spectrum_samples == NULL) return;
+    uint8_t levels[AUDIO_SPECTRUM_BANDS];
+    uint32_t rate = 0U;
+    /* About 1.9 ms a frame at 20 frames a second, 3.8 % of a core, measured
+     * on the bench 2026-12-16 with the buffers in PSRAM. */
+    if (board_audio_spectrum_take(s_spectrum_samples, &rate)) {
+        audio_spectrum_run(s_spectrum, s_spectrum_samples, rate, elapsed, levels);
+    } else {
+        // Nothing played since the last frame - a pause, a source that does not come this way.
+        audio_spectrum_fall(s_spectrum, elapsed, levels);
+    }
+    ui_minimal_spectrum(levels, AUDIO_SPECTRUM_BANDS);
 }
 
 static void ui_update_minimal(const player_snapshot_t *snapshot)

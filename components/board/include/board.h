@@ -154,6 +154,13 @@ esp_err_t board_display_set_invert(bool invert_colors);
  * between two blocks, and on FLAC eight of every nine do. */
 bool board_audio_level_take(uint16_t *left, uint16_t *right);
 
+/* The last AUDIO_SPECTRUM_SAMPLES samples sent out, mono and oldest first,
+ * with their rate, for the minimal style's spectrum. False when nothing has
+ * been played since the last take. The audio path keeps them only while
+ * somebody asks - a second without a take and it stops - so the classic
+ * style, which draws no spectrum, pays nothing for it. */
+bool board_audio_spectrum_take(int16_t *samples, uint32_t *rate);
+
 /* Hands the meter a reading taken somewhere else - the Bluetooth module's, while
  * a phone plays through it and no PCM passes this board. Merged exactly like a
  * block written here: the loudest since the last take, and marked fresh. */

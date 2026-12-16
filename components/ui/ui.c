@@ -8111,6 +8111,43 @@ static void ui_quick_create(void)
     }
 }
 
+#define UI_QUICK_MIN_COLOR_WINDOW 0x121212U
+#define UI_QUICK_MIN_COLOR_CURSOR 0x1e1e1dU
+#define UI_QUICK_MIN_COLOR_NAME 0xc8c8c4U
+
+/* The window in the minimal style: the same objects, dressed like its lists.
+ * A ruled edge instead of a tile, the cursor a lighter row with the accent
+ * stripe at its left, the values in the accent, and words instead of the
+ * switches - the settings screen made that call already. */
+static void ui_quick_restyle_minimal(void)
+{
+    lv_obj_set_style_bg_color(s_quick_window, lv_color_hex(UI_QUICK_MIN_COLOR_WINDOW), 0);
+    lv_obj_set_style_border_color(s_quick_window, lv_color_hex(UI_MIN_COLOR_RULE), 0);
+    lv_obj_set_style_radius(s_quick_window, 2, 0);
+    lv_obj_set_style_bg_color(s_quick_bar, lv_color_hex(0x1e1e1dU), 0);
+    lv_obj_set_style_radius(s_quick_bar, 0, 0);
+    lv_obj_set_style_bg_color(s_quick_bar_thumb, lv_color_hex(0x5a5a57U), 0);
+    lv_obj_set_style_radius(s_quick_bar_thumb, 0, 0);
+    lv_obj_set_width(s_quick_bar, 2);
+    lv_obj_set_width(s_quick_bar_thumb, 2);
+    for (unsigned row = 0U; row < UI_QUICK_ROW_COUNT; ++row) {
+        const int32_t row_y = UI_QUICK_PAD_Y + (int32_t)row * UI_QUICK_ROW_H;
+        const int32_t text_y = row_y + (UI_QUICK_ROW_H - UI_MIN_BODY_LINE_H) / 2;
+        lv_obj_set_style_radius(s_quick_row[row], 0, 0);
+        lv_obj_set_style_bg_color(s_quick_row[row], lv_color_hex(UI_QUICK_MIN_COLOR_CURSOR), 0);
+        lv_obj_set_style_border_side(s_quick_row[row], LV_BORDER_SIDE_LEFT, 0);
+        lv_obj_set_style_border_width(s_quick_row[row], 3, 0);
+        lv_obj_set_style_border_color(s_quick_row[row], lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+        lv_obj_set_style_border_opa(s_quick_row[row], LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_font(s_quick_name[row], UI_MIN_FONT_BODY, 0);
+        lv_obj_set_y(s_quick_name[row], text_y);
+        lv_obj_set_height(s_quick_name[row], UI_MIN_BODY_LINE_H);
+        lv_obj_set_style_text_font(s_quick_value[row], UI_MIN_FONT_BODY, 0);
+        lv_obj_set_y(s_quick_value[row], text_y);
+        lv_obj_set_height(s_quick_value[row], UI_MIN_BODY_LINE_H);
+    }
+}
+
 /* The value as the window shows it. Every row is read from where the value
  * actually lives - the timer service, the settings this task holds - so a
  * change made from the web page appears here without anything telling us.
@@ -8263,9 +8300,12 @@ static void ui_quick_refresh(void)
      * and the mode are single values, and when either moves two rows change. */
     const bool marks_stale =
         cursor != s_quick_cursor_shown || s_quick.editing != s_quick_editing_shown;
+    const bool minimal = s_built_style == DEVICE_STYLE_MINIMAL;
     for (unsigned row = 0U; row < UI_QUICK_ROW_COUNT; ++row) {
         const ui_quick_item_t item = ui_quick_menu_row_item(&s_quick, (uint8_t)row);
         const bool item_moved = item != s_quick_item_shown[row];
+        const bool is_cursor = (uint8_t)row == cursor && item != UI_QUICK_ITEM_COUNT;
+        const bool taken = is_cursor && s_quick.editing;
         if (item_moved) {
             s_quick_item_shown[row] = item;
             /* An empty row happens on a board whose module is not answering:
@@ -8276,7 +8316,9 @@ static void ui_quick_refresh(void)
                                   : ui_quick_item_label(item, s_device_settings.language));
             s_quick_value_shown[row][0] = '\0';
         }
-        const bool is_switch = item != UI_QUICK_ITEM_COUNT && ui_quick_item_is_switch(item);
+        // The minimal style says a switch's state in a word, as a value.
+        const bool is_switch =
+            !minimal && item != UI_QUICK_ITEM_COUNT && ui_quick_item_is_switch(item);
         if (item_moved) {
             /* One of the two per row, and the other out of the way: they share
              * the row's right edge. */
@@ -8299,18 +8341,36 @@ static void ui_quick_refresh(void)
             }
         } else {
             char value[sizeof(s_quick_value_shown[0])];
-            ui_quick_value_text(item, value, sizeof(value));
+            if (minimal && item != UI_QUICK_ITEM_COUNT && ui_quick_item_is_switch(item)) {
+                snprintf(value, sizeof(value), "%s",
+                         ui_text(ui_quick_switch_state(item) ? DEVICE_TEXT_ON : DEVICE_TEXT_OFF));
+            } else {
+                ui_quick_value_text(item, value, sizeof(value));
+            }
+            if (minimal && taken) {
+                // The value the knob owns, as on the settings screen.
+                char plain[sizeof(value)];
+                snprintf(plain, sizeof(plain), "%s", value);
+                snprintf(value, sizeof(value), "\u2039 %.20s \u203a", plain);
+            }
             if (strcmp(value, s_quick_value_shown[row]) != 0) {
                 snprintf(s_quick_value_shown[row], sizeof(s_quick_value_shown[row]), "%s", value);
                 lv_label_set_text(s_quick_value[row], value);
             }
         }
         if (!marks_stale && !item_moved) continue;
-        const bool is_cursor = (uint8_t)row == cursor && item != UI_QUICK_ITEM_COUNT;
         lv_obj_set_style_bg_opa(s_quick_row[row], is_cursor ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        if (minimal) {
+            lv_obj_set_style_border_opa(s_quick_row[row], is_cursor ? LV_OPA_COVER : LV_OPA_TRANSP,
+                                        0);
+            lv_obj_set_style_text_color(
+                s_quick_name[row],
+                lv_color_hex(is_cursor ? UI_MIN_COLOR_TEXT : UI_QUICK_MIN_COLOR_NAME), 0);
+            lv_obj_set_style_text_color(s_quick_value[row], lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+            continue;
+        }
         lv_obj_set_style_text_color(s_quick_name[row],
                                     lv_color_hex(is_cursor ? ui_hex(UI_ROLE_TEXT) : ui_hex(UI_ROLE_SECONDARY)), 0);
-        const bool taken = is_cursor && s_quick.editing;
         lv_obj_set_style_text_color(s_quick_value[row],
                                     lv_color_hex(taken ? ui_hex(UI_ROLE_ACCENT) : ui_hex(UI_ROLE_TEXT)), 0);
         lv_obj_set_style_border_opa(s_quick_switch[row],
@@ -12104,6 +12164,7 @@ esp_err_t ui_init(void)
     ui_create_screensaver();
     ui_create_weather_saver();
     ui_quick_create();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) ui_quick_restyle_minimal();
     ui_volume_overlay_create();
     ui_list_bubble_create();
     ui_strip_create();

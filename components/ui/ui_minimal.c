@@ -68,6 +68,9 @@ typedef struct {
     ui_min_marquee_t station;
     lv_obj_t *like;
     int8_t like_shown;
+    lv_obj_t *pause;
+    bool seeking;
+    bool tuning;
     lv_obj_t *freq;
     lv_obj_t *marks[UI_MIN_FM_MARKS_MAX];
     bool tuner_shown;
@@ -323,22 +326,35 @@ void ui_minimal_create(lv_obj_t *screen)
     lv_obj_set_style_pad_column(left, 10, 0);
     s_min.source = ui_min_label(left, UI_MIN_FONT_CAPTION, UI_MIN_COLOR_CAPTION);
     lv_obj_set_style_text_letter_space(s_min.source, 2, 0);
+    /* The number, or the heart in its place, and the pause mark after
+     * either: one row of marks, in the status row on a low panel and on a
+     * line of its own above the name everywhere else. */
 #if UI_MIN_INDEX_IN_STATUS
-    s_min.index = ui_min_label(left, UI_MIN_FONT_SMALL, UI_MIN_COLOR_ACCENT);
+    lv_obj_t *mark_row = left;
 #else
-    s_min.index = ui_min_label(panel, UI_MIN_FONT_SMALL, UI_MIN_COLOR_ACCENT);
-    lv_obj_set_pos(s_min.index, UI_MIN_PAD_X, UI_MIN_INDEX_Y);
+    lv_obj_t *mark_row = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_INDEX_Y, UI_MIN_W,
+                                    UI_MIN_SMALL_LINE_H);
+    lv_obj_set_flex_flow(mark_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(mark_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(mark_row, 10, 0);
 #endif
+    s_min.index = ui_min_label(mark_row, UI_MIN_FONT_SMALL, UI_MIN_COLOR_ACCENT);
     lv_obj_set_style_text_letter_space(s_min.index, 1, 0);
-    // Beside the number's place, so one or the other is there and the eye finds it the same.
-    s_min.like = lv_image_create(lv_obj_get_parent(s_min.index));
+    s_min.like = lv_image_create(mark_row);
     lv_obj_remove_flag(s_min.like, LV_OBJ_FLAG_CLICKABLE);
     lv_image_set_src(s_min.like, &ui_feed_icon_heart_16);
     lv_obj_set_style_image_recolor_opa(s_min.like, LV_OPA_COVER, 0);
-#if !UI_MIN_INDEX_IN_STATUS
-    lv_obj_set_pos(s_min.like, UI_MIN_PAD_X, UI_MIN_INDEX_Y + (UI_MIN_SMALL_LINE_H - 16) / 2);
-#endif
     lv_obj_add_flag(s_min.like, LV_OBJ_FLAG_HIDDEN);
+    // Two bars as tall as the number's digits: the sign every player uses.
+    const int32_t pause_h = UI_MIN_SMALL_LINE_H * 3 / 5;
+    s_min.pause = ui_min_box(mark_row, 0, 0, pause_h * 2 / 3, pause_h);
+    const int32_t pause_bar_w = (pause_h * 2 / 3 + 1) / 3;
+    (void)ui_min_fill_box(s_min.pause, 0, 0, pause_bar_w, pause_h, UI_MIN_COLOR_ACCENT);
+    lv_obj_t *second = ui_min_fill_box(s_min.pause, 0, 0, pause_bar_w, pause_h,
+                                       UI_MIN_COLOR_ACCENT);
+    lv_obj_align(second, LV_ALIGN_TOP_RIGHT, 0, 0);
+    lv_obj_add_flag(s_min.pause, LV_OBJ_FLAG_HIDDEN);
     s_min.like_shown = -1;
 
     lv_obj_t *right = ui_min_box(panel, UI_MIN_PAD_X + UI_MIN_W / 3, UI_MIN_STATUS_Y,
@@ -471,9 +487,10 @@ static void ui_min_update_sound_out(ui_min_sound_out_t sound_out)
     lv_obj_set_style_image_recolor(s_min.volume_icon, lv_color_hex(colour), 0);
 }
 
-static void ui_min_update_line(const ui_min_line_t *line)
+static void ui_min_update_line(const ui_min_line_t *line, bool seeking)
 {
-    if (line->kind != s_min.line_kind) {
+    if (line->kind != s_min.line_kind || seeking != s_min.seeking) {
+        s_min.seeking = seeking;
         s_min.line_kind = line->kind;
         s_min.line_permille = UINT16_MAX;
         ui_min_set_hidden(s_min.rule, line->kind == UI_MIN_LINE_NONE);
@@ -482,9 +499,12 @@ static void ui_min_update_line(const ui_min_line_t *line)
         for (size_t index = 0; index < UI_MIN_FM_MARKS_MAX; ++index) {
             ui_min_set_hidden(s_min.marks[index], line->kind != UI_MIN_LINE_BAND);
         }
-        // The buffer is grey, how far into a track is white: one is a gauge, the other the point.
+        /* The buffer is grey, how far into a track is white: one is a gauge,
+         * the other the point. A place being aimed at is the accent, so the
+         * mode shows on the line itself. */
         lv_obj_set_style_bg_color(s_min.fill,
-                                  lv_color_hex(line->kind == UI_MIN_LINE_PROGRESS
+                                  lv_color_hex(seeking ? UI_MIN_COLOR_ACCENT
+                                               : line->kind == UI_MIN_LINE_PROGRESS
                                                    ? UI_MIN_COLOR_TEXT
                                                    : UI_MIN_COLOR_BUFFER),
                                   0);
@@ -542,13 +562,12 @@ void ui_minimal_update(const ui_minimal_input_t *input)
 #endif
     }
     if (tuner) {
-        if (input->fm_khz > 0U) {
-            snprintf(text, sizeof(text), "%u.%u", (unsigned int)(input->fm_khz / 1000U),
-                     (unsigned int)(input->fm_khz % 1000U / 100U));
-        } else {
-            text[0] = '\0';
+        ui_min_set_text(s_min.freq, input->fm_digits != NULL ? input->fm_digits : "");
+        if (input->tuning != s_min.tuning) {
+            s_min.tuning = input->tuning;
+            lv_obj_set_style_text_color(
+                s_min.freq, lv_color_hex(s_min.tuning ? UI_MIN_COLOR_ACCENT : UI_MIN_COLOR_TEXT), 0);
         }
-        ui_min_set_text(s_min.freq, text);
         ui_min_set_text(s_min.fm_signal_word, device_text(DEVICE_TEXT_MIN_SIGNAL, input->language));
         const uint32_t now = s_min.now_ms;
         const bool stereo = ui_min_steady(&s_min.stereo_steady, input->fm_stereo ? 1U : 0U,
@@ -642,7 +661,18 @@ void ui_minimal_update(const ui_minimal_input_t *input)
     ui_min_line_t line;
     ui_min_line(&line, input->source, input->have_fill, input->fill, input->have_progress,
                 input->elapsed_s, input->total_s, input->fm_khz, input->language);
-    ui_min_update_line(&line);
+    ui_min_update_line(&line, input->seeking);
+    ui_min_set_hidden(s_min.pause, !input->paused);
+}
+
+lv_obj_t *ui_minimal_like(void)
+{
+    return s_min.like;
+}
+
+lv_obj_t *ui_minimal_volume_icon(void)
+{
+    return s_min.volume_icon;
 }
 
 void ui_minimal_tick(ui_text_scroll_mode_t mode, uint32_t now_ms)

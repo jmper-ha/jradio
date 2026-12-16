@@ -9238,6 +9238,9 @@ static void ui_update_minimal(const player_snapshot_t *snapshot)
     input.sound_out = bt_link_output_connected()  ? UI_MIN_SOUND_BLUETOOTH
                       : board_audio_spdif_active() ? UI_MIN_SOUND_SPDIF
                                                    : UI_MIN_SOUND_LOCAL;
+    input.paused = snapshot->playback_state == PLAYER_PLAYBACK_PAUSED;
+    input.tuning = ui_fm_tune_is_active(&s_fm_tune);
+    input.fm_digits = lv_label_get_text(s_source_fm_digits);
     input.like = !snapshot->track_likeable  ? -1
                  : snapshot->track_disliked ? 2
                  : snapshot->track_liked    ? 1
@@ -9268,6 +9271,12 @@ static void ui_update_minimal(const player_snapshot_t *snapshot)
 
     input.have_fill = player_control_input_fill(&input.fill);
     input.have_progress = player_control_track_progress(&input.elapsed_s, &input.total_s);
+    // The place aimed at while seeking, as the classic footer shows it.
+    input.seeking = ui_seek_is_active(&s_player_seek);
+    if (input.seeking) {
+        input.have_progress = true;
+        input.elapsed_s = ui_seek_target(&s_player_seek);
+    }
     ui_minimal_update(&input);
 }
 
@@ -10435,19 +10444,28 @@ static bool ui_touch_tap_weather(ui_touch_target_t target, int x, int y)
 // The heart under the player, while the track can carry a mark.
 static bool ui_touch_on_heart(int x, int y)
 {
-    if (lv_obj_has_flag(s_source_like, LV_OBJ_FLAG_HIDDEN)) return false;
+    // The minimal style draws its own over the classic one, somewhere else.
+    lv_obj_t *const like = ui_minimal_active() ? ui_minimal_like() : s_source_like;
+    if (lv_obj_has_flag(like, LV_OBJ_FLAG_HIDDEN)) return false;
     lv_area_t heart;
-    lv_obj_get_coords(s_source_like, &heart);
+    lv_obj_get_coords(like, &heart);
+    /* The classic heart sits on the bottom row, so everything under it is
+     * still it; the minimal one is near the top, with the player below. */
+    const bool below = ui_minimal_active() ? y <= heart.y2 + UI_TOUCH_HEART_SLACK_PX : true;
     return x >= heart.x1 - UI_TOUCH_HEART_SLACK_PX && x <= heart.x2 + UI_TOUCH_HEART_SLACK_PX &&
-           y >= heart.y1 - UI_TOUCH_HEART_SLACK_PX;
+           y >= heart.y1 - UI_TOUCH_HEART_SLACK_PX && below;
 }
 
 // The footer's speaker, level and number, from a little left of the speaker.
 static bool ui_touch_on_footer_volume(int x, int y)
 {
     lv_area_t speaker;
-    lv_obj_get_coords(s_source_volume_icon, &speaker);
-    return x >= speaker.x1 - UI_TOUCH_HEART_SLACK_PX && y >= speaker.y1 - UI_TOUCH_HEART_SLACK_PX;
+    lv_obj_get_coords(ui_minimal_active() ? ui_minimal_volume_icon() : s_source_volume_icon,
+                      &speaker);
+    // The minimal speaker has the line and its captions under it, which are not the volume.
+    const bool above = ui_minimal_active() ? y <= speaker.y2 + UI_TOUCH_HEART_SLACK_PX : true;
+    return x >= speaker.x1 - UI_TOUCH_HEART_SLACK_PX && y >= speaker.y1 - UI_TOUCH_HEART_SLACK_PX &&
+           above;
 }
 
 static void ui_touch_tap_strip(int x, int y)
@@ -10617,8 +10635,9 @@ static void ui_touch_drag_player(const ui_touch_event_t *event)
                 s_seek_drag_px = 0;
             }
             s_seek_drag_px += steps * UI_TOUCH_SEEK_STEP_PX;
-            if (ui_seek_drag(&s_player_seek, s_seek_drag_from, s_seek_drag_px,
-                             (int)lv_obj_get_width(s_source_progress))) {
+            const int bar_w = ui_minimal_active() ? UI_MIN_W
+                                                  : (int)lv_obj_get_width(s_source_progress);
+            if (ui_seek_drag(&s_player_seek, s_seek_drag_from, s_seek_drag_px, bar_w)) {
                 ui_update_footer();
             }
         } else if (sideways) {
@@ -11206,7 +11225,9 @@ static void ui_touch_poll(void)
             } else if (ui_touch_player_in_mode()) {
                 ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
 #if UI_SRC_SOURCE_ROW
-            } else if (ui_source_row_at(event.x, event.y) != AUDIO_SOURCE_NONE) {
+            } else if (!ui_minimal_active() &&
+                       ui_source_row_at(event.x, event.y) != AUDIO_SOURCE_NONE) {
+                // Not under the minimal panel, which hides the row it would hit.
                 /* A frame is the remote's key for its source: the same queue,
                  * so it resumes what that source last played the same way. */
                 s_remote_source_waiting = ui_source_row_at(event.x, event.y);

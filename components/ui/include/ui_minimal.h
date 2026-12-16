@@ -56,6 +56,8 @@ typedef struct {
      * 1 liked, 2 disliked - ui.c's own encoding. It stands where the number
      * would, which a Yandex wave has no use for. */
     int8_t like;
+    // Paused: a mark beside the number, the rest of the frame as it was.
+    bool paused;
 
     const char *codec;
     uint16_t bitrate_kbps;
@@ -63,12 +65,21 @@ typedef struct {
     uint8_t volume;
     ui_min_sound_out_t sound_out;
 
+    /* Aiming a jump within the track: the line shows the place aimed at, in
+     * the accent, rather than the place played - as the classic scrubber. */
+    bool seeking;
+
     bool have_fill;
     uint8_t fill;
     bool have_progress;
     uint32_t elapsed_s;
     uint32_t total_s;
     uint32_t fm_khz;
+    /* The digits as the classic screen settled them: the knob's frequency
+     * while tuning by hand, the chip's moving one during a search - which
+     * fm_khz does not follow. Accent while tuning. */
+    const char *fm_digits;
+    bool tuning;
     // The tuner's reception, drawn where a stream has its parameters.
     bool fm_stereo;
     bool fm_rds;
@@ -83,6 +94,11 @@ bool ui_minimal_active(void);
 
 // Brings the panel in line with `input`; touches LVGL only where it changed.
 void ui_minimal_update(const ui_minimal_input_t *input);
+
+/* The panel's own heart and speaker, for ui.c's touch to find where they are
+ * drawn; NULL without the panel. */
+lv_obj_t *ui_minimal_like(void);
+lv_obj_t *ui_minimal_volume_icon(void);
 
 // Moves the marquees one frame. From the poll loop, like the classic ones.
 void ui_minimal_tick(ui_text_scroll_mode_t mode, uint32_t now_ms);

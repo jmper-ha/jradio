@@ -3080,12 +3080,33 @@ static void ui_set_stream_readings(const player_snapshot_t *snapshot)
     ui_set_label_text_if_changed(s_source_stream, text);
 }
 
+/* The snapshot's two strings and the tags are about the source the player
+ * is on, and for a moment after a source is picked the screen is already the
+ * new one's while the player is still on the old: the tuner's "Стерео, сигнал
+ * 5/5" came up as a Yandex track (Ден, 2026-12-17). Until the two agree there
+ * is nothing to say about the new source's track. */
+static bool ui_snapshot_is_shown_source(const player_snapshot_t *snapshot)
+{
+    return snapshot->active_source == ui_player_state_source(&s_player_ui);
+}
+
+static const char *ui_snapshot_context(const player_snapshot_t *snapshot)
+{
+    return ui_snapshot_is_shown_source(snapshot) ? snapshot->context : "";
+}
+
+static const char *ui_snapshot_stream_title(const player_snapshot_t *snapshot)
+{
+    return ui_snapshot_is_shown_source(snapshot) ? snapshot->stream_title : "";
+}
+
 static void ui_update_files_status(const player_snapshot_t *snapshot)
 {
     audio_tags_t tags;
-    const bool tagged = player_control_track_tags(&tags);
+    const bool tagged =
+        ui_snapshot_is_shown_source(snapshot) && player_control_track_tags(&tags);
     ui_now_playing_t now;
-    ui_now_playing_for_file(snapshot->context, snapshot->stream_title,
+    ui_now_playing_for_file(ui_snapshot_context(snapshot), ui_snapshot_stream_title(snapshot),
                             tagged ? &tags : NULL, &now);
     ui_note_now_playing(&now);
 
@@ -3112,7 +3133,8 @@ static void ui_update_files_status(const player_snapshot_t *snapshot)
 static void ui_update_dlna_status(const player_snapshot_t *snapshot)
 {
     ui_now_playing_t now;
-    ui_now_playing_for_station(false, "", snapshot->context, snapshot->stream_title, &now);
+    ui_now_playing_for_station(false, "", ui_snapshot_context(snapshot),
+                               ui_snapshot_stream_title(snapshot), &now);
     ui_note_now_playing(&now);
 
     ui_scroller_set_text(&s_source_title, now.heading);
@@ -3138,9 +3160,10 @@ static void ui_update_dlna_status(const player_snapshot_t *snapshot)
 static void ui_update_bluetooth_status(const player_snapshot_t *snapshot)
 {
     audio_tags_t tags;
-    const bool tagged = player_control_track_tags(&tags);
+    const bool tagged =
+        ui_snapshot_is_shown_source(snapshot) && player_control_track_tags(&tags);
     ui_now_playing_t now;
-    ui_now_playing_for_phone(snapshot->context, tagged ? &tags : NULL, &now);
+    ui_now_playing_for_phone(ui_snapshot_context(snapshot), tagged ? &tags : NULL, &now);
     ui_note_now_playing(&now);
 
     ui_scroller_set_text(&s_source_title, now.heading[0] != '\0'
@@ -3551,14 +3574,14 @@ static void ui_update_radio_status(const player_snapshot_t *snapshot)
     /* The stream's own name is only about the station the snapshot describes,
      * so while a switch is pending it names the previous one. The list is the
      * only source that can answer for the station just picked. */
-    const char *stream_name = pending ? "" : snapshot->context;
+    const char *stream_name = pending ? "" : ui_snapshot_context(snapshot);
     const char *list_name = NULL;
     bool name_from_list = true;
     if (source == AUDIO_SOURCE_YANDEX) {
         yandex_station_t station;
         if (yandex_catalog_station_at(display_item_index, &station)) {
             list_name = station.name;
-        } else if (!pending) {
+        } else if (!pending && ui_snapshot_is_shown_source(snapshot)) {
             /* The list was refreshed under the playing station and the row is
              * gone. What the chain reports is still its name. */
             list_name = snapshot->context;
@@ -3574,7 +3597,7 @@ static void ui_update_radio_status(const player_snapshot_t *snapshot)
 
     ui_now_playing_t now;
     ui_now_playing_for_station(name_from_list, list_name != NULL ? list_name : "",
-                               stream_name, snapshot->stream_title, &now);
+                               stream_name, ui_snapshot_stream_title(snapshot), &now);
     ui_note_now_playing(&now);
     /* A station the list can no longer answer for keeps the name the previous
      * pass put there rather than having it blanked; what is playing is still

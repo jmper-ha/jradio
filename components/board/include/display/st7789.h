@@ -74,6 +74,11 @@
  * the window stays centred under either mirror. */
 #define TFT_MIRROR_X 0
 #define TFT_MIRROR_Y 1
+/* The hardware scroll the other way round, as on the NV3007 with the same
+ * pair of mirrors: with the default sign the clock screensaver's block went
+ * off the panel's edge and came back in at the other one. Seen on the panel
+ * 2026-12-17. */
+#define TFT_SCROLL_REVERSED 1
 
 #else
 

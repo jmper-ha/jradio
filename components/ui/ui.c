@@ -10961,8 +10961,14 @@ static bool ui_sources_open(void)
     int x = UI_MIN_PAD_X - (cell - UI_FEED_ICON_SMALL_PX) / 2;
     if (x < 0) x = 0;
     if (x > TFT_WIDTH - width) x = TFT_WIDTH - width;
-    ui_strip_show(x, UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_TOUCH_RATE_BELOW_PX, width,
-                  UI_TOUCH_STRIP_IDLE_MS);
+    /* Down to where the name's first line ends, past its descenders: ended
+     * higher, the strip left the feet of the letters showing under it (Ден,
+     * 2026-12-17). Never up into the status row. */
+    int y = UI_MIN_TITLE_Y + UI_MIN_TITLE_LINE_H + 1 - UI_TOUCH_STRIP_H;
+    if (y < UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_TOUCH_RATE_BELOW_PX) {
+        y = UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_TOUCH_RATE_BELOW_PX;
+    }
+    ui_strip_show(x, y, width, UI_TOUCH_STRIP_IDLE_MS);
     return true;
 }
 

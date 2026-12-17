@@ -346,10 +346,12 @@ lv_obj_t *ui_min_fill_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int
 
 void ui_min_status_create(ui_min_status_t *status, lv_obj_t *panel)
 {
-    /* The source or the screen's name on the left, the signal, the
-     * temperature and the clock on the right. Both ends are rows that lay
+    /* The source or the screen's name on the left, the temperature, the
+     * signal and the clock on the right. Both ends are rows that lay
      * themselves out, so a label's width moves what is beside it, and the
-     * left one takes more marks after the name where a screen has them. */
+     * left one takes more marks after the name where a screen has them. The
+     * player takes the clock down to its row of marks; the signal is then
+     * the last, and ends where the volume under it does. */
     status->left = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_STATUS_Y, UI_MIN_W * 2 / 3,
                               UI_MIN_STATUS_H);
     lv_obj_set_flex_flow(status->left, LV_FLEX_FLOW_ROW);
@@ -364,10 +366,10 @@ void ui_min_status_create(ui_min_status_t *status, lv_obj_t *panel)
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(right, 12, 0);
+    status->temperature = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_ROLE_CAPTION);
     status->wifi = ui_min_box(right, 0, 0, UI_MIN_WIFI_BARS * 5 - 2, UI_MIN_STATUS_H * 3 / 5);
     lv_obj_add_event_cb(status->wifi, ui_min_wifi_draw, LV_EVENT_DRAW_MAIN, status);
-    status->temperature = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_ROLE_CAPTION);
-    status->clock = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_ROLE_CAPTION);
+    status->clock = ui_min_label(right, UI_MIN_FONT_CLOCK, UI_MIN_ROLE_TEXT);
 }
 
 void ui_min_status_update(ui_min_status_t *status, const ui_minimal_status_t *input)
@@ -420,6 +422,16 @@ void ui_minimal_create(lv_obj_t *screen)
     lv_obj_align(second, LV_ALIGN_TOP_RIGHT, 0, 0);
     lv_obj_add_flag(s_min.pause, LV_OBJ_FLAG_HIDDEN);
     s_min.like_shown = -1;
+#if !UI_MIN_INDEX_IN_STATUS
+    /* The clock at the right end of the marks' row, level with the number or
+     * the heart, which leaves the status row to the temperature and the
+     * signal. Aligned rather than laid out: the row's flex packs from the
+     * left. */
+    lv_obj_set_parent(s_min.status.clock, panel);
+    lv_obj_align(s_min.status.clock, LV_ALIGN_TOP_RIGHT, -UI_MIN_PAD_X,
+                 UI_MIN_INDEX_Y +
+                     (UI_MIN_SMALL_LINE_H - lv_font_get_line_height(UI_MIN_FONT_CLOCK)) / 2);
+#endif
 
 
 #if UI_MIN_TITLE_LINES > 1

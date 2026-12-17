@@ -40,6 +40,8 @@ extern const lv_font_t ui_font_vu_marks_9;
  * own - it sits in the gap after the digit before it, as on a real display.
  * Five sizes, chosen by the shape file; only the ones a shape names are
  * linked in. */
+extern const lv_font_t ui_font_seven_segment_14;
+extern const lv_font_t ui_font_seven_segment_20;
 extern const lv_font_t ui_font_seven_segment_40;
 extern const lv_font_t ui_font_seven_segment_48;
 extern const lv_font_t ui_font_seven_segment_56;
@@ -99,6 +101,8 @@ extern lv_font_t ui_font_rc_digits_72;
 /* The screensaver's clock, and nothing else: a face with eleven glyphs. */
 #define UI_FONT_SAVER_CLOCK (&UI_FONT_SEGMENT(UI_SAVER_CLOCK_PX))
 #define UI_FONT_FM_DIGITS (&UI_FONT_SEGMENT(UI_SRC_FM_DIGITS_PX))
+// The minimal style's clock, an indicator rather than a caption (Ден, 2026-12-17).
+#define UI_MIN_FONT_CLOCK (&UI_FONT_SEGMENT(UI_MIN_CLOCK_PX))
 /* The two lines under it. */
 #define UI_FONT_SAVER_TEXT (&UI_FONT_TEXT(UI_SAVER_TEXT_PX))
 

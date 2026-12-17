@@ -196,6 +196,7 @@
 #define UI_MIN_EMPH_PX 17
 #define UI_MIN_TITLE_PX 28
 #define UI_MIN_FREQ_PX 60
+#define UI_MIN_CLOCK_PX 14
 
 /* The minimal style's frame on this shape, from the mockups (canvas boards
  * of this size): wrapping where a wider panel would cut: the name and the parameters

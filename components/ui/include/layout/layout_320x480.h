@@ -213,6 +213,7 @@
 #define UI_MIN_EMPH_PX 24
 #define UI_MIN_TITLE_PX 38
 #define UI_MIN_FREQ_PX 72
+#define UI_MIN_CLOCK_PX 20
 
 /* The minimal style's frame on this shape, from the mockups (canvas boards
  * of this size): the name on two lines and the stream parameters on two, the room a

@@ -216,6 +216,7 @@
 #define UI_MIN_EMPH_PX 17
 #define UI_MIN_TITLE_PX 28
 #define UI_MIN_FREQ_PX 44
+#define UI_MIN_CLOCK_PX 14
 
 /* The minimal style's frame on this shape, from the mockups (canvas boards
  * of this size): one line of name; six cells of spectrum. ui_layout.h stacks

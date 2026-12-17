@@ -202,6 +202,7 @@
 #define UI_MIN_EMPH_PX 17
 #define UI_MIN_TITLE_PX 24
 #define UI_MIN_FREQ_PX 40
+#define UI_MIN_CLOCK_PX 14
 
 /* The minimal style's frame on this shape, from the mockups (canvas boards
  * of this size): the number in the status row, and the track and its performer on one

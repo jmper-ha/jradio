@@ -24,7 +24,11 @@ static const char *TAG = "fm_tuner";
 static i2c_master_dev_handle_t s_device;
 static SemaphoreHandle_t s_lock;
 static rda5807_state_t s_state = {.volume = RDA5807_VOLUME_MAX};
-// The last frequency tuned to, for putting the chip back on it after a reset.
+/* The frequency the chip should be on: the last tuned to, or the one a seek
+ * was taken to stop on. Never a status read - on the bench a read comes back
+ * spoiled a few times a second, and the spoiled one became the station a
+ * repair went back to. Kept here, under the lock, so a repair cannot hold
+ * the chip to a frequency the player has just tuned away from. */
 static uint32_t s_khz;
 
 /* Held for a whole call, a transfer or a few: the power-up is a sequence the
@@ -149,9 +153,6 @@ static esp_err_t read_status(rda5807_status_t *status)
     if (err == ESP_OK) err = read_register(RDA5807_REG_SIGNAL, &words[1]);
     if (err != ESP_OK) return err;
     rda5807_parse_status(words[0], words[1], status);
-    /* A seek moves the channel without a write to 03h, so the one to come
-     * back to after a reset is the one the chip last settled on. */
-    if (status->tune_complete && !status->seek_failed && s_state.enabled) s_khz = status->khz;
     return ESP_OK;
 }
 
@@ -221,8 +222,23 @@ esp_err_t fm_tuner_status(rda5807_status_t *status)
  * soft reset is only ever a pulse: those are not part of what is compared. */
 #define CONTROL_SELF_CLEARING 0x0302U
 
+/* A register read the same twice. On the bench a read comes back spoiled a
+ * few times a second with no error from the bus - 03h as 189.3 MHz, which is
+ * no frequency at all - and a repair that believed one read would retune a
+ * playing station on noise. Two spoiled reads agreeing is far rarer. */
+static bool read_register_twice(uint8_t reg, uint16_t *value)
+{
+    uint16_t first = 0U;
+    uint16_t second = 0U;
+    if (read_register(reg, &first) != ESP_OK || read_register(reg, &second) != ESP_OK) return false;
+    if (first != second) return false;
+    *value = first;
+    return true;
+}
+
 static bool repair(void)
 {
+    const uint32_t khz = s_khz;
     struct {
         uint8_t reg;
         uint16_t want;
@@ -238,7 +254,7 @@ static bool repair(void)
     bool repaired = false;
     for (size_t i = 0U; i < count; ++i) {
         uint16_t value = 0U;
-        if (read_register(setup[i].reg, &value) != ESP_OK) continue;
+        if (!read_register_twice(setup[i].reg, &value)) continue;
         if ((value & setup[i].mask) == (setup[i].want & setup[i].mask)) continue;
         ESP_LOGW(TAG, "%02xh was %04x, not %04x; writing it again", setup[i].reg, value,
                  setup[i].want);
@@ -248,8 +264,33 @@ static bool repair(void)
     /* The one time this fired on the bench every register it checks was
      * back at the chip's own defaults - a reset, not a spoiled write - and
      * a reset also loses the channel. */
-    if (repaired && s_khz != 0U) (void)write_register(RDA5807_REG_CHANNEL, rda5807_tune_word(s_khz));
-    return repaired;
+    if (khz == 0U) return repaired;
+    if (repaired) {
+        (void)write_register(RDA5807_REG_CHANNEL, rda5807_tune_word(khz));
+        return true;
+    }
+    /* And the channel on its own: on 2026-12-17 the bench's chip went to
+     * 87.0 MHz - channel 0, where a reset leaves it - in the middle of a
+     * station, after 25 ms of silence too short for the pipe to call dead,
+     * and played the noise there with every setup register as written. The
+     * frequency it is on is 0Ah's, which a seek moves too; with a tune or a
+     * seek still running there is nothing to compare yet. */
+    uint16_t word = 0U;
+    if (!read_register_twice(RDA5807_REG_STATUS, &word)) return false;
+    rda5807_status_t status;
+    rda5807_parse_status(word, 0U, &status);
+    if (!status.tune_complete || status.khz == khz) return false;
+    ESP_LOGW(TAG, "on %u kHz, not %u; tuning again", (unsigned)status.khz, (unsigned)khz);
+    (void)write_register(RDA5807_REG_CHANNEL, rda5807_tune_word(khz));
+    return true;
+}
+
+void fm_tuner_settled(uint32_t khz)
+{
+    if (s_device == NULL) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_khz = khz;
+    xSemaphoreGive(s_lock);
 }
 
 bool fm_tuner_repair(void)

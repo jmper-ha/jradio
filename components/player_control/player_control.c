@@ -1598,9 +1598,18 @@ static void player_fm_scan_task(void *arg)
 #define PLAYER_FM_RDS_STACK 3584
 #define PLAYER_FM_RDS_IDLE_MS 250U
 
+/* How often the playing chip is checked against what it was told. Not only
+ * when the pipe goes silent: a chip knocked onto another channel plays that
+ * channel's noise, which is not silence. A check is a dozen reads, beside
+ * the poll's two to six every 40 ms. */
+#define PLAYER_FM_REPAIR_MS 1000U
+
 static void player_fm_monitor_task(void *arg)
 {
     (void)arg;
+    uint32_t repaired_ms = 0U;
+    // The channel the last poll of a seek read, for the stop to be read twice.
+    uint32_t seek_seen_khz = 0U;
     for (;;) {
         if (!atomic_load_explicit(&s_fm_on, memory_order_acquire) || player_fm_scanning()) {
             vTaskDelay(pdMS_TO_TICKS(PLAYER_FM_RDS_IDLE_MS));
@@ -1621,8 +1630,13 @@ static void player_fm_monitor_task(void *arg)
             s_fm_status_seen = true;
             const uint32_t started =
                 atomic_load_explicit(&s_fm_seek_started_ms, memory_order_acquire);
-            if (seeking && status.tune_complete &&
-                (uint32_t)(now - started) >= PLAYER_FM_SEEK_SETTLE_MS) {
+            /* The station a seek stopped on becomes the one the repair holds
+             * the chip to, so it is taken from two polls that agree: one
+             * spoiled read would make a stray frequency the station. */
+            const bool settled = seeking && status.tune_complete &&
+                                 status.khz == seek_seen_khz;
+            seek_seen_khz = seeking ? status.khz : 0U;
+            if (settled && (uint32_t)(now - started) >= PLAYER_FM_SEEK_SETTLE_MS) {
                 atomic_store_explicit(&s_fm_seeking, false, memory_order_release);
                 atomic_store_explicit(&s_fm_khz, status.khz, memory_order_release);
                 stopped = true;
@@ -1631,11 +1645,18 @@ static void player_fm_monitor_task(void *arg)
             if (ready && !seeking) (void)rds_decoder_feed(&s_fm_rds, blocks, block_a_ok, block_b_ok);
             xSemaphoreGive(s_fm_lock);
             if (stopped) {
+                fm_tuner_settled(status.khz);
                 ESP_LOGI(TAG, "fm: seek stopped at %u kHz%s", (unsigned)status.khz,
                          status.seek_failed ? " (nothing found)" : "");
             }
         }
         player_fm_sync_volume();
+        const uint32_t now = player_now_ms();
+        if (!atomic_load_explicit(&s_fm_seeking, memory_order_acquire) &&
+            (uint32_t)(now - repaired_ms) >= PLAYER_FM_REPAIR_MS) {
+            repaired_ms = now;
+            (void)fm_tuner_repair();
+        }
         vTaskDelay(pdMS_TO_TICKS(PLAYER_FM_RDS_POLL_MS));
     }
 }

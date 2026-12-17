@@ -773,6 +773,11 @@ lv_obj_t *ui_minimal_volume_icon(void)
     return s_min.volume_icon;
 }
 
+lv_obj_t *ui_minimal_source_title(void)
+{
+    return s_min.status.title;
+}
+
 lv_obj_t *ui_minimal_temperature(void)
 {
     return s_min.status.temperature;

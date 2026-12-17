@@ -10791,6 +10791,9 @@ static lv_obj_t *s_strip_label[UI_TOUCH_STRIP_MAX_ITEMS];
 static lv_obj_t *s_strip_icon[UI_TOUCH_STRIP_MAX_ITEMS];
 static lv_obj_t *s_strip_divider[UI_TOUCH_STRIP_MAX_ITEMS - 1U];
 static ui_touch_strip_item_t s_strip_items[UI_TOUCH_STRIP_MAX_ITEMS];
+// The source each UI_TOUCH_STRIP_SOURCE cell stands for.
+static audio_source_t s_strip_source[UI_TOUCH_STRIP_MAX_ITEMS];
+static const lv_image_dsc_t *s_strip_source_icon[UI_TOUCH_STRIP_MAX_ITEMS];
 static unsigned s_strip_count;
 static uint32_t s_strip_opened_ms;
 static int s_strip_x;
@@ -10901,6 +10904,45 @@ static void ui_rate_open(void)
     ui_strip_show(x, y, width, UI_TOUCH_RATE_IDLE_MS);
 }
 
+/* The minimal player's other sources, from a tap on its name: the carousel's
+ * small pictures in the carousel's order, under the name, in square cells
+ * as tall as the strip (Ден, 2026-12-17). The classic player has its row of
+ * sources on the screen and needs none of this. */
+static bool ui_sources_open(void)
+{
+    const ui_menu_visible_mask_t mask = ui_feed_model_visible_mask(&s_feed_model);
+    const audio_source_t playing = ui_player_state_source(&s_player_ui);
+    unsigned count = 0U;
+    for (unsigned rank = 0U; rank < UI_FEED_ITEM_COUNT && count < UI_TOUCH_STRIP_MAX_ITEMS;
+         ++rank) {
+        const unsigned item = (unsigned)ui_menu_item_in_order((uint8_t)rank);
+        if (!ui_menu_item_is_visible((ui_menu_item_t)item, mask)) continue;
+        // Yandex by name, as on the classic row: activation opens its list instead.
+        audio_source_t source = AUDIO_SOURCE_NONE;
+        if (item == UI_FEED_YANDEX) {
+            source = AUDIO_SOURCE_YANDEX;
+        } else if (!ui_feed_model_activate((ui_feed_item_t)item, &source)) {
+            continue;
+        }
+        if (source == playing) continue;
+        s_strip_items[count] = UI_TOUCH_STRIP_SOURCE;
+        s_strip_source[count] = source;
+        s_strip_source_icon[count] = ui_feed_icon_image((ui_feed_item_t)item, UI_FEED_ICON_SMALL);
+        ++count;
+    }
+    if (count == 0U) return false;
+    s_strip_count = count;
+    int cell = UI_TOUCH_STRIP_H;
+    if ((int)count * cell > TFT_WIDTH) cell = TFT_WIDTH / (int)count;
+    const int width = (int)count * cell;
+    int x = UI_MIN_PAD_X - (cell - UI_FEED_ICON_SMALL_PX) / 2;
+    if (x < 0) x = 0;
+    if (x > TFT_WIDTH - width) x = TFT_WIDTH - width;
+    ui_strip_show(x, UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_TOUCH_RATE_BELOW_PX, width,
+                  UI_TOUCH_STRIP_IDLE_MS);
+    return true;
+}
+
 static void ui_strip_show(int x, int y, int width, uint32_t idle_ms)
 {
     s_strip_x = x;
@@ -10921,13 +10963,26 @@ static void ui_strip_show(int x, int y, int width, uint32_t idle_ms)
     for (unsigned index = 0U; index < UI_TOUCH_STRIP_MAX_ITEMS; ++index) {
         lv_obj_t *label = s_strip_label[index];
         lv_obj_t *icon = s_strip_icon[index];
+        const bool source = index < s_strip_count && s_strip_items[index] == UI_TOUCH_STRIP_SOURCE &&
+                            s_strip_source_icon[index] != NULL;
         const bool has_icon =
-            index < s_strip_count && (s_strip_items[index] == UI_TOUCH_STRIP_LIKE ||
-                                      s_strip_items[index] == UI_TOUCH_STRIP_DISLIKE);
-        if (has_icon) {
+            source || (index < s_strip_count && (s_strip_items[index] == UI_TOUCH_STRIP_LIKE ||
+                                                 s_strip_items[index] == UI_TOUCH_STRIP_DISLIKE));
+        if (source) {
+            // At its own size: a 16 px mark doubled reads as blocks at this size.
+            const int side = (int)s_strip_source_icon[index]->header.w;
+            lv_image_set_src(icon, s_strip_source_icon[index]);
+            lv_image_set_scale(icon, LV_SCALE_NONE);
+            lv_obj_set_size(icon, side, side);
+            lv_obj_set_pos(icon, (int)index * cell + (cell - side) / 2,
+                           (UI_TOUCH_STRIP_H - side) / 2);
+            lv_obj_remove_flag(icon, LV_OBJ_FLAG_HIDDEN);
+        } else if (has_icon) {
             lv_image_set_src(icon, s_strip_items[index] == UI_TOUCH_STRIP_LIKE
                                        ? &ui_feed_icon_heart_16
                                        : &ui_feed_icon_heart_slash_16);
+            lv_image_set_scale(icon, 512);
+            lv_obj_set_size(icon, 16, 16);
             lv_obj_set_pos(icon, (int)index * cell + (cell - 16) / 2, (UI_TOUCH_STRIP_H - 16) / 2);
             lv_obj_remove_flag(icon, LV_OBJ_FLAG_HIDDEN);
         } else {
@@ -11055,6 +11110,19 @@ static bool ui_touch_on_heart(int x, int y)
            y >= heart.y1 - UI_TOUCH_HEART_SLACK_PX && below;
 }
 
+/* The minimal player's source name at the top left, a little past its ends:
+ * a short name such as "SD" is a small target for a finger. */
+static bool ui_touch_on_min_source(int x, int y)
+{
+    if (!ui_minimal_active()) return false;
+    lv_obj_t *const title = ui_minimal_source_title();
+    if (title == NULL || lv_obj_has_flag(title, LV_OBJ_FLAG_HIDDEN)) return false;
+    lv_area_t name;
+    lv_obj_get_coords(title, &name);
+    return x <= name.x2 + UI_TOUCH_HEART_SLACK_PX &&
+           y <= name.y2 + UI_TOUCH_WEATHER_SLACK_PX;
+}
+
 // The footer's speaker, level and number, from a little left of the speaker.
 static bool ui_touch_on_footer_volume(int x, int y)
 {
@@ -11089,6 +11157,10 @@ static void ui_touch_tap_strip(int x, int y)
         break;
     case UI_TOUCH_STRIP_DISLIKE:
         ui_submit_rating(PLAYER_COMMAND_TOGGLE_DISLIKE);
+        break;
+    case UI_TOUCH_STRIP_SOURCE:
+        // The remote's key for that source: the same queue, the same resume.
+        s_remote_source_waiting = s_strip_source[cell];
         break;
     case UI_TOUCH_STRIP_EXIT:
         ui_handle_input(BOARD_INPUT_ACTION_ENCODER_LONG);
@@ -11844,6 +11916,8 @@ static void ui_touch_poll(void)
                 ui_touch_tap_fm_tune(event.x);
             } else if (ui_touch_on_heart(event.x, event.y)) {
                 ui_rate_open();
+            } else if (ui_touch_on_min_source(event.x, event.y)) {
+                (void)ui_sources_open();
             } else if (ui_touch_on_footer_volume(event.x, event.y)) {
                 ui_volume_hint_show();
             } else if (ui_touch_player_in_mode()) {

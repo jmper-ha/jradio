@@ -120,9 +120,13 @@ typedef enum {
     UI_TOUCH_STRIP_LIKE,
     UI_TOUCH_STRIP_DISLIKE,
     UI_TOUCH_STRIP_EXIT,
+    /* Another source, on the strip the minimal player opens from its name;
+     * which one is the caller's to keep. */
+    UI_TOUCH_STRIP_SOURCE,
 } ui_touch_strip_item_t;
 
-#define UI_TOUCH_STRIP_MAX_ITEMS 5U
+// The sources but the one playing, on a board with all seven.
+#define UI_TOUCH_STRIP_MAX_ITEMS 6U
 
 // Fills `items`, in the order they stand on the strip, and says how many.
 /* LIKE and DISLIKE are not among them: they are a narrow strip of their own,

@@ -151,7 +151,11 @@ void ui_min_line(ui_min_line_t *line, audio_source_t source, bool have_fill, uin
         line->kind = UI_MIN_LINE_BAND;
         line->permille = ui_min_fm_permille(fm_khz);
         return;
+    /* The rotor is a stream like a station, and its buffer is what is worth
+     * watching on it - the track's place was asked out for it (Ден,
+     * 2026-12-17). */
     case AUDIO_SOURCE_INTERNET_RADIO:
+    case AUDIO_SOURCE_YANDEX:
         line->kind = UI_MIN_LINE_BUFFER;
         snprintf(line->left, sizeof(line->left), "%s", device_text(DEVICE_TEXT_MIN_BUFFER, language));
         if (have_fill) {
@@ -163,7 +167,6 @@ void ui_min_line(ui_min_line_t *line, audio_source_t source, bool have_fill, uin
     case AUDIO_SOURCE_USB:
     case AUDIO_SOURCE_SD:
     case AUDIO_SOURCE_DLNA:
-    case AUDIO_SOURCE_YANDEX:
         line->kind = UI_MIN_LINE_PROGRESS;
         if (!have_progress) return;
         file_track_time_text(line->left, sizeof(line->left), elapsed_s);

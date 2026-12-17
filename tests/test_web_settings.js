@@ -87,7 +87,7 @@ const ids = [
   'device-status', 'device-language', 'device-home-screen', 'device-home-screen-row',
   'device-feed-reverse', 'device-feed-reverse-row',
   'device-power-restore', 'device-power-restore-row', 'device-power-restore-note',
-  'device-scroll', 'device-buffer-view', 'device-files-end',
+  'device-scroll', 'device-buffer-view', 'device-buffer-view-row', 'device-files-end',
   'device-autoplay', 'device-yandex', 'device-yandex-row',
   'device-dlna', 'device-dlna-row',
   'bt-output-block', 'device-bt-output', 'bt-speakers', 'bt-speakers-empty',
@@ -711,6 +711,8 @@ function lastYandexTimer() {
   assert.equal(elements['#device-language'].value, 'ru');
   assert.equal(elements['#device-scroll'].value, 'bounce');
   assert.equal(elements['#device-buffer-view'].value, 'graph');
+  // The style chosen is the minimal one, which has no choice of buffer view.
+  assert.equal(elements['#device-buffer-view-row'].hidden, true);
   assert.equal(elements['#device-autoplay'].checked, false);
   assert.equal(elements['#device-files-end'].value, 'repeat');
   assert.equal(elements['#device-flip-horizontal'].checked, true);
@@ -1129,6 +1131,7 @@ function lastYandexTimer() {
   assert.deepEqual(lastOffPost(), {field: 'style', value: 'standard'});
   assert.equal(elements['#device-theme-classic'].hidden, false);
   assert.equal(elements['#device-theme-minimal'].hidden, true);
+  assert.equal(elements['#device-buffer-view-row'].hidden, false);
 
   /* The wait goes out as a number, the way the slider's value does, even
      though it is picked off a list: the device validates it against the same

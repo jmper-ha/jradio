@@ -148,6 +148,9 @@ void ui_settings_model_set_bluetooth(bool fitted);
 void ui_settings_model_set_fm(bool fitted);
 // And for the S/PDIF output, whose switch is there only with one.
 void ui_settings_model_set_spdif(bool fitted);
+/* Whether the panel is built in the minimal style, whose player draws the
+ * buffer one way only: the row that picks how is not there. */
+void ui_settings_model_set_minimal(bool minimal);
 ui_settings_model_result_t ui_settings_model_move(ui_settings_model_t *model, int direction);
 ui_settings_model_result_t ui_settings_model_activate(ui_settings_model_t *model);
 ui_settings_row_id_t ui_settings_model_selected(const ui_settings_model_t *model);

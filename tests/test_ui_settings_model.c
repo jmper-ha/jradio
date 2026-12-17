@@ -178,6 +178,14 @@ static void test_each_group_has_expected_fields(void)
     assert(ui_settings_model_selected(&model) == UI_SETTINGS_ROW_AUTOPLAY_FIELD);
     // Two values the press flips between, like the buffer reading.
     assert(ui_settings_model_row_at(&model, 6U).id == UI_SETTINGS_ROW_FILES_END_FIELD);
+
+    /* The minimal style draws the buffer one way, so the row choosing how is
+     * gone and autoplay moves up into its place. */
+    ui_settings_model_set_minimal(true);
+    assert(ui_settings_model_row_count(&model) ==
+           11U + BOARD_HAS_YANDEX_MUSIC + BOARD_HAS_DLNA + BOARD_HAS_BLUETOOTH);
+    assert(ui_settings_model_row_at(&model, 4U).id == UI_SETTINGS_ROW_AUTOPLAY_FIELD);
+    ui_settings_model_set_minimal(false);
     assert(ui_settings_model_move(&model, 1) == UI_SETTINGS_MODEL_CHANGED);
     assert(ui_settings_model_selected(&model) == UI_SETTINGS_ROW_FILES_END_FIELD);
     assert(!ui_settings_row_is_number(UI_SETTINGS_ROW_FILES_END_FIELD));

@@ -88,7 +88,9 @@
      row: document.querySelector('#device-feed-reverse-row'), gate: 'home_screen',
      when: {field: 'home_screen', is: 'feed'}},
     {field: 'scroll', kind: 'choice', node: document.querySelector('#device-scroll')},
-    {field: 'buffer_view', kind: 'choice', node: document.querySelector('#device-buffer-view')},
+    // The minimal style draws the buffer one way only.
+    {field: 'buffer_view', kind: 'choice', node: document.querySelector('#device-buffer-view'),
+     row: document.querySelector('#device-buffer-view-row'), when: {field: 'style', not: 'minimal'}},
     {field: 'autoplay', kind: 'switch', node: document.querySelector('#device-autoplay')},
     {field: 'power_restore', kind: 'choice', node: document.querySelector('#device-power-restore'),
      row: document.querySelector('#device-power-restore-row'), gate: 'sleep'},

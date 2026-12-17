@@ -220,8 +220,16 @@ void ui_settings_model_set_spdif(bool fitted)
     s_spdif_fitted = fitted;
 }
 
+static bool s_minimal;
+
+void ui_settings_model_set_minimal(bool minimal)
+{
+    s_minimal = minimal;
+}
+
 static bool field_is_present(const ui_settings_model_t *model, ui_settings_row_id_t id)
 {
+    if (id == UI_SETTINGS_ROW_BUFFER_FIELD) return !s_minimal;
     if (id == UI_SETTINGS_ROW_HOME_SCREEN_FIELD) return model->home_screen;
     if (id == UI_SETTINGS_ROW_BT_OUTPUT_FIELD) return s_bluetooth_fitted;
     if (id == UI_SETTINGS_ROW_FM_GAIN_FIELD) return s_fm_fitted;

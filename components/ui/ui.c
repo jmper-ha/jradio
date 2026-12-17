@@ -12449,6 +12449,7 @@ esp_err_t ui_init(void)
     ui_settings_model_set_bluetooth(board_has_bluetooth());
     ui_settings_model_set_fm(ui_fm_tuner_answered());
     ui_settings_model_set_spdif(board_has_spdif() && board_has_dac());
+    ui_settings_model_set_minimal(s_built_style == DEVICE_STYLE_MINIMAL);
     ui_settings_model_init(&s_settings_model, ui_home_screen_exists());
     // Before anything can play: the board defaults to full volume, and coming
     // back from a power cut at full blast when the user had it at 20 is the

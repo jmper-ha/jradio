@@ -117,6 +117,12 @@ static void test_a_stream_line_is_its_buffer(void)
     assert(line.permille == 0U);
     assert(strcmp(line.left, "buffer") == 0);
     assert(line.right[0] == '\0');
+
+    // Yandex is a stream too, and shows its buffer rather than the track's place.
+    ui_min_line(&line, AUDIO_SOURCE_YANDEX, true, 99U, true, 30U, 200U, 0U, DEVICE_LANGUAGE_RU);
+    assert(line.kind == UI_MIN_LINE_BUFFER);
+    assert(line.permille == 990U);
+    assert(strcmp(line.right, "99 %") == 0);
 }
 
 static void test_a_track_line_is_its_position(void)
@@ -129,7 +135,7 @@ static void test_a_track_line_is_its_position(void)
     assert(strcmp(line.right, "4:01") == 0);
 
     // A variable bitrate outlives its estimate; the line stops at the end.
-    ui_min_line(&line, AUDIO_SOURCE_YANDEX, false, 0U, true, 250U, 241U, 0U, DEVICE_LANGUAGE_RU);
+    ui_min_line(&line, AUDIO_SOURCE_SD, false, 0U, true, 250U, 241U, 0U, DEVICE_LANGUAGE_RU);
     assert(line.permille == 1000U);
 
     // Length not known yet: the time, and no guess at the line.

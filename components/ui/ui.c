@@ -1910,12 +1910,15 @@ static lv_obj_t *s_wx_sunrise;
 static lv_obj_t *s_wx_sunset_picto;
 static lv_obj_t *s_wx_sunset;
 static lv_obj_t *s_wx_sky;
+// The days' row, on the shapes tall enough for it.
+#if UI_WX_FORECAST
 static lv_obj_t *s_wx_days;
 static lv_obj_t *s_wx_day_name[WEATHER_FORECAST_DAYS];
 static lv_obj_t *s_wx_day_icon[WEATHER_FORECAST_DAYS];
 static lv_obj_t *s_wx_day_range[WEATHER_FORECAST_DAYS];
 static lv_obj_t *s_wx_day_drop[WEATHER_FORECAST_DAYS];
 static lv_obj_t *s_wx_day_chance[WEATHER_FORECAST_DAYS];
+#endif
 static lv_obj_t *s_wx_source;
 static lv_draw_buf_t s_wx_bitmap;
 static bool s_wx_bitmap_ok;

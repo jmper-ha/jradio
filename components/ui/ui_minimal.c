@@ -18,6 +18,15 @@
 #define UI_MIN_FM_RDS_HOLD_MS 1000U
 #define UI_MIN_FM_SIGNAL_HOLD_MS 1000U
 #define UI_MIN_NEEDLE_H 10
+/* How far the tuner's marks rise from the parameters' place: the needle
+ * stands half its height above the band, and where the gap over the band is
+ * no more than that - 4 px on 320x240 - the antenna's mast stood on the
+ * needle's tip (Ден, 2026-12-17). 3 px clear of it, and nothing where the
+ * gap already is. */
+#define UI_MIN_FM_ROW_CLEAR 3
+#define UI_MIN_FM_ROW_LIFT_RAW \
+    ((UI_MIN_NEEDLE_H - UI_MIN_BAR_H) / 2 + UI_MIN_FM_ROW_CLEAR - UI_MIN_BAR_GAP)
+#define UI_MIN_FM_ROW_LIFT (UI_MIN_FM_ROW_LIFT_RAW > 0 ? UI_MIN_FM_ROW_LIFT_RAW : 0)
 
 typedef struct {
     lv_obj_t *box;
@@ -517,8 +526,8 @@ void ui_minimal_create(lv_obj_t *screen)
     s_min.caption_right = ui_min_label(panel, UI_MIN_FONT_CAPTION, UI_MIN_ROLE_DIM);
     lv_obj_align(s_min.caption_right, LV_ALIGN_TOP_RIGHT, -UI_MIN_PAD_X, UI_MIN_CAPTIONS_Y);
 
-    s_min.fm_row = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_PARAMS_Y, UI_MIN_W * 3 / 4,
-                              UI_MIN_CAPTION_LINE_H);
+    s_min.fm_row = ui_min_box(panel, UI_MIN_PAD_X, UI_MIN_PARAMS_Y - UI_MIN_FM_ROW_LIFT,
+                              UI_MIN_W * 3 / 4, UI_MIN_CAPTION_LINE_H);
     lv_obj_set_flex_flow(s_min.fm_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s_min.fm_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);

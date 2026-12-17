@@ -100,7 +100,7 @@ static const device_text_entry_t k_text[DEVICE_TEXT_COUNT] = {
     [DEVICE_TEXT_ROW_INVERT_COLORS] = {"Инверсия цветов", "Invert colours"},
     [DEVICE_TEXT_ROW_STYLE] = {"Стиль", "Style"},
     [DEVICE_TEXT_STYLE_STANDARD] = {"Обычный", "Classic"},
-    [DEVICE_TEXT_STYLE_MINIMAL] = {"Минимал", "Minimal"},
+    [DEVICE_TEXT_STYLE_MINIMAL] = {"Minimal", "Minimal"},
     [DEVICE_TEXT_STYLE_AFTER_RESTART] = {"Стиль сменится после перезагрузки",
                                          "The style changes after a restart"},
     [DEVICE_TEXT_MIN_SOURCE_RADIO] = {"ИНТЕРНЕТ-РАДИО", "INTERNET RADIO"},

@@ -185,7 +185,7 @@
     // The lit icon in the player's row of sources.
     {field: 'theme_source', kind: 'text', node: document.querySelector('#device-theme-source'),
      row: document.querySelector('#device-theme-source-row'), when: {field: 'theme', is: 'custom'}},
-    // The minimal style's own theme: two presets and six colours.
+    // The minimal style's own theme: two presets and seven colours.
     {field: 'min_theme', kind: 'choice', node: document.querySelector('#device-min-theme')},
     {field: 'min_theme_ground', kind: 'text', node: document.querySelector('#device-min-theme-ground'),
      row: document.querySelector('#device-min-theme-ground-row'), when: {field: 'min_theme', is: 'custom'}},
@@ -199,6 +199,8 @@
      row: document.querySelector('#device-min-theme-dim-row'), when: {field: 'min_theme', is: 'custom'}},
     {field: 'min_theme_accent', kind: 'text', node: document.querySelector('#device-min-theme-accent'),
      row: document.querySelector('#device-min-theme-accent-row'), when: {field: 'min_theme', is: 'custom'}},
+    {field: 'min_theme_spectrum', kind: 'text', node: document.querySelector('#device-min-theme-spectrum'),
+     row: document.querySelector('#device-min-theme-spectrum-row'), when: {field: 'min_theme', is: 'custom'}},
     {field: 'volume_step', kind: 'number', node: deviceVolumeStep,
      output: document.querySelector('#device-volume-step-value')},
     {field: 'fm_gain', kind: 'number', node: deviceFmGain,

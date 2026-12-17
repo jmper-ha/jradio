@@ -113,6 +113,7 @@ const ids = [
   'device-min-theme-station', 'device-min-theme-station-row',
   'device-min-theme-dim', 'device-min-theme-dim-row',
   'device-min-theme-accent', 'device-min-theme-accent-row',
+  'device-min-theme-spectrum', 'device-min-theme-spectrum-row',
   'device-fm-gain', 'device-fm-gain-value', 'device-fm-gain-block',
   'device-spdif-output', 'device-spdif-block', 'device-soft-start',
   'device-screensaver', 'device-screensaver-after', 'device-idle-brightness',
@@ -219,7 +220,7 @@ let settingsReply = {
   theme_saver: '#000000', theme_source: '#ffb74d',
   min_theme: 'standard', min_theme_ground: '#0b0b0c', min_theme_text: '#f2f2ef',
   min_theme_artist: '#d8d8d4', min_theme_station: '#b8b8b4', min_theme_dim: '#9a9a96',
-  min_theme_accent: '#ffb347',
+  min_theme_accent: '#ffb347', min_theme_spectrum: '#6a6a66',
   brightness: 45, volume: 62,
   available: {home_screen: true, yandex_music: false, dlna: true, bt_output: true},
   brightness_min: 10, brightness_max: 90, volume_step_min: 1, volume_step_max: 20,
@@ -1120,6 +1121,12 @@ function lastYandexTimer() {
   elements['#device-min-theme-accent'].emit('change');
   await settle();
   assert.deepEqual(lastOffPost(), {field: 'min_theme_accent', value: '#4fc3f7'});
+  assert.equal(elements['#device-min-theme-spectrum-row'].hidden, false);
+  elements['#device-min-theme-spectrum'].value = '#33cc66';
+  elements['#device-min-theme-spectrum'].emit('input');
+  elements['#device-min-theme-spectrum'].emit('change');
+  await settle();
+  assert.deepEqual(lastOffPost(), {field: 'min_theme_spectrum', value: '#33cc66'});
   elements['#device-min-theme-reset'].emit('click');
   await settle();
   assert.deepEqual(lastOffPost(), {field: 'min_theme_reset', value: true});

@@ -135,6 +135,7 @@ static const ui_min_palette_t k_min_standard = {.rgb = {
     [UI_MIN_ROLE_STATION] = 0xb8b8b4,
     [UI_MIN_ROLE_DIM] = 0x9a9a96,
     [UI_MIN_ROLE_ACCENT] = 0xffb347,
+    [UI_MIN_ROLE_SPECTRUM] = 0x6a6a66,
     [UI_MIN_ROLE_CAPTION] = 0xa8a8a4,
     // The list's rows read lighter than the mockup's: its grey was pale on the glass.
     [UI_MIN_ROLE_ROW_TEXT] = 0xc8c8c4,

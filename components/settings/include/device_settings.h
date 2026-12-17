@@ -130,10 +130,10 @@ typedef enum {
 extern const uint32_t device_theme_default_colors[DEVICE_THEME_COLORS];
 
 /* The minimal style's own theme, apart from the classic one so that neither
- * moves the other (Ден, 2026-12-16): standard or custom, no contrast, and six
- * colours - ground, text, performer, station, dim, accent - in ui_theme.h's
- * minimal role order. Keys min_theme and min_theme_custom. */
-#define DEVICE_MIN_THEME_COLORS 6U
+ * moves the other (Ден, 2026-12-16): standard or custom, no contrast, and
+ * seven colours - ground, text, performer, station, dim, accent, spectrum -
+ * in ui_theme.h's minimal role order. Keys min_theme and min_theme_custom. */
+#define DEVICE_MIN_THEME_COLORS 7U
 extern const uint32_t device_min_theme_default_colors[DEVICE_MIN_THEME_COLORS];
 
 /* The waits offered, in seconds. A closed list rather than a free number: the

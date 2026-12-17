@@ -17,8 +17,8 @@ New:
   FM. Switched on in the settings (Style, in the Display group), taking
   effect after a restart; on every display in the list, lying down and
   standing up - [more](usage.en.md#the-minimal-style).
-- Minimal has themes of its own: Standard and Custom - six colours set on
-  the web.
+- Minimal has themes of its own: Standard and Custom - seven colours set on
+  the web, the spectrum analyser's among them.
 - Minimal on a touch screen: a tap on the source's name opens a row of the
   other sources, a tap on the temperature the weather, a tap on the heart
   Like / Dislike beside it.

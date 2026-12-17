@@ -27,7 +27,7 @@
 #define UI_MIN_COLOR_PARAMS ui_min_rgb(UI_MIN_ROLE_PARAMS)
 #define UI_MIN_COLOR_RULE ui_min_rgb(UI_MIN_ROLE_RULE)
 #define UI_MIN_COLOR_BUFFER ui_min_rgb(UI_MIN_ROLE_BUFFER)
-#define UI_MIN_COLOR_CELL_ON ui_min_rgb(UI_MIN_ROLE_BUFFER)
+#define UI_MIN_COLOR_CELL_ON ui_min_rgb(UI_MIN_ROLE_SPECTRUM)
 #define UI_MIN_COLOR_CELL_OFF ui_min_rgb(UI_MIN_ROLE_CELL_OFF)
 #define UI_MIN_COLOR_BAR_OFF ui_min_rgb(UI_MIN_ROLE_BAR_OFF)
 // A mark that is off - mono, no RDS - stays in its place in this, so the row does not shift.

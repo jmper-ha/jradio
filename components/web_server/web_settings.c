@@ -47,6 +47,7 @@ static const char *const k_theme_color_names[DEVICE_THEME_COLORS] = {
 static const char *const k_min_theme_color_names[DEVICE_MIN_THEME_COLORS] = {
     "min_theme_ground",  "min_theme_text", "min_theme_artist",
     "min_theme_station", "min_theme_dim",  "min_theme_accent",
+    "min_theme_spectrum",
 };
 
 static const field_descriptor_t k_fields[] = {
@@ -97,6 +98,7 @@ static const field_descriptor_t k_fields[] = {
     {"min_theme_station", WEB_SETTINGS_FIELD_MIN_THEME_STATION, {NULL}, false, true},
     {"min_theme_dim", WEB_SETTINGS_FIELD_MIN_THEME_DIM, {NULL}, false, true},
     {"min_theme_accent", WEB_SETTINGS_FIELD_MIN_THEME_ACCENT, {NULL}, false, true},
+    {"min_theme_spectrum", WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM, {NULL}, false, true},
     {"min_theme_reset", WEB_SETTINGS_FIELD_MIN_THEME_RESET, {NULL}, false, false},
     {"alarm_enabled", WEB_SETTINGS_FIELD_ALARM_ENABLED, {NULL}, false, false},
     {"alarm_time", WEB_SETTINGS_FIELD_ALARM_TIME, {NULL}, false, true},
@@ -355,7 +357,8 @@ bool web_settings_apply(device_settings_t *settings,
     case WEB_SETTINGS_FIELD_MIN_THEME_ARTIST:
     case WEB_SETTINGS_FIELD_MIN_THEME_STATION:
     case WEB_SETTINGS_FIELD_MIN_THEME_DIM:
-    case WEB_SETTINGS_FIELD_MIN_THEME_ACCENT: {
+    case WEB_SETTINGS_FIELD_MIN_THEME_ACCENT:
+    case WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM: {
         uint32_t rgb = 0U;
         if (!device_settings_parse_color(change->text, &rgb)) return false;
         return device_settings_set_min_theme_color(

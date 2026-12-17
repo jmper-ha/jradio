@@ -203,6 +203,8 @@ static void test_numbers_are_range_checked(void)
     assert(!parse_one("{\"field\":\"min_theme\",\"value\":\"contrast\"}", &change));
     assert(parse_one("{\"field\":\"min_theme_station\",\"value\":\"#a0b1c2\"}", &change));
     assert(change.field == WEB_SETTINGS_FIELD_MIN_THEME_STATION);
+    assert(parse_one("{\"field\":\"min_theme_spectrum\",\"value\":\"#33cc66\"}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM);
     assert(parse_one("{\"field\":\"min_theme_reset\",\"value\":true}", &change));
     assert(change.field == WEB_SETTINGS_FIELD_MIN_THEME_RESET && change.value == 1);
     assert(!parse_one("{\"field\":\"min_theme_reset\",\"value\":false}", &change));
@@ -283,6 +285,9 @@ static void test_apply_writes_through_to_the_file(void)
     const web_settings_change_t min_accent = {WEB_SETTINGS_FIELD_MIN_THEME_ACCENT, 0, "#4fc3f7"};
     assert(web_settings_apply(&settings, &min_accent));
     assert(settings.min_theme_colors[5] == 0x4FC3F7);
+    const web_settings_change_t min_spectrum = {WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM, 0, "#33cc66"};
+    assert(web_settings_apply(&settings, &min_spectrum));
+    assert(settings.min_theme_colors[6] == 0x33CC66);
     assert(settings.theme_colors[5] == 0x00FF00);
     const web_settings_change_t min_reset = {WEB_SETTINGS_FIELD_MIN_THEME_RESET, 1, ""};
     assert(web_settings_apply(&settings, &min_reset));
@@ -503,6 +508,7 @@ static void test_document_names_what_the_build_has(void)
     assert(strstr(document, "\"min_theme\":\"standard\"") != NULL);
     assert(strstr(document, "\"min_theme_ground\":\"#0b0b0c\"") != NULL);
     assert(strstr(document, "\"min_theme_accent\":\"#ffb347\"") != NULL);
+    assert(strstr(document, "\"min_theme_spectrum\":\"#6a6a66\"") != NULL);
     assert(strstr(document, "\"theme_source\":\"#f2a33c\"") != NULL);
     assert(strstr(document, "\"volume_step_max\":20") != NULL);
     // A build without Yandex Music or a media server says so, so the page

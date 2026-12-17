@@ -577,9 +577,9 @@ detail, the alarm, the sleep timer, the backup.
   [The Minimal style](#the-minimal-style)). It changes after a restart: both
   sets of screens at once do not fit in memory. In the Display group.
 - **Theme** - the screen's colours, the last row of the Display group. Each
-  style has its own themes; Minimal has two, Standard and Custom: six colours
-  set on the web (background, main text, artist, station, dim text and
-  accent), the other greys worked out from them. In the Classic style a
+  style has its own themes; Minimal has two, Standard and Custom: seven colours
+  set on the web (background, main text, artist, station, dim text, accent
+  and spectrum - the spectrum analyser's lit cells), the other greys worked out from them. In the Classic style a
   click steps round:
   - **Standard** - the colours it always had;
   - **Contrast** - a black ground, the grey lines brought up close to white,

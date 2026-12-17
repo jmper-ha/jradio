@@ -150,6 +150,7 @@ static void test_the_minimal_standard_is_pinned_and_derivable(void)
     assert(standard.rgb[UI_MIN_ROLE_GROUND] == 0x0b0b0c);
     assert(standard.rgb[UI_MIN_ROLE_TEXT] == 0xf2f2ef);
     assert(standard.rgb[UI_MIN_ROLE_ACCENT] == 0xffb347);
+    assert(standard.rgb[UI_MIN_ROLE_SPECTRUM] == 0x6a6a66);
     assert(standard.rgb[UI_MIN_ROLE_ROW_TEXT] == 0xc8c8c4);
     assert(standard.rgb[UI_MIN_ROLE_RULE] == 0x262625);
     assert(standard.rgb[UI_MIN_ROLE_CELL_OFF] == 0x1c1c1b);
@@ -173,7 +174,7 @@ static void test_the_minimal_standard_is_pinned_and_derivable(void)
 static void test_a_light_minimal_theme_steps_towards_the_text(void)
 {
     const uint32_t base[UI_MIN_THEME_BASE_ROLES] = {
-        0xf4f4f0, 0x101010, 0x303030, 0x505050, 0x707070, 0xc04000,
+        0xf4f4f0, 0x101010, 0x303030, 0x505050, 0x707070, 0xc04000, 0x208040,
     };
     ui_min_palette_t p;
     ui_min_theme_derive(base, &p);
@@ -181,6 +182,8 @@ static void test_a_light_minimal_theme_steps_towards_the_text(void)
     assert(luma(p.rgb[UI_MIN_ROLE_RULE]) < luma(p.rgb[UI_MIN_ROLE_ROW_SELECTED]));
     assert(luma(p.rgb[UI_MIN_ROLE_BUFFER]) < luma(p.rgb[UI_MIN_ROLE_RULE]));
     assert(luma(p.rgb[UI_MIN_ROLE_LEAD]) < luma(p.rgb[UI_MIN_ROLE_BUFFER]));
+    // The spectrum is taken as given, apart from the buffer it once shared.
+    assert(p.rgb[UI_MIN_ROLE_SPECTRUM] == 0x208040);
 }
 
 /* The windows over a minimal screen take its six; the screensaver its ground. */

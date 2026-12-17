@@ -180,10 +180,14 @@ const uint32_t device_theme_default_colors[DEVICE_THEME_COLORS] = {
     0x101820, 0xFFFFFF, 0xB0BEC5, 0xB0BEC5, 0x78909C, 0xF2A33C, 0x000000, 0xF2A33C,
 };
 
-// The minimal style's six, pinned in ui_theme.c as well, for the same reason.
+// The minimal style's seven, pinned in ui_theme.c as well, for the same reason.
 const uint32_t device_min_theme_default_colors[DEVICE_MIN_THEME_COLORS] = {
-    0x0B0B0C, 0xF2F2EF, 0xD8D8D4, 0xB8B8B4, 0x9A9A96, 0xFFB347,
+    0x0B0B0C, 0xF2F2EF, 0xD8D8D4, 0xB8B8B4, 0x9A9A96, 0xFFB347, 0x6A6A66,
 };
+
+/* A line written before the spectrum had a colour of its own: its cells keep
+ * the standard grey they were drawn in. */
+#define MIN_THEME_COLORS_BEFORE_SPECTRUM 6U
 
 /* The colours a line written before the screensaver's ground was one of them
  * holds: the rest keep the defaults, which is the black it had then. */
@@ -539,10 +543,13 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         char colors[64];
         uint32_t parsed[DEVICE_MIN_THEME_COLORS];
         size_t count = 0U;
-        // All six or the defaults: the style has had six from its first build.
+        // All of them or the defaults, so a theme never has a hole in it.
         if (read_value(&csv, "min_theme_custom", colors, sizeof(colors)) &&
             color_list_from_text(colors, parsed, DEVICE_MIN_THEME_COLORS, &count) &&
-            count == DEVICE_MIN_THEME_COLORS) {
+            (count == DEVICE_MIN_THEME_COLORS || count == MIN_THEME_COLORS_BEFORE_SPECTRUM)) {
+            if (count < DEVICE_MIN_THEME_COLORS) {
+                parsed[count] = device_min_theme_default_colors[count];
+            }
             memcpy(settings->min_theme_colors, parsed, sizeof(parsed));
         }
     }

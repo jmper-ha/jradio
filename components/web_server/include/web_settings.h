@@ -81,7 +81,7 @@ typedef enum {
     WEB_SETTINGS_FIELD_THEME_SOURCE,
     WEB_SETTINGS_FIELD_THEME_RESET,
     /* The minimal style's own theme the same way: "standard" or "custom",
-     * its six colours, and a reset. */
+     * its seven colours, and a reset. */
     WEB_SETTINGS_FIELD_MIN_THEME,
     WEB_SETTINGS_FIELD_MIN_THEME_GROUND,
     WEB_SETTINGS_FIELD_MIN_THEME_TEXT,
@@ -89,6 +89,7 @@ typedef enum {
     WEB_SETTINGS_FIELD_MIN_THEME_STATION,
     WEB_SETTINGS_FIELD_MIN_THEME_DIM,
     WEB_SETTINGS_FIELD_MIN_THEME_ACCENT,
+    WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM,
     WEB_SETTINGS_FIELD_MIN_THEME_RESET,
     /* The alarm clock, one row per request like everything else here. The
      * time is text because "07:30" is what an <input type="time"> hands over

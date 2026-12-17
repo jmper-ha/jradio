@@ -1057,21 +1057,23 @@ static void test_the_custom_theme_colors_persist_all_or_none(void)
 }
 
 /* The minimal style's theme stands apart from the classic one: its own two
- * keys, standard or custom only, six colours all or none. */
+ * keys, standard or custom only, seven colours all or none - or the six of a
+ * line from before the spectrum had one. */
 static void test_the_minimal_theme_is_its_own(void)
 {
     reset_file();
     device_settings_t settings;
     assert(device_settings_init_at(&settings, test_path));
-    const uint32_t standard[DEVICE_MIN_THEME_COLORS] = {0x0B0B0C, 0xF2F2EF, 0xD8D8D4,
-                                                       0xB8B8B4, 0x9A9A96, 0xFFB347};
+    const uint32_t standard[DEVICE_MIN_THEME_COLORS] = {0x0B0B0C, 0xF2F2EF, 0xD8D8D4, 0xB8B8B4,
+                                                       0x9A9A96, 0xFFB347, 0x6A6A66};
     assert(settings.min_theme == DEVICE_THEME_STANDARD);
     assert(memcmp(settings.min_theme_colors, standard, sizeof(standard)) == 0);
 
     assert(!device_settings_set_min_theme(&settings, DEVICE_THEME_CONTRAST));
     assert(device_settings_set_min_theme(&settings, DEVICE_THEME_CUSTOM));
     assert(device_settings_set_min_theme_color(&settings, 5U, 0x4FC3F7));
-    assert(!device_settings_set_min_theme_color(&settings, 6U, 0x123456));
+    assert(device_settings_set_min_theme_color(&settings, 6U, 0x33CC66));
+    assert(!device_settings_set_min_theme_color(&settings, 7U, 0x123456));
     assert(!device_settings_set_min_theme_color(&settings, 0U, 0x1000000));
     // The classic theme is not touched by any of it.
     assert(settings.theme == DEVICE_THEME_STANDARD);
@@ -1081,18 +1083,25 @@ static void test_the_minimal_theme_is_its_own(void)
     assert(settings_csv_get(test_path, "min_theme", value, sizeof(value)));
     assert(strcmp(value, "custom") == 0);
     assert(settings_csv_get(test_path, "min_theme_custom", value, sizeof(value)));
-    assert(strcmp(value, "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 4FC3F7") == 0);
+    assert(strcmp(value, "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 4FC3F7 33CC66") == 0);
     assert(!settings_csv_get(test_path, "theme", value, sizeof(value)));
 
     device_settings_t reloaded;
     assert(device_settings_init_at(&reloaded, test_path));
     assert(reloaded.min_theme == DEVICE_THEME_CUSTOM);
     assert(reloaded.min_theme_colors[5] == 0x4FC3F7);
+    assert(reloaded.min_theme_colors[6] == 0x33CC66);
 
-    // Anything but six good colours leaves the defaults.
+    // Six, from before the spectrum's colour: kept, the spectrum standard.
+    assert(settings_csv_set(test_path, "min_theme_custom", "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 4FC3F7"));
+    assert(device_settings_init_at(&reloaded, test_path));
+    assert(reloaded.min_theme_colors[5] == 0x4FC3F7);
+    assert(reloaded.min_theme_colors[6] == 0x6A6A66);
+
+    // Anything else leaves the defaults.
     const char *bad[] = {"0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96",
-                         "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 FFB347 000000",
-                         "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 GGB347"};
+                         "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 FFB347 6A6A66 000000",
+                         "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 FFB347 GGB347"};
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         assert(settings_csv_set(test_path, "min_theme_custom", bad[i]));
         assert(device_settings_init_at(&reloaded, test_path));
@@ -1107,7 +1116,7 @@ static void test_the_minimal_theme_is_its_own(void)
     assert(device_settings_set_min_theme_color(&reloaded, 0U, 0x202020));
     assert(device_settings_set_min_theme_colors(&reloaded, device_min_theme_default_colors));
     assert(settings_csv_get(test_path, "min_theme_custom", value, sizeof(value)));
-    assert(strcmp(value, "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 FFB347") == 0);
+    assert(strcmp(value, "0B0B0C F2F2EF D8D8D4 B8B8B4 9A9A96 FFB347 6A6A66") == 0);
 }
 
 /* The FM level: 0 dB until set, a cut as a negative number, and a value out

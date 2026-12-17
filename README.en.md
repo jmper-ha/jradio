@@ -67,7 +67,7 @@ The full pinout and the choice of parts are in [Hardware](doc/hardware.en.md).
 | **Clock and weather** | Time from the internet or a DS3231 / DS1307 clock, the temperature and a sky icon next to the clock (Open-Meteo, wttr.in or OpenWeatherMap) |
 | **Screensaver** | Dimming, a black screen, or a drifting clock with the date, the weather and the track title |
 | **Look** | Two screen styles: Classic - with covers and a level meter - and Minimal: a black ground, grey text and one amber accent, large type and a segmented spectrum - [more](doc/usage.en.md#the-minimal-style) |
-| **Themes** | Standard, high-contrast for displays whose text looks washed out, or your own - six colours picked on the web; Minimal has its own: standard and custom |
+| **Themes** | Standard, high-contrast for displays whose text looks washed out, or your own - six colours picked on the web; Minimal has its own: standard and custom, with the spectrum's colour |
 | **Quick panel** | A window over the player: the sleep timer, the alarm, the brightness, the tone, loudness, the BT speaker - without leaving the screen |
 | **Alarm clock** | Internet radio, FM or the last source at a set time on chosen weekdays at its own volume, switching off at a set time; the volume comes up gently; a sleeping device wakes itself; SmartStart - after a power cut it carries on as it was, or as the schedule says |
 | **Touch screen** | The FT6336U panel on the ST7796S module: tap and scroll in menus and lists, gestures on the player screen, settings' values with a sideways drag |

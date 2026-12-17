@@ -48,3 +48,5 @@ void ui_min_feed_update_status(const ui_minimal_status_t *status);
 
 // A slot's icon, for ui.c's touch to find where the tiles stand.
 lv_obj_t *ui_min_feed_slot(size_t slot);
+// And its temperature, for the weather.
+lv_obj_t *ui_min_feed_temperature(void);

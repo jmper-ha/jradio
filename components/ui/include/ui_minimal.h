@@ -96,6 +96,8 @@ void ui_minimal_update(const ui_minimal_input_t *input);
  * drawn; NULL without the panel. */
 lv_obj_t *ui_minimal_like(void);
 lv_obj_t *ui_minimal_volume_icon(void);
+// The status row's temperature, which a tap opens the weather from.
+lv_obj_t *ui_minimal_temperature(void);
 
 // Moves the marquees one frame. From the poll loop, like the classic ones.
 void ui_minimal_tick(ui_text_scroll_mode_t mode, uint32_t now_ms);

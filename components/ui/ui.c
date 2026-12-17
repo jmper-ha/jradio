@@ -10991,12 +10991,29 @@ static bool ui_touch_tap_weather(ui_touch_target_t target, int x, int y)
                                      : target == UI_TOUCH_TARGET_MENU ? &s_menu_strip
                                      : target == UI_TOUCH_TARGET_FEED ? &s_feed_strip
                                                                       : NULL;
-    if (strip == NULL || !strip->weather_shown) return false;
-    lv_area_t text;
-    lv_obj_get_coords(strip->weather_text, &text);
-    if (x > text.x2 + UI_TOUCH_WEATHER_SLACK_PX ||
-        y >= (int)lv_obj_get_height(strip->band) + UI_TOUCH_WEATHER_SLACK_PX) {
-        return false;
+    if (strip == NULL) return false;
+    if (ui_minimal_active()) {
+        /* The minimal style draws its reading at the right of the status row,
+         * over the classic strip hidden under it: the tap belongs to what is
+         * drawn, not to the corner the classic picture sits in. */
+        lv_obj_t *const reading = target == UI_TOUCH_TARGET_PLAYER ? ui_minimal_temperature()
+                                  : target == UI_TOUCH_TARGET_FEED ? ui_min_feed_temperature()
+                                                                   : s_min_menu.status.temperature;
+        if (reading == NULL || lv_obj_has_flag(reading, LV_OBJ_FLAG_HIDDEN)) return false;
+        lv_area_t text;
+        lv_obj_get_coords(reading, &text);
+        if (x < text.x1 - UI_TOUCH_WEATHER_SLACK_PX || x > text.x2 + UI_TOUCH_WEATHER_SLACK_PX ||
+            y > text.y2 + UI_TOUCH_WEATHER_SLACK_PX) {
+            return false;
+        }
+    } else {
+        if (!strip->weather_shown) return false;
+        lv_area_t text;
+        lv_obj_get_coords(strip->weather_text, &text);
+        if (x > text.x2 + UI_TOUCH_WEATHER_SLACK_PX ||
+            y >= (int)lv_obj_get_height(strip->band) + UI_TOUCH_WEATHER_SLACK_PX) {
+            return false;
+        }
     }
     weather_report_t report;
     if (!weather_current(&report)) return false;

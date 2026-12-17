@@ -773,6 +773,11 @@ lv_obj_t *ui_minimal_volume_icon(void)
     return s_min.volume_icon;
 }
 
+lv_obj_t *ui_minimal_temperature(void)
+{
+    return s_min.status.temperature;
+}
+
 void ui_minimal_spectrum(const uint8_t *levels, size_t bands)
 {
     if (!ui_minimal_active() || levels == NULL) return;

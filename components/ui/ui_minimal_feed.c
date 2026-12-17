@@ -371,6 +371,11 @@ void ui_min_feed_update_status(const ui_minimal_status_t *status)
     ui_min_status_update(&s_feed.status, status);
 }
 
+lv_obj_t *ui_min_feed_temperature(void)
+{
+    return s_feed.status.temperature;
+}
+
 lv_obj_t *ui_min_feed_slot(size_t slot)
 {
     return ui_min_feed_active() && slot < UI_MIN_FEED_SLOTS ? s_feed.icons[slot] : NULL;

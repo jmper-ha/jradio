@@ -10794,6 +10794,7 @@ static ui_touch_strip_item_t s_strip_items[UI_TOUCH_STRIP_MAX_ITEMS];
 static unsigned s_strip_count;
 static uint32_t s_strip_opened_ms;
 static int s_strip_x;
+static int s_strip_y = TFT_HEIGHT - UI_TOUCH_STRIP_H;
 static int s_strip_w = TFT_WIDTH;
 static uint32_t s_strip_idle_ms = UI_TOUCH_STRIP_IDLE_MS;
 
@@ -10856,7 +10857,7 @@ static device_text_id_t ui_strip_text(ui_touch_strip_item_t item)
     }
 }
 
-static void ui_strip_show(int x, int width, uint32_t idle_ms);
+static void ui_strip_show(int x, int y, int width, uint32_t idle_ms);
 
 static void ui_strip_open(void)
 {
@@ -10871,32 +10872,50 @@ static void ui_strip_open(void)
         fm && (playback == PLAYER_PLAYBACK_PLAYING || playback == PLAYER_PLAYBACK_PAUSED);
     s_strip_count = ui_touch_strip_items(has_list, !fm && ui_seek_available(), tunable,
                                          s_strip_items);
-    ui_strip_show(0, TFT_WIDTH, UI_TOUCH_STRIP_IDLE_MS);
+    ui_strip_show(0, TFT_HEIGHT - UI_TOUCH_STRIP_H, TFT_WIDTH, UI_TOUCH_STRIP_IDLE_MS);
 }
 
-// The heart's strip, centred over it as far as the panel's edges let it.
+/* The heart's strip, centred over it as far as the panel's edges let it. The
+ * classic heart is on the bottom row and the strip covers it; the minimal one
+ * is near the top, and the strip opens just under it rather than at the
+ * bottom of the panel, away from the finger (Ден, 2026-12-17). */
+#define UI_TOUCH_RATE_BELOW_PX 6
 static void ui_rate_open(void)
 {
     s_strip_items[0] = UI_TOUCH_STRIP_LIKE;
     s_strip_items[1] = UI_TOUCH_STRIP_DISLIKE;
     s_strip_count = 2U;
     const int width = 2 * UI_TOUCH_RATE_CELL_W;
-    int x = UI_SRC_LIKE_X + 8 - width / 2;
+    int centre = UI_SRC_LIKE_X + 8;
+    int y = TFT_HEIGHT - UI_TOUCH_STRIP_H;
+    if (ui_minimal_active()) {
+        lv_area_t heart;
+        lv_obj_get_coords(ui_minimal_like(), &heart);
+        centre = (heart.x1 + heart.x2) / 2;
+        y = heart.y2 + UI_TOUCH_RATE_BELOW_PX;
+        if (y > TFT_HEIGHT - UI_TOUCH_STRIP_H) y = TFT_HEIGHT - UI_TOUCH_STRIP_H;
+    }
+    int x = centre - width / 2;
     if (x < 0) x = 0;
     if (x > TFT_WIDTH - width) x = TFT_WIDTH - width;
-    ui_strip_show(x, width, UI_TOUCH_RATE_IDLE_MS);
+    ui_strip_show(x, y, width, UI_TOUCH_RATE_IDLE_MS);
 }
 
-static void ui_strip_show(int x, int width, uint32_t idle_ms)
+static void ui_strip_show(int x, int y, int width, uint32_t idle_ms)
 {
     s_strip_x = x;
+    s_strip_y = y;
     s_strip_w = width;
     s_strip_idle_ms = idle_ms;
     lv_obj_set_size(s_strip, width, UI_TOUCH_STRIP_H);
-    lv_obj_set_pos(s_strip, x, TFT_HEIGHT - UI_TOUCH_STRIP_H);
+    lv_obj_set_pos(s_strip, x, y);
+    // An edge on every side the panel's own edge does not close.
+    const bool on_bottom = y + UI_TOUCH_STRIP_H >= TFT_HEIGHT;
     lv_obj_set_style_border_side(
-        s_strip, width < TFT_WIDTH ? LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT
-                                   : LV_BORDER_SIDE_TOP,
+        s_strip,
+        !on_bottom           ? LV_BORDER_SIDE_FULL
+        : width < TFT_WIDTH ? LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT
+                             : LV_BORDER_SIDE_TOP,
         0);
     const int cell = width / (int)s_strip_count;
     for (unsigned index = 0U; index < UI_TOUCH_STRIP_MAX_ITEMS; ++index) {
@@ -11050,7 +11069,7 @@ static bool ui_touch_on_footer_volume(int x, int y)
 
 static void ui_touch_tap_strip(int x, int y)
 {
-    const int cell = y >= TFT_HEIGHT - UI_TOUCH_STRIP_H
+    const int cell = y >= s_strip_y && y < s_strip_y + UI_TOUCH_STRIP_H
                          ? ui_touch_strip_cell(x - s_strip_x, s_strip_w, s_strip_count)
                          : -1;
     ui_strip_close();

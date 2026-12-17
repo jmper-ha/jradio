@@ -674,6 +674,12 @@ void ui_minimal_update(const ui_minimal_input_t *input)
 {
     if (s_min.panel == NULL || input == NULL) return;
     char text[96];
+#if UI_MIN_TRACK_ONE_LINE
+    /* Two lines joined into the one row this shape has, each as long as its
+     * field can be: the compiler can see it never truncates, which -Werror
+     * holds it to on these shapes. */
+    char joined[AUDIO_TAGS_TEXT_MAX_LEN + PLAYER_TITLE_MAX_LEN + sizeof(" — ")];
+#endif
 
     ui_min_source_label(text, sizeof(text), input->source, input->dlna_server, UI_MIN_NARROW,
                         input->language);
@@ -738,8 +744,8 @@ void ui_minimal_update(const ui_minimal_input_t *input)
         const char *upper = state[0] != '\0' ? state : name;
 #if UI_MIN_TRACK_ONE_LINE
         if (upper[0] != '\0' && now->title[0] != '\0') {
-            snprintf(text, sizeof(text), "%s — %s", upper, now->title);
-            ui_min_marquee_set(&s_min.performer, text);
+            snprintf(joined, sizeof(joined), "%s — %s", upper, now->title);
+            ui_min_marquee_set(&s_min.performer, joined);
         } else {
             ui_min_marquee_set(&s_min.performer, upper[0] != '\0' ? upper : now->title);
         }
@@ -764,8 +770,8 @@ void ui_minimal_update(const ui_minimal_input_t *input)
 #endif
 #if UI_MIN_TRACK_ONE_LINE
         if (performer[0] != '\0' && small[0] != '\0') {
-            snprintf(text, sizeof(text), "%s — %s", performer, small);
-            ui_min_marquee_set(&s_min.performer, text);
+            snprintf(joined, sizeof(joined), "%s — %s", performer, small);
+            ui_min_marquee_set(&s_min.performer, joined);
         } else {
             ui_min_marquee_set(&s_min.performer, performer[0] != '\0' ? performer : small);
         }

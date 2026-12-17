@@ -110,7 +110,6 @@ static const device_text_entry_t k_text[DEVICE_TEXT_COUNT] = {
     [DEVICE_TEXT_MIN_SOURCE_BLUETOOTH] = {"BLUETOOTH", "BLUETOOTH"},
     [DEVICE_TEXT_MIN_SOURCE_BLUETOOTH_SHORT] = {"BT", "BT"},
     [DEVICE_TEXT_MIN_BUFFER] = {"буфер", "buffer"},
-    [DEVICE_TEXT_MIN_SIGNAL] = {"сигнал", "signal"},
     [DEVICE_TEXT_MIN_MENU] = {"МЕНЮ", "MENU"},
     // The source that is playing, on its row of the menu.
     [DEVICE_TEXT_MIN_PLAYING] = {"ИГРАЕТ", "PLAYING"},

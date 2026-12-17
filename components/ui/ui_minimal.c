@@ -49,11 +49,10 @@ typedef struct {
     lv_obj_t *marks[UI_MIN_FM_MARKS_MAX];
     bool tuner_shown;
     /* The tuner's row in place of the parameters: the stereo rings, "RDS",
-     * and the signal as bars after its word. */
+     * and the signal as an antenna. */
     lv_obj_t *fm_row;
     lv_obj_t *fm_stereo;
     lv_obj_t *fm_rds;
-    lv_obj_t *fm_signal_word;
     lv_obj_t *fm_signal;
     bool stereo;
     bool rds;
@@ -310,6 +309,11 @@ static void ui_min_stereo_draw(lv_event_t *event)
     lv_draw_arc(layer, &ring);
 }
 
+/* The tuner's signal as an antenna: a mast that lights with any signal and
+ * four waves either side, one more pair per step. Bars rising to the right
+ * were the Wi-Fi mark's shape a line above, and the two read as one (Ден,
+ * 2026-12-17). The waves span 80 degrees, which keeps the outer one inside
+ * the box at three quarters of its height. */
 static void ui_min_signal_draw(lv_event_t *event)
 {
     lv_obj_t *object = lv_event_get_target(event);
@@ -318,20 +322,46 @@ static void ui_min_signal_draw(lv_event_t *event)
     lv_area_t box;
     lv_obj_get_coords(object, &box);
     const int32_t height = lv_area_get_height(&box);
-    lv_draw_rect_dsc_t bar;
-    lv_draw_rect_dsc_init(&bar);
-    bar.bg_opa = LV_OPA_COVER;
-    for (int index = 0; index < PLAYER_FM_SIGNAL_BARS; ++index) {
-        bar.bg_color = lv_color_hex(index < (int)s_min.signal ? UI_MIN_COLOR_PARAMS
-                                                               : UI_MIN_COLOR_BAR_OFF);
-        const int32_t bar_h = height * (index + 1) / PLAYER_FM_SIGNAL_BARS;
-        const lv_area_t area = {
-            .x1 = box.x1 + index * 4,
-            .x2 = box.x1 + index * 4 + 1,
-            .y1 = box.y2 - bar_h + 1,
-            .y2 = box.y2,
-        };
-        lv_draw_rect(layer, &bar, &area);
+    const int32_t line_w = height >= 15 ? 2 : 1;
+    const lv_point_t centre = {.x = box.x1 + lv_area_get_width(&box) / 2,
+                               .y = box.y1 + height / 2};
+    const uint32_t lit = UI_MIN_COLOR_PARAMS;
+    const uint32_t off = UI_MIN_COLOR_BAR_OFF;
+
+    lv_draw_rect_dsc_t mast;
+    lv_draw_rect_dsc_init(&mast);
+    mast.bg_opa = LV_OPA_COVER;
+    mast.bg_color = lv_color_hex(s_min.signal > 0U ? lit : off);
+    const lv_area_t pole = {
+        .x1 = centre.x - line_w / 2,
+        .x2 = centre.x - line_w / 2 + line_w - 1,
+        .y1 = centre.y,
+        .y2 = box.y2,
+    };
+    lv_draw_rect(layer, &mast, &pole);
+    mast.radius = LV_RADIUS_CIRCLE;
+    const lv_area_t tip = {
+        .x1 = centre.x - line_w,
+        .x2 = centre.x + line_w - (line_w == 1 ? 0 : 1),
+        .y1 = centre.y - line_w,
+        .y2 = centre.y + line_w - (line_w == 1 ? 0 : 1),
+    };
+    lv_draw_rect(layer, &mast, &tip);
+
+    lv_draw_arc_dsc_t wave;
+    lv_draw_arc_dsc_init(&wave);
+    wave.width = line_w;
+    wave.center = centre;
+    const int32_t outer = height * 3 / 4;
+    for (int index = 0; index < PLAYER_FM_SIGNAL_BARS - 1; ++index) {
+        wave.color = lv_color_hex(index + 1 < (int)s_min.signal ? lit : off);
+        wave.radius = (uint16_t)(outer * (index + 1) / (PLAYER_FM_SIGNAL_BARS - 1));
+        wave.start_angle = 320;
+        wave.end_angle = 40;
+        lv_draw_arc(layer, &wave);
+        wave.start_angle = 140;
+        wave.end_angle = 220;
+        lv_draw_arc(layer, &wave);
     }
 }
 
@@ -500,9 +530,8 @@ void ui_minimal_create(lv_obj_t *screen)
     s_min.fm_rds = ui_min_label(s_min.fm_row, UI_MIN_FONT_CAPTION, UI_MIN_ROLE_MARK_OFF);
     lv_label_set_text(s_min.fm_rds, "RDS");
     lv_obj_set_style_text_letter_space(s_min.fm_rds, 1, 0);
-    s_min.fm_signal_word = ui_min_label(s_min.fm_row, UI_MIN_FONT_CAPTION, UI_MIN_ROLE_PARAMS);
-    lv_obj_set_style_margin_right(s_min.fm_signal_word, -5, 0);
-    s_min.fm_signal = ui_min_box(s_min.fm_row, 0, 0, PLAYER_FM_SIGNAL_BARS * 4 - 2, mark_h);
+    s_min.fm_signal = ui_min_box(s_min.fm_row, 0, 0, UI_MIN_CAPTION_LINE_H * 3 / 2 + 4,
+                                 UI_MIN_CAPTION_LINE_H);
     lv_obj_add_event_cb(s_min.fm_signal, ui_min_signal_draw, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_add_flag(s_min.fm_row, LV_OBJ_FLAG_HIDDEN);
 
@@ -670,7 +699,6 @@ void ui_minimal_update(const ui_minimal_input_t *input)
             s_min.tuning = input->tuning;
             ui_min_paint_tuning();
         }
-        ui_min_set_text(s_min.fm_signal_word, device_text(DEVICE_TEXT_MIN_SIGNAL, input->language));
         const uint32_t now = s_min.now_ms;
         const bool stereo = ui_min_steady(&s_min.stereo_steady, input->fm_stereo ? 1U : 0U,
                                           UI_MIN_FM_STEREO_HOLD_MS, now) != 0U;

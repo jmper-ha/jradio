@@ -158,6 +158,39 @@ file name.
 to apply, any other button leaves without a change. In the web interface it is
 an ordinary slider under the track title.
 
+### The Minimal style
+
+A second look for every screen, switched on in the settings (Style, in the
+Display group): a black ground, grey text and one amber accent, the Roboto
+Condensed typeface, no covers. It works on every display in the list, lying
+down and standing up.
+
+The player screen is laid out the same way for every source:
+
+- **at the top** - the source on the left; the temperature and the Wi-Fi
+  level on the right;
+- **below it** - the station number (for Yandex Music, the "like" heart) and a
+  seven-segment clock at the right of the same row; on the low 320x170 and
+  428x142 screens the number and the clock sit in the top row;
+- **in large type** - the station name or the track, then the performer and
+  the station;
+- **a segmented spectrum** across the width;
+- **the stream's parameters** and the volume;
+- **a full-width line**: for the radio and Yandex Music, how full the buffer
+  is, captioned "buffer … %"; for files and the media server, the position in
+  the track with the times; for FM, the band with a needle at the frequency.
+
+On FM the name gives way to the frequency in large digits, with the station's
+RDS name and radiotext under it; over the band are the stereo mark, "RDS" and
+an antenna whose waves light up as the signal grows.
+
+On a touch screen:
+
+- a tap on the source's name opens a row of the other sources' icons under
+  it - a tap on one switches, like the source key on the remote;
+- a tap on the temperature shows the weather with the forecast;
+- a tap on the heart opens Like / Dislike beside it.
+
 ## Sources
 
 ### Internet radio
@@ -458,7 +491,8 @@ detail, the alarm, the sleep timer, the backup.
 - **Yandex Music**, **DLNA** - the switches remove the source everywhere; a
   playback already running is not stopped.
 - **Buffer** - the left corner of the player's footer: a number ("Buffer 88%")
-  or a strip chart of the last twenty seconds.
+  or a strip chart of the last twenty seconds. The Minimal style has no such
+  row - its buffer is always the line.
 - **End of folder** - what the file player does after the last track of a
   folder or playlist: "Stop" stops there (as it always did), "Start over"
   begins again from the first track of the same folder, "Next folder" goes
@@ -539,7 +573,13 @@ detail, the alarm, the sleep timer, the backup.
   other kind of glass from the author's: IPS and TN on the same controller
   want the opposite setting. Switch it on and the picture is right, at once
   and for good, with no rebuild. Next to the flips, in the Display group.
-- **Theme** - the screen's colours, the last row of the Display group; a
+- **Style** - the look of every screen: Classic or Minimal (see
+  [The Minimal style](#the-minimal-style)). It changes after a restart: both
+  sets of screens at once do not fit in memory. In the Display group.
+- **Theme** - the screen's colours, the last row of the Display group. Each
+  style has its own themes; Minimal has two, Standard and Custom: six colours
+  set on the web (background, main text, artist, station, dim text and
+  accent), the other greys worked out from them. In the Classic style a
   click steps round:
   - **Standard** - the colours it always had;
   - **Contrast** - a black ground, the grey lines brought up close to white,

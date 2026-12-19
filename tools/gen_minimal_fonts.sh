@@ -12,6 +12,10 @@
 # Usage:
 #     bash tools/gen_minimal_fonts.sh <regular|medium> <size> [digits]
 #
+# Compressed, like gen_ui_fonts.sh's faces, except the title faces of the
+# larger panels (`uncompressed` below), which the running title redraws every
+# step.
+#
 # "digits" makes a face of the FM frequency's characters only - the digits,
 # the point and a space - which is what keeps a 72 px face small.
 #
@@ -59,7 +63,11 @@ else
 fi
 out="${project_dir}/components/ui/${name}.c"
 
-npx --yes lv_font_conv --no-compress --font "${font}" --size "${size}" --bpp 4 \
+uncompressed=" m_28 m_38 "
+compress=()
+case "${uncompressed}" in *" ${tag}_${size} "*) [ "${kind}" = digits ] || compress=(--no-compress) ;; esac
+
+npx --yes lv_font_conv "${compress[@]}" --font "${font}" --size "${size}" --bpp 4 \
     --format lvgl -r "${ranges}" --lv-font-name "${name}" -o "${out}"
 # As in gen_ui_fonts.sh: LVGL is a managed component here.
 sed -i 's|#include "lvgl/lvgl.h"|#include "lvgl.h"|' "${out}"

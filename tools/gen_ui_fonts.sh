@@ -28,12 +28,17 @@
 # Pass the range in full when regenerating one of them - each generated file
 # records in its own header what it was built with.
 #
+# The face is compressed (CONFIG_LV_USE_FONT_COMPRESSED) - a third of its flash
+# back, paid in unpacking each glyph as it is drawn. Not the larger panels'
+# title face, listed in `uncompressed` below: the player's title runs, every
+# step redraws it, and compressed it stuttered more (Ден, 2026-12-19).
+#
 # lv_font_conv comes from npm and npx will fetch it on first use, so the very
 # first run needs the network.
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-    sed -n '2,32p' "$0" >&2
+    sed -n '2,37p' "$0" >&2
     exit 2
 fi
 
@@ -45,7 +50,11 @@ out="${project_dir}/components/ui/ui_font_cyrillic_${size}.c"
 
 [ -f "${font}" ] || { echo "missing ${font} - install fonts-dejavu-core" >&2; exit 1; }
 
-npx --yes lv_font_conv --no-compress --font "${font}" --size "${size}" --bpp 4 \
+uncompressed=" 26 "
+compress=()
+case "${uncompressed}" in *" ${size} "*) compress=(--no-compress) ;; esac
+
+npx --yes lv_font_conv "${compress[@]}" --font "${font}" --size "${size}" --bpp 4 \
     --format lvgl -r "${ranges}" -o "${out}"
 
 # The converter writes an include for a stand-alone LVGL checkout. This build

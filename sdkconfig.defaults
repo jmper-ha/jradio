@@ -197,3 +197,7 @@ CONFIG_MBEDTLS_HARDWARE_AES=y
 # over the network from an older one has no rollback until its next cable
 # flash.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# The W5500 driver, for boards that declare one (ETH_W5500_CS_GPIO). Without
+# a W5500 in board_options.h nothing calls it and the linker drops it.
+CONFIG_ETH_SPI_ETHERNET_W5500=y

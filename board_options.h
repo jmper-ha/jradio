@@ -411,6 +411,62 @@
  * answered. */
 #define DLNA FEATURE_ON
 
+/* ======================================================================
+ * The Guition JC3248W535 board, as it comes
+ * ====================================================================== */
+
+/* Not a panel on the wires above but a whole board with the S3 behind its
+ * glass: the display on QSPI, the touch inside the same chip on I2C 4/8, an
+ * NS4168 amplifier and a microSD card, all on the board's own tracks, and no
+ * encoder or buttons. So it is not one more DISPLAY line in the list at the
+ * top - that alone would build this README board with its encoder, keys and
+ * card on pins the JC3248W535 has taken. Uncomment the whole block instead;
+ * it is what the flasher's Hardware page writes for the board (Board ->
+ * Guition JC3248W535 -> Download), which is also where anything added to its
+ * connectors is best described. See doc/hardware.md. */
+// #undef DISPLAY
+// #define DISPLAY DISPLAY_AXS15231B_480_320  /* or DISPLAY_AXS15231B_320_480, standing */
+// #undef TFT_CS_GPIO
+// #define TFT_CS_GPIO 45
+// #undef TFT_DC_GPIO
+// #define TFT_DC_GPIO -1  /* QSPI: no D/C line */
+// #undef TFT_BACKLIGHT_GPIO
+// #define TFT_BACKLIGHT_GPIO 1
+// #undef ENCODER_RIGHT_GPIO
+// #define ENCODER_RIGHT_GPIO -1  /* no encoder: the touch panel drives the menus */
+// #undef ENCODER_LEFT_GPIO
+// #define ENCODER_LEFT_GPIO -1
+// #undef ENCODER_BUTTON_GPIO
+// #define ENCODER_BUTTON_GPIO -1
+// #undef BUTTON_SLEEP_GPIO
+// #undef BUTTON_QUICK_MENU_GPIO
+// #undef BUTTON_PREV_GPIO
+// #undef BUTTON_NEXT_GPIO
+// #undef AUDIO_DAC
+// #define AUDIO_DAC DAC_NS4168
+// #undef I2S_DOUT_GPIO
+// #define I2S_DOUT_GPIO 41
+// #undef I2S_BCLK_GPIO
+// #define I2S_BCLK_GPIO 42
+// #undef I2S_LRCK_GPIO
+// #define I2S_LRCK_GPIO 2
+// #define AUDIO_DAC_MONO 1  /* the amplifier plays one channel: see doc/hardware.md */
+// #undef USB_DM_GPIO
+// #undef USB_DP_GPIO
+// #undef SDC_CS_GPIO
+// #define SDC_CS_GPIO 10
+// #undef SDC_SCK_GPIO
+// #define SDC_SCK_GPIO 12
+// #undef SDC_MISO_GPIO
+// #define SDC_MISO_GPIO 13
+// #undef SDC_MOSI_GPIO
+// #define SDC_MOSI_GPIO 11
+// #define TOUCH_CHIP TOUCH_CHIP_AXS15231B
+// #define TOUCH_I2C_PERIPHERAL 0
+// #define TOUCH_INT_GPIO 3
+// #define FM_I2C_SDA_GPIO 4
+// #define FM_I2C_SCL_GPIO 8
+
 /* A bench override, if the build has one - see the root CMakeLists.txt. */
 #if __has_include("board_options.local.h")
 #include "board_options.local.h"

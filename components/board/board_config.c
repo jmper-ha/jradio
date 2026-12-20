@@ -122,7 +122,7 @@ static const field_t k_fields[] = {
     {"dac", KIND_CHOICE, DEV_DAC, AT(dac), false, NULL,
      // The UDA1334A has a driver but has not been tried on a board yet.
      {{"pcm5102", DAC_PCM5102}, {"ns4168", DAC_NS4168}, {"ssm3582", DAC_SSM3582},
-      {"es9038q2m", DAC_ES9038Q2M}, {"none", DAC_NONE}, {NULL, 0}}},
+      {"es9038q2m", DAC_ES9038Q2M}, {"es8311", DAC_ES8311}, {"none", DAC_NONE}, {NULL, 0}}},
     {"dac_i2s", KIND_CHOICE, DEV_DAC, AT(dac_i2s), false, NULL, {{"0", 0}, {NULL, 0}}},
     {"dac_mute", KIND_OPT_PIN, DEV_DAC, AT(dac_mute), false, NULL, {{NULL, 0}}},
     {"spdif_out", KIND_OPT_PIN, DEV_DAC, AT(spdif_out), false, NULL, {{NULL, 0}}},
@@ -383,13 +383,19 @@ bool board_config_dac_fits(uint8_t wired, uint8_t built)
     if (wired == built) return true;
     // No DAC is S/PDIF alone, which any of these builds makes.
     const bool wired_pcm = wired == DAC_PCM5102 || wired == DAC_NS4168 || wired == DAC_SSM3582 ||
-                           wired == DAC_ES9038Q2M || wired == DAC_NONE;
+                           wired == DAC_ES9038Q2M || wired == DAC_ES8311 || wired == DAC_NONE;
     const bool built_pcm = built == DAC_PCM5102 || built == DAC_NS4168 || built == DAC_SSM3582 ||
-                           built == DAC_ES9038Q2M;
+                           built == DAC_ES9038Q2M || built == DAC_ES8311;
     return wired_pcm && built_pcm;
 }
 
 /* ---- The rules ------------------------------------------------------- */
+
+// The DACs that are set up over I2C0 before they play.
+static bool dac_on_i2c0(const board_config_t *config)
+{
+    return (config->dac == DAC_SSM3582 || config->dac == DAC_ES8311) && config->dac_i2c == 0U;
+}
 
 static bool device_enabled(const board_config_t *config, device_t device)
 {
@@ -434,7 +440,7 @@ static bool bus_used(const board_config_t *config, device_t bus)
         return (device_enabled(config, DEV_FM) && config->fm_i2c == 0U) ||
                (device_enabled(config, DEV_RTC) && config->rtc_i2c == 0U) ||
                (device_enabled(config, DEV_TOUCH) && config->touch_i2c == 0U) ||
-               (config->dac == DAC_SSM3582 && config->dac_i2c == 0U);
+               dac_on_i2c0(config);
     default: return false;
     }
 }
@@ -460,7 +466,8 @@ static bool signal_live(const board_config_t *config, const field_t *field)
     const bool tuner_i2s = device_enabled(config, DEV_FM) && config->fm_i2s == 0U;
     const bool adc = device_enabled(config, DEV_ADC) && config->adc_i2s == 0U;
     if (strcmp(field->key, "i2s0_din") == 0) return tuner_i2s || adc;
-    if (strcmp(field->key, "i2s0_mclk") == 0) return adc;
+    // And the ES8311 runs off it whenever it plays.
+    if (strcmp(field->key, "i2s0_mclk") == 0) return adc || config->dac == DAC_ES8311;
     if (strcmp(field->key, "tft_dc") == 0) return !board_config_display_qspi(config->display);
     return true;
 }
@@ -625,6 +632,11 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
     if (config->dac != DAC_NONE && config->dac_i2s == 0U) {
         check_bus(config, report, DEV_DAC, k_i2s0, 3U);
     }
+    // The ES8311 has no clock of its own.
+    static const char *const k_i2s0_mclk[] = {"i2s0_mclk"};
+    if (config->dac == DAC_ES8311 && config->dac_i2s == 0U) {
+        check_bus(config, report, DEV_DAC, k_i2s0_mclk, 1U);
+    }
     // Without a DAC the sound has only S/PDIF to go out on.
     if (config->dac == DAC_NONE && config->spdif_out < 0) {
         add_issue(report, false, BOARD_ISSUE_PIN_MISSING, "spdif_out", NULL, -1);
@@ -636,8 +648,8 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
     if (config->spdif_out == 0) {
         add_issue(report, false, BOARD_ISSUE_SPDIF_ON_BOOT_PIN, "spdif_out", NULL, 0);
     }
-    // The SSM3582 plays nothing until it is set up over I2C.
-    if (config->dac == DAC_SSM3582 && config->dac_i2c == 0U) {
+    // The SSM3582 and the ES8311 play nothing until they are set up over I2C.
+    if (dac_on_i2c0(config)) {
         check_bus(config, report, DEV_DAC, k_i2c0, 2U);
         /* The RDA5807 answers at 0x10 and 0x11 whatever is strapped, and
          * would take the amplifier's setup for its own. */

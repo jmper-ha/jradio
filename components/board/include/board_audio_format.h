@@ -14,7 +14,8 @@
 /* DAC_NONE is a board with S/PDIF alone: the same 16-bit stereo, the same
  * I2S0, only nothing on the DAC's pins. */
 #if AUDIO_DAC == DAC_PCM5102 || AUDIO_DAC == DAC_UDA1334A || AUDIO_DAC == DAC_SSM3582 || \
-    AUDIO_DAC == DAC_ES9038Q2M || AUDIO_DAC == DAC_NS4168 || AUDIO_DAC == DAC_NONE
+    AUDIO_DAC == DAC_ES9038Q2M || AUDIO_DAC == DAC_NS4168 || AUDIO_DAC == DAC_ES8311 || \
+    AUDIO_DAC == DAC_NONE
 
 /* The slots are fixed 16-bit stereo: mono sources are duplicated into both
  * channels by the players rather than reconfigured, and the sample width has
@@ -68,6 +69,12 @@
  * is the name and the stop, which is its own power-down, before the clock
  * goes: no decay needed. */
 #define BOARD_DAC_NAME "SSM3582"
+#define AUDIO_DAC_STOP_DECAY 0
+#elif AUDIO_DAC == DAC_ES8311
+/* Its setup and its master clock follow the wiring - board_es8311.c; the
+ * speaker amplifier behind it is switched off by its enable line before the
+ * clock goes, so the stop is the PCM5102's. */
+#define BOARD_DAC_NAME "ES8311"
 #define AUDIO_DAC_STOP_DECAY 0
 #elif AUDIO_DAC == DAC_NONE
 #define BOARD_DAC_NAME "no DAC"

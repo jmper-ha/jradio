@@ -131,6 +131,12 @@
  * one channel of the two, chosen by its CTRL pin, so its boards want
  * AUDIO_DAC_MONO. Named for the log and the flasher rather than different. */
 #define DAC_NS4168 5
+/* ES8311 codec, the ES3C28P's: a DAC (and an ADC, unused) that does nothing
+ * until it is set up over I2C0, and that runs off a master clock of 256 x Fs
+ * on its MCLK pin - I2S_MCLK_GPIO, sent whenever the sound is. 16-bit slots
+ * as the PCM5102's; the speaker amplifier behind it is AUDIO_AMP_GPIO.
+ * Picked at run time from board.csv; see board_es8311.c. */
+#define DAC_ES8311 6
 
 #define FM_TUNER_NONE 0
 /* RDA5807 receiver: FM band, I2C control (components/fm_tuner). The M module

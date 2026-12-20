@@ -332,6 +332,7 @@ run_test web_cover tests/test_web_cover.c components/web_server/web_cover.c
 run_test web_icon_fetch tests/test_web_icon_fetch.c components/web_server/web_icon_fetch.c
 run_test rtc_chip tests/test_rtc_chip.c components/board/rtc_chip.c
 run_test ssm3582 tests/test_ssm3582.c components/board/ssm3582.c
+run_test es8311 tests/test_es8311.c components/board/es8311.c
 run_test es9038q2m tests/test_es9038q2m.c components/board/es9038q2m.c
 run_test touch_chip tests/test_touch_chip.c components/board/touch_chip.c
 # The weather: three services' answers into one report, and the request each

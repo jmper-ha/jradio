@@ -33,6 +33,7 @@
 #include "audio_decimate.h"
 #include "audio_spdif.h"
 #include "board_es9038q2m.h"
+#include "board_es8311.h"
 #include "board_ssm3582.h"
 #include "ssm3582.h"
 #include "board_config.h"
@@ -107,12 +108,18 @@ static bool board_dac_is_es9038q2m(void)
     return wiring()->dac == DAC_ES9038Q2M;
 }
 
+static bool board_dac_is_es8311(void)
+{
+    return wiring()->dac == DAC_ES8311;
+}
+
 // For the log: the chip the wiring names, which the build's name may not be.
 static const char *board_dac_name(void)
 {
     if (!board_has_dac()) return "I2S bus";
     if (board_dac_is_ssm3582()) return "SSM3582";
     if (board_dac_is_es9038q2m()) return "ES9038Q2M";
+    if (board_dac_is_es8311()) return "ES8311";
     if (wiring()->dac == DAC_NS4168) return "NS4168";
     if (wiring()->dac == DAC_PCM5102) return "PCM5102";
     return BOARD_DAC_NAME;
@@ -991,8 +998,11 @@ static esp_err_t board_audio_create_channel(uint32_t sample_rate)
              * FM station plays - and only with an ADC to feed it: a 256 x fs
              * clock on a wire beside the antenna's board is not something to
              * leave running under every other source. */
-            .mclk = capture && !s_capture_from_bt && board_has_adc() ? wired(wiring()->i2s0_mclk)
-                                                                      : I2S_GPIO_UNUSED,
+            /* The ES8311 is the other way round: no clock of its own, so it
+             * has the master clock whenever it has a sound. */
+            .mclk = (capture && !s_capture_from_bt && board_has_adc()) || board_dac_is_es8311()
+                        ? wired(wiring()->i2s0_mclk)
+                        : I2S_GPIO_UNUSED,
             .bclk = wired(wiring()->i2s0_bclk),
             .ws = wired(wiring()->i2s0_lrck),
             .dout = wired(wiring()->i2s0_dout),
@@ -1207,6 +1217,7 @@ static esp_err_t board_audio_init(void)
         (void)board_ssm3582_init(wiring()->dac_address, wiring()->dac_gain,
                                  AUDIO_DEFAULT_SAMPLE_RATE);
     }
+    if (board_dac_is_es8311()) (void)board_es8311_init(wiring()->dac_address);
     /* And its mute put right at once: the chip keeps its registers through a
      * reset of the S3 alone, so a boot that went down muted would stay so. */
     if (board_dac_is_es9038q2m() && board_es9038q2m_init() == ESP_OK) {

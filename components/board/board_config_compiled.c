@@ -60,6 +60,18 @@ void board_config_compiled(board_config_t *config)
 #ifdef AUDIO_DAC
     config->dac = (uint8_t)AUDIO_DAC;
 #endif
+#if defined(AUDIO_DAC) && AUDIO_DAC == DAC_ES8311
+#ifdef ES8311_I2C_ADDRESS
+    config->dac_address = (uint8_t)ES8311_I2C_ADDRESS;
+#else
+    config->dac_address = 0x18U;  // CE low, the ES3C28P's
+#endif
+    config->i2s0_mclk = PIN(I2S_MCLK_GPIO);
+#if defined(FM_I2C_SDA_GPIO) && defined(FM_I2C_SCL_GPIO)
+    config->i2c0_sda = PIN(FM_I2C_SDA_GPIO);
+    config->i2c0_scl = PIN(FM_I2C_SCL_GPIO);
+#endif
+#endif
 #if defined(AUDIO_DAC) && AUDIO_DAC == DAC_SSM3582
 #ifdef SSM3582_I2C_ADDRESS
     config->dac_address = (uint8_t)SSM3582_I2C_ADDRESS;

@@ -989,3 +989,68 @@ _Static_assert(UI_SRC_PAUSE_X >= 0 && UI_SRC_PAUSE_X + UI_SRC_PAUSE_SIZE <= TFT_
 // Between a day's picture and its figures, when they sit beside it.
 #define UI_WX_DAY_GAP 6
 #endif
+
+/* ---- the minimal style ---------------------------------------------------
+ *
+ * One frame for every source, stacked the same way on every shape: the
+ * status row, the number, the name, the track and its performer from the
+ * top; the captions under the line, the line, and the stream parameters from
+ * the bottom; the spectrum centred in what is left between them - which is
+ * where it sits on every mockup, and the only part of the frame that can give
+ * up height. A shape says a few numbers in its layout file and everything
+ * else follows here, so a font that grows moves the rows rather than
+ * overlapping them, and a shape that cannot hold its frame does not build. */
+// The status row carries the clock in the small face, the tallest in it.
+#define UI_MIN_STATUS_Y UI_MIN_PAD_TOP
+#define UI_MIN_STATUS_H UI_MIN_SMALL_LINE_H
+#define UI_MIN_W (TFT_WIDTH - 2 * UI_MIN_PAD_X)
+#define UI_MIN_BELOW_STATUS_Y (UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_MIN_GAP)
+#define UI_MIN_INDEX_Y UI_MIN_BELOW_STATUS_Y
+#define UI_MIN_TITLE_Y \
+    (UI_MIN_INDEX_IN_STATUS ? UI_MIN_BELOW_STATUS_Y : UI_MIN_INDEX_Y + UI_MIN_SMALL_LINE_H)
+#define UI_MIN_TITLE_H (UI_MIN_TITLE_LINES * UI_MIN_TITLE_LINE_H)
+#define UI_MIN_TRACK_Y (UI_MIN_TITLE_Y + UI_MIN_TITLE_H)
+#define UI_MIN_ARTIST_Y (UI_MIN_TRACK_Y + UI_MIN_BODY_LINE_H)
+#define UI_MIN_TEXT_END \
+    (UI_MIN_TRACK_ONE_LINE ? UI_MIN_ARTIST_Y : UI_MIN_ARTIST_Y + UI_MIN_SMALL_LINE_H)
+/* The tuner's frequency is its first and largest line whatever else it has
+ * (Ден, 2026-12-15): it is what the station is found by. The name and the
+ * radiotext follow it in the rows the performer and the station take
+ * elsewhere, moved down to sit under the digits. */
+#define UI_MIN_FREQ_Y UI_MIN_TITLE_Y
+#define UI_MIN_FM_NAME_Y (UI_MIN_FREQ_Y + UI_MIN_FREQ_LINE_H)
+#define UI_MIN_FM_TEXT_Y (UI_MIN_FM_NAME_Y + UI_MIN_BODY_LINE_H)
+#define UI_MIN_FREQ_END \
+    (UI_MIN_TRACK_ONE_LINE ? UI_MIN_FM_TEXT_Y : UI_MIN_FM_TEXT_Y + UI_MIN_SMALL_LINE_H)
+
+#define UI_MIN_BAR_H 2
+#define UI_MIN_CAPTIONS_Y (TFT_HEIGHT - UI_MIN_PAD_BOTTOM - UI_MIN_CAPTION_LINE_H)
+#define UI_MIN_BAR_Y (UI_MIN_CAPTIONS_Y - UI_MIN_BAR_GAP - UI_MIN_BAR_H)
+#define UI_MIN_PARAMS_H (UI_MIN_PARAMS_LINES * UI_MIN_CAPTION_LINE_H)
+#define UI_MIN_PARAMS_Y (UI_MIN_BAR_Y - UI_MIN_BAR_GAP - UI_MIN_PARAMS_H)
+
+// A pixel between cells, as on a display made of them.
+#define UI_MIN_SPECTRUM_CELL_GAP 1
+#define UI_MIN_SPECTRUM_H \
+    (UI_MIN_SPECTRUM_ROWS * (UI_MIN_SPECTRUM_CELL_H + UI_MIN_SPECTRUM_CELL_GAP) - \
+     UI_MIN_SPECTRUM_CELL_GAP)
+#define UI_MIN_SPECTRUM_Y \
+    (UI_MIN_TEXT_END + (UI_MIN_PARAMS_Y - UI_MIN_TEXT_END - UI_MIN_SPECTRUM_H) / 2)
+/* Columns share the width whole pixels at a time; the remainder goes to the
+ * columns from the left, one each, so the strip still ends at the margin. */
+#define UI_MIN_SPECTRUM_COL_W \
+    ((UI_MIN_W - (UI_MIN_SPECTRUM_COLS - 1) * UI_MIN_SPECTRUM_COL_GAP) / UI_MIN_SPECTRUM_COLS)
+
+#define UI_MIN_LIST_Y UI_MIN_BELOW_STATUS_Y
+#define UI_MIN_LIST_ROWS \
+    ((TFT_HEIGHT - UI_MIN_LIST_PAD_BOTTOM - UI_MIN_LIST_Y) / UI_MIN_LIST_ROW_H)
+
+_Static_assert(UI_MIN_TEXT_END + UI_MIN_SPECTRUM_H + 2 <= UI_MIN_PARAMS_Y,
+               "the minimal frame's spectrum has no room between the text and the parameters");
+_Static_assert(UI_MIN_FREQ_END <= UI_MIN_SPECTRUM_Y,
+               "the minimal frame's FM frequency and station name run into the spectrum");
+_Static_assert(UI_MIN_SPECTRUM_COL_W >= 2, "the minimal spectrum's columns are under 2 px");
+_Static_assert(UI_MIN_LIST_ROW_H >= UI_MIN_EMPH_LINE_H + 4,
+               "a minimal list row is lower than its selected face");
+_Static_assert(UI_MIN_LIST_ROWS >= 4, "a minimal list shows fewer than four rows");
+

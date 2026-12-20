@@ -82,6 +82,60 @@ void ui_theme_derive(const uint32_t base[UI_THEME_BASE_ROLES], ui_palette_t *pal
 /* `weight` of 256 is all of `to`, 0 all of `from`; per channel, rounded. */
 uint32_t ui_theme_mix(uint32_t from, uint32_t to, unsigned weight);
 
+/* The minimal style's colours (Ден, 2026-12-16): its own, since the classic
+ * roles were chosen for a different screen, and fewer - a ground, the text,
+ * the performer, the station, the dim captions, the one accent and the
+ * spectrum's lit cells (Ден, 2026-12-18: they were the buffer's grey, and a
+ * custom theme could not colour them). There is no contrast preset; the style
+ * is already black and near-white. Everything else is a step between two of
+ * the seven, as with a classic custom theme. */
+typedef enum {
+    UI_MIN_ROLE_GROUND = 0,
+    UI_MIN_ROLE_TEXT,
+    UI_MIN_ROLE_ARTIST,
+    UI_MIN_ROLE_STATION,
+    UI_MIN_ROLE_DIM,
+    UI_MIN_ROLE_ACCENT,
+    UI_MIN_ROLE_SPECTRUM,
+    /* Derived from the seven above. */
+    UI_MIN_ROLE_CAPTION,
+    UI_MIN_ROLE_ROW_TEXT,
+    UI_MIN_ROLE_LEAD,
+    // The stream's parameters: the accent a little under full.
+    UI_MIN_ROLE_PARAMS,
+    UI_MIN_ROLE_RULE,
+    // The buffer's fill, a row that cannot be started.
+    UI_MIN_ROLE_BUFFER,
+    UI_MIN_ROLE_CELL_OFF,
+    UI_MIN_ROLE_BAR_OFF,
+    // A mark that is off - mono, no RDS - and the feed's page dots.
+    UI_MIN_ROLE_MARK_OFF,
+    UI_MIN_ROLE_ROW_SELECTED,
+    // The scroll bar's track and the quick panel's cursor.
+    UI_MIN_ROLE_TRACK,
+    UI_MIN_ROLE_THUMB,
+    // The quick panel, a step off the screen it stands over.
+    UI_MIN_ROLE_WINDOW,
+    UI_MIN_ROLE_FEED_NEAR,
+    UI_MIN_ROLE_FEED_NEAR_DISABLED,
+    UI_MIN_ROLE_COUNT,
+} ui_min_role_t;
+
+#define UI_MIN_THEME_BASE_ROLES 7U
+
+typedef struct {
+    uint32_t rgb[UI_MIN_ROLE_COUNT];
+} ui_min_palette_t;
+
+/* The style as the bench settled it (2026-12-15), every colour written out. */
+void ui_min_theme_standard(ui_min_palette_t *palette);
+/* The seven base colours, in role order, and everything derived from them. */
+void ui_min_theme_derive(const uint32_t base[UI_MIN_THEME_BASE_ROLES], ui_min_palette_t *palette);
+/* The classic palette the windows over the screens and the screensavers are
+ * drawn in under the minimal style: they keep their shape, and take its
+ * colours so they do not stand out as the other style's. */
+void ui_min_theme_classic(const ui_min_palette_t *minimal, ui_palette_t *palette);
+
 /* "#RRGGBB" or "RRGGBB", either case; nothing else. */
 bool ui_theme_parse_hex(const char *text, uint32_t *rgb);
 /* "#RRGGBB" into at least 8 bytes. */

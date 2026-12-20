@@ -217,3 +217,40 @@
  * tools/gen_feed_icons.py has to have drawn; one it never drew is a link
  * error rather than a blank tile. */
 #define UI_SRC_ART_NOTE_PX 107
+
+/* The minimal style's faces (Roboto Condensed, tools/gen_minimal_fonts.sh),
+ * by job as above, the sizes the mockups were drawn at on this shape: the
+ * caps labels and stream parameters, the clock and the index, the track and
+ * the rows, the selected row, the title, and the FM frequency's digits. Only
+ * the faces a layout names are linked.
+ *
+ * A step or two over the mockups', which were drawn in a browser's pixels:
+ * this glass is finer than a monitor, and 11 px read as "very small" on the
+ * DevKitC bench (Ден, 2026-12-15). */
+#define UI_MIN_CAPTION_PX 14
+#define UI_MIN_SMALL_PX 16
+#define UI_MIN_BODY_PX 20
+#define UI_MIN_EMPH_PX 24
+#define UI_MIN_TITLE_PX 38
+#define UI_MIN_FREQ_PX 56
+#define UI_MIN_CLOCK_PX 20
+
+/* The minimal style's frame on this shape, from the mockups (canvas boards
+ * of this size): the reference shape the mockups were drawn for. ui_layout.h stacks
+ * the rest from these and refuses to build if it does not fit. */
+#define UI_MIN_PAD_X 28
+#define UI_MIN_PAD_TOP 16
+#define UI_MIN_PAD_BOTTOM 14
+#define UI_MIN_GAP 8
+#define UI_MIN_INDEX_IN_STATUS 0
+#define UI_MIN_TITLE_LINES 1
+#define UI_MIN_TRACK_ONE_LINE 0
+#define UI_MIN_PARAMS_LINES 1
+#define UI_MIN_NARROW 0
+#define UI_MIN_SPECTRUM_COLS 40
+#define UI_MIN_SPECTRUM_ROWS 8
+#define UI_MIN_SPECTRUM_CELL_H 4
+#define UI_MIN_SPECTRUM_COL_GAP 3
+#define UI_MIN_BAR_GAP 6
+#define UI_MIN_LIST_ROW_H 34
+#define UI_MIN_LIST_PAD_BOTTOM 8

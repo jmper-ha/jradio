@@ -64,6 +64,8 @@ typedef enum {
     WEB_SETTINGS_FIELD_FM_GAIN,
     // A step left (negative) or right of the middle.
     WEB_SETTINGS_FIELD_BALANCE,
+    // As device_style_t; the panel follows it after a restart.
+    WEB_SETTINGS_FIELD_STYLE,
     /* The theme, and the custom theme's eight colours as "#RRGGBB" in the
      * order the device stores them - their values follow, so the field for
      * colour N is THEME_GROUND + N. The reset puts all eight back to the
@@ -78,6 +80,17 @@ typedef enum {
     WEB_SETTINGS_FIELD_THEME_SAVER,
     WEB_SETTINGS_FIELD_THEME_SOURCE,
     WEB_SETTINGS_FIELD_THEME_RESET,
+    /* The minimal style's own theme the same way: "standard" or "custom",
+     * its seven colours, and a reset. */
+    WEB_SETTINGS_FIELD_MIN_THEME,
+    WEB_SETTINGS_FIELD_MIN_THEME_GROUND,
+    WEB_SETTINGS_FIELD_MIN_THEME_TEXT,
+    WEB_SETTINGS_FIELD_MIN_THEME_ARTIST,
+    WEB_SETTINGS_FIELD_MIN_THEME_STATION,
+    WEB_SETTINGS_FIELD_MIN_THEME_DIM,
+    WEB_SETTINGS_FIELD_MIN_THEME_ACCENT,
+    WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM,
+    WEB_SETTINGS_FIELD_MIN_THEME_RESET,
     /* The alarm clock, one row per request like everything else here. The
      * time is text because "07:30" is what an <input type="time"> hands over
      * and what settings.csv stores; the days are the bitmask out of
@@ -184,6 +197,10 @@ typedef struct web_settings_view {
     /* As device_theme_t. Live, since the panel's own row changes it; the
      * custom colours are not - see the document. */
     uint8_t theme;
+    // The minimal style's, as device_theme_t: standard or custom.
+    uint8_t min_theme;
+    // As device_style_t: the one chosen, not the one the panel is built in.
+    uint8_t style;
     /* The zone as its row in device_timezone.h rather than its id: this view
      * is kept per queued WebSocket frame and compared on every pass, and a
      * string here would cost every frame the whole id. Past the end means the
@@ -285,6 +302,8 @@ typedef struct {
      * this page, by one person at a time, and would cost every queued frame
      * twenty-four bytes. */
     const uint32_t *theme_colors;
+    // The minimal style's six, DEVICE_MIN_THEME_COLORS of them, or NULL.
+    const uint32_t *min_theme_colors;
 } web_settings_document_t;
 
 /* The same object as a standalone document, plus what is not worth a place in

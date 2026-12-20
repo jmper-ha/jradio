@@ -128,6 +128,80 @@ static void test_hex_round_trips_and_refuses_the_rest(void)
     assert(ui_theme_parse_hex(text, &rgb) && rgb == 0x0A0B0C);
 }
 
+static unsigned channel_gap(uint32_t a, uint32_t b)
+{
+    unsigned widest = 0U;
+    for (unsigned shift = 0U; shift <= 16U; shift += 8U) {
+        const int d = (int)((a >> shift) & 0xFFU) - (int)((b >> shift) & 0xFFU);
+        const unsigned gap = (unsigned)(d < 0 ? -d : d);
+        if (gap > widest) widest = gap;
+    }
+    return widest;
+}
+
+/* The minimal style's standard colours are the bench's, pinned; a custom theme
+ * started from them must look the same, or the first colour someone changes
+ * moves every grey on the screen as well. */
+static void test_the_minimal_standard_is_pinned_and_derivable(void)
+{
+    ui_min_palette_t standard;
+    memset(&standard, 0xAA, sizeof(standard));
+    ui_min_theme_standard(&standard);
+    assert(standard.rgb[UI_MIN_ROLE_GROUND] == 0x0b0b0c);
+    assert(standard.rgb[UI_MIN_ROLE_TEXT] == 0xf2f2ef);
+    assert(standard.rgb[UI_MIN_ROLE_ACCENT] == 0xffb347);
+    assert(standard.rgb[UI_MIN_ROLE_SPECTRUM] == 0x6a6a66);
+    assert(standard.rgb[UI_MIN_ROLE_ROW_TEXT] == 0xc8c8c4);
+    assert(standard.rgb[UI_MIN_ROLE_RULE] == 0x262625);
+    assert(standard.rgb[UI_MIN_ROLE_CELL_OFF] == 0x1c1c1b);
+    for (unsigned role = 0U; role < UI_MIN_ROLE_COUNT; ++role) {
+        assert(standard.rgb[role] <= 0xFFFFFFU);
+    }
+
+    ui_min_palette_t derived;
+    memset(&derived, 0xAA, sizeof(derived));
+    ui_min_theme_derive(standard.rgb, &derived);
+    for (unsigned role = 0U; role < UI_MIN_ROLE_COUNT; ++role) {
+        assert(channel_gap(derived.rgb[role], standard.rgb[role]) <= 3U);
+    }
+    for (unsigned role = 0U; role < UI_MIN_THEME_BASE_ROLES; ++role) {
+        assert(derived.rgb[role] == standard.rgb[role]);
+    }
+}
+
+/* A light theme turns the ladder round: the surfaces still step from the
+ * ground towards the text, so a selected row is darker than the ground. */
+static void test_a_light_minimal_theme_steps_towards_the_text(void)
+{
+    const uint32_t base[UI_MIN_THEME_BASE_ROLES] = {
+        0xf4f4f0, 0x101010, 0x303030, 0x505050, 0x707070, 0xc04000, 0x208040,
+    };
+    ui_min_palette_t p;
+    ui_min_theme_derive(base, &p);
+    assert(luma(p.rgb[UI_MIN_ROLE_ROW_SELECTED]) < luma(p.rgb[UI_MIN_ROLE_GROUND]));
+    assert(luma(p.rgb[UI_MIN_ROLE_RULE]) < luma(p.rgb[UI_MIN_ROLE_ROW_SELECTED]));
+    assert(luma(p.rgb[UI_MIN_ROLE_BUFFER]) < luma(p.rgb[UI_MIN_ROLE_RULE]));
+    assert(luma(p.rgb[UI_MIN_ROLE_LEAD]) < luma(p.rgb[UI_MIN_ROLE_BUFFER]));
+    // The spectrum is taken as given, apart from the buffer it once shared.
+    assert(p.rgb[UI_MIN_ROLE_SPECTRUM] == 0x208040);
+}
+
+/* The windows over a minimal screen take its six; the screensaver its ground. */
+static void test_the_minimal_theme_dresses_the_classic_windows(void)
+{
+    ui_min_palette_t minimal;
+    ui_min_theme_standard(&minimal);
+    ui_palette_t p;
+    ui_min_theme_classic(&minimal, &p);
+    assert(p.rgb[UI_ROLE_GROUND] == 0x0b0b0c);
+    assert(p.rgb[UI_ROLE_TEXT] == 0xf2f2ef);
+    assert(p.rgb[UI_ROLE_SECONDARY] == 0xb8b8b4);
+    assert(p.rgb[UI_ROLE_ACCENT] == 0xffb347);
+    assert(p.rgb[UI_ROLE_SOURCE] == 0xffb347);
+    assert(p.rgb[UI_ROLE_SAVER] == 0x0b0b0c);
+    assert(luma(p.rgb[UI_ROLE_CURSOR]) > luma(p.rgb[UI_ROLE_GROUND]));
+}
+
 int main(void)
 {
     test_the_standard_theme_is_the_old_panel();
@@ -135,6 +209,9 @@ int main(void)
     test_derived_surfaces_keep_their_order();
     test_the_contrast_theme_is_black_and_bright();
     test_hex_round_trips_and_refuses_the_rest();
+    test_the_minimal_standard_is_pinned_and_derivable();
+    test_a_light_minimal_theme_steps_towards_the_text();
+    test_the_minimal_theme_dresses_the_classic_windows();
     puts("ui_theme tests passed");
     return 0;
 }

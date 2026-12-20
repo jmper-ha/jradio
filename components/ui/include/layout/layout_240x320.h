@@ -184,3 +184,37 @@
 #define UI_WX_GAP 3
 #define UI_WX_RANGE_DEGREE 0
 #define UI_WX_FEELS_BRIEF 0
+
+/* The minimal style's faces (Roboto Condensed, tools/gen_minimal_fonts.sh),
+ * by job as above, the sizes the mockups were drawn at on this shape: the
+ * caps labels and stream parameters, the clock and the index, the track and
+ * the rows, the selected row, the title, and the FM frequency's digits. Only
+ * the faces a layout names are linked. */
+#define UI_MIN_CAPTION_PX 11
+#define UI_MIN_SMALL_PX 13
+#define UI_MIN_BODY_PX 15
+#define UI_MIN_EMPH_PX 17
+#define UI_MIN_TITLE_PX 28
+#define UI_MIN_FREQ_PX 60
+#define UI_MIN_CLOCK_PX 14
+
+/* The minimal style's frame on this shape, from the mockups (canvas boards
+ * of this size): wrapping where a wider panel would cut: the name and the parameters
+ * on two lines each, and the short labels - "РАДИО", the FM marks 88/96/104/108. ui_layout.h stacks
+ * the rest from these and refuses to build if it does not fit. */
+#define UI_MIN_PAD_X 12
+#define UI_MIN_PAD_TOP 14
+#define UI_MIN_PAD_BOTTOM 14
+#define UI_MIN_GAP 6
+#define UI_MIN_INDEX_IN_STATUS 0
+#define UI_MIN_TITLE_LINES 2
+#define UI_MIN_TRACK_ONE_LINE 0
+#define UI_MIN_PARAMS_LINES 2
+#define UI_MIN_NARROW 1
+#define UI_MIN_SPECTRUM_COLS 32
+#define UI_MIN_SPECTRUM_ROWS 8
+#define UI_MIN_SPECTRUM_CELL_H 3
+#define UI_MIN_SPECTRUM_COL_GAP 2
+#define UI_MIN_BAR_GAP 4
+#define UI_MIN_LIST_ROW_H 32
+#define UI_MIN_LIST_PAD_BOTTOM 6

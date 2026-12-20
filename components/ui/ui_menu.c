@@ -251,6 +251,11 @@ bool ui_menu_selection_is_settings(const ui_menu_state_t *state)
     return state != NULL && state->selected_index == UI_MENU_ITEM_SETTINGS;
 }
 
+audio_source_t ui_menu_item_source(ui_menu_item_t item)
+{
+    return (unsigned int)item >= UI_MENU_ITEM_COUNT ? AUDIO_SOURCE_NONE : s_items[item].source;
+}
+
 audio_source_t ui_menu_activate(const ui_menu_state_t *state)
 {
     return state == NULL || state->selected_index >= UI_MENU_ITEM_COUNT ? AUDIO_SOURCE_NONE :

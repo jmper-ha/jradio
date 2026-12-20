@@ -24,6 +24,7 @@
 #include "freertos/task.h"
 
 #include "audio_level.h"
+#include "audio_spectrum.h"
 #include "audio_tone.h"
 #include "audio_volume.h"
 #include "board.h"
@@ -450,6 +451,68 @@ void board_audio_set_volume(uint8_t percent)
 uint8_t board_audio_volume(void)
 {
     return (uint8_t)atomic_load_explicit(&s_audio_volume, memory_order_relaxed);
+}
+
+/* The spectrum's samples: a ring of the last few, written by the audio path
+ * and copied out by the screen. The ring is made by the first take, in PSRAM
+ * where there is some - the internal RAM has none to spare - and fed only
+ * while takes keep coming. */
+#define BOARD_SPECTRUM_IDLE_TICKS pdMS_TO_TICKS(1000)
+static portMUX_TYPE s_spectrum_lock = portMUX_INITIALIZER_UNLOCKED;
+static int16_t *s_spectrum_ring;
+static size_t s_spectrum_head;
+static bool s_spectrum_fresh;
+static atomic_uint s_spectrum_taken_at = ATOMIC_VAR_INIT(0U);
+
+static void board_audio_spectrum_feed(const int16_t *pcm, uint32_t frames)
+{
+    if (s_spectrum_ring == NULL) return;
+    const TickType_t taken = (TickType_t)atomic_load_explicit(&s_spectrum_taken_at,
+                                                              memory_order_relaxed);
+    if ((TickType_t)(xTaskGetTickCount() - taken) > BOARD_SPECTRUM_IDLE_TICKS) return;
+    // Only the block's tail can survive in the ring.
+    if (frames > AUDIO_SPECTRUM_SAMPLES) {
+        pcm += 2U * (frames - AUDIO_SPECTRUM_SAMPLES);
+        frames = AUDIO_SPECTRUM_SAMPLES;
+    }
+    taskENTER_CRITICAL(&s_spectrum_lock);
+    size_t head = s_spectrum_head;
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+        s_spectrum_ring[head] = (int16_t)(((int32_t)pcm[2U * frame] + pcm[2U * frame + 1U]) / 2);
+        head = (head + 1U) % AUDIO_SPECTRUM_SAMPLES;
+    }
+    s_spectrum_head = head;
+    s_spectrum_fresh = true;
+    taskEXIT_CRITICAL(&s_spectrum_lock);
+}
+
+bool board_audio_spectrum_take(int16_t *samples, uint32_t *rate)
+{
+    if (samples == NULL) return false;
+    atomic_store_explicit(&s_spectrum_taken_at, (unsigned)xTaskGetTickCount(),
+                          memory_order_relaxed);
+    if (s_spectrum_ring == NULL) {
+        const size_t bytes = AUDIO_SPECTRUM_SAMPLES * sizeof(int16_t);
+        int16_t *ring = heap_caps_calloc(1, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (ring == NULL) ring = heap_caps_calloc(1, bytes, MALLOC_CAP_8BIT);
+        if (ring == NULL) return false;
+        taskENTER_CRITICAL(&s_spectrum_lock);
+        s_spectrum_ring = ring;
+        taskEXIT_CRITICAL(&s_spectrum_lock);
+        return false;
+    }
+    taskENTER_CRITICAL(&s_spectrum_lock);
+    const bool fresh = s_spectrum_fresh;
+    s_spectrum_fresh = false;
+    if (fresh) {
+        const size_t head = s_spectrum_head;
+        const size_t tail = AUDIO_SPECTRUM_SAMPLES - head;
+        memcpy(samples, s_spectrum_ring + head, tail * sizeof(int16_t));
+        memcpy(samples + tail, s_spectrum_ring, head * sizeof(int16_t));
+    }
+    taskEXIT_CRITICAL(&s_spectrum_lock);
+    if (rate != NULL) *rate = s_audio_sample_rate;
+    return fresh;
 }
 
 void board_audio_level_put(uint16_t left, uint16_t right)
@@ -1280,6 +1343,7 @@ static const void *board_audio_shaped_block(const void *pcm, size_t pcm_length)
      * sends, like the meter. */
     const uint16_t levelled =
         board_audio_levelled_gain(pcm, frames, audio_volume_gain(board_audio_volume()));
+    board_audio_spectrum_feed((const int16_t *)pcm, frames);
     uint16_t gain_start;
     uint16_t gain_end;
     /* The start of a stream - the fade's first block - is where the tone

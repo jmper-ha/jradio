@@ -180,6 +180,15 @@ const uint32_t device_theme_default_colors[DEVICE_THEME_COLORS] = {
     0x101820, 0xFFFFFF, 0xB0BEC5, 0xB0BEC5, 0x78909C, 0xF2A33C, 0x000000, 0xF2A33C,
 };
 
+// The minimal style's seven, pinned in ui_theme.c as well, for the same reason.
+const uint32_t device_min_theme_default_colors[DEVICE_MIN_THEME_COLORS] = {
+    0x0B0B0C, 0xF2F2EF, 0xD8D8D4, 0xB8B8B4, 0x9A9A96, 0xFFB347, 0x6A6A66,
+};
+
+/* A line written before the spectrum had a colour of its own: its cells keep
+ * the standard grey they were drawn in. */
+#define MIN_THEME_COLORS_BEFORE_SPECTRUM 6U
+
 /* The colours a line written before the screensaver's ground was one of them
  * holds: the rest keep the defaults, which is the black it had then. */
 #define THEME_COLORS_BEFORE_SAVER 6U
@@ -210,30 +219,47 @@ bool device_settings_parse_color(const char *text, uint32_t *rgb)
 }
 
 /* "101820 FFFFFF ..." - spaces, since a value may not hold the comma that
- * ends a key. All or none: a line with one bad colour leaves the defaults,
- * not a theme with a hole in it. Six is all from a build before the
- * screensaver had a colour, seven from one before the lit source had, and
- * both keep the theme someone made then. */
-static bool theme_colors_from_text(const char *text, uint32_t colors[DEVICE_THEME_COLORS])
+ * ends a key. Up to `max` colours into `out`, their number into `count`;
+ * false for anything that is not a colour, or one too many. */
+static bool color_list_from_text(const char *text, uint32_t *out, size_t max, size_t *count)
 {
-    uint32_t parsed[DEVICE_THEME_COLORS];
-    memcpy(parsed, device_theme_default_colors, sizeof(parsed));
     const char *cursor = text;
-    size_t count = 0U;
+    *count = 0U;
     for (;;) {
         while (*cursor == ' ') ++cursor;
-        if (*cursor == '\0') break;
-        if (count == DEVICE_THEME_COLORS) return false;
+        if (*cursor == '\0') return true;
+        if (*count == max) return false;
         char word[8];
         size_t length = 0U;
         while (cursor[length] != '\0' && cursor[length] != ' ') ++length;
         if (length >= sizeof(word)) return false;
         memcpy(word, cursor, length);
         word[length] = '\0';
-        if (!device_settings_parse_color(word, &parsed[count])) return false;
-        ++count;
+        if (!device_settings_parse_color(word, &out[*count])) return false;
+        ++*count;
         cursor += length;
     }
+}
+
+static void color_list_to_text(const uint32_t *colors, size_t count, char *text, size_t size)
+{
+    size_t used = 0U;
+    for (size_t index = 0U; index < count && used < size; ++index) {
+        used += (size_t)snprintf(text + used, size - used, index == 0U ? "%06X" : " %06X",
+                                 (unsigned)colors[index]);
+    }
+}
+
+/* All or none: a line with one bad colour leaves the defaults, not a theme
+ * with a hole in it. Six is all from a build before the screensaver had a
+ * colour, seven from one before the lit source had, and both keep the theme
+ * someone made then. */
+static bool theme_colors_from_text(const char *text, uint32_t colors[DEVICE_THEME_COLORS])
+{
+    uint32_t parsed[DEVICE_THEME_COLORS];
+    memcpy(parsed, device_theme_default_colors, sizeof(parsed));
+    size_t count = 0U;
+    if (!color_list_from_text(text, parsed, DEVICE_THEME_COLORS, &count)) return false;
     if (count != DEVICE_THEME_COLORS && count != THEME_COLORS_BEFORE_SOURCE &&
         count != THEME_COLORS_BEFORE_SAVER) {
         return false;
@@ -282,6 +308,8 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
     memcpy(settings->storage_path, path, strlen(path) + 1U);
     memcpy(settings->theme_colors, device_theme_default_colors,
            sizeof(settings->theme_colors));
+    memcpy(settings->min_theme_colors, device_min_theme_default_colors,
+           sizeof(settings->min_theme_colors));
     memcpy(settings->timezone, DEVICE_TIMEZONE_DEFAULT_ID,
            sizeof(DEVICE_TIMEZONE_DEFAULT_ID));
     memcpy(settings->ntp_server, DEVICE_NTP_SERVER_DEFAULT,
@@ -507,6 +535,26 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         if (read_value(&csv, "theme_custom", colors, sizeof(colors))) {
             (void)theme_colors_from_text(colors, settings->theme_colors);
         }
+    }
+    if (read_value(&csv, "min_theme", value, sizeof(value)) && strcmp(value, "custom") == 0) {
+        settings->min_theme = DEVICE_THEME_CUSTOM;
+    }
+    {
+        char colors[64];
+        uint32_t parsed[DEVICE_MIN_THEME_COLORS];
+        size_t count = 0U;
+        // All of them or the defaults, so a theme never has a hole in it.
+        if (read_value(&csv, "min_theme_custom", colors, sizeof(colors)) &&
+            color_list_from_text(colors, parsed, DEVICE_MIN_THEME_COLORS, &count) &&
+            (count == DEVICE_MIN_THEME_COLORS || count == MIN_THEME_COLORS_BEFORE_SPECTRUM)) {
+            if (count < DEVICE_MIN_THEME_COLORS) {
+                parsed[count] = device_min_theme_default_colors[count];
+            }
+            memcpy(settings->min_theme_colors, parsed, sizeof(parsed));
+        }
+    }
+    if (read_value(&csv, "style", value, sizeof(value)) && strcmp(value, "minimal") == 0) {
+        settings->style = DEVICE_STYLE_MINIMAL;
     }
     /* Either number off its list or range leaves the default, like the
      * brightness above: a hand-edited "0" here would be a panel that never
@@ -1099,12 +1147,27 @@ bool device_settings_set_tone_treble(device_settings_t *settings, int db)
     return settings != NULL && set_tone_db(settings, "tone_treble", &settings->tone_treble, db);
 }
 
+static const char *const k_loudness[] = {"off", "weak", "medium", "strong"};
+
 bool device_settings_set_loudness(device_settings_t *settings, unsigned int loudness)
 {
-    static const char *const k_loudness[] = {"off", "weak", "medium", "strong"};
     if (settings == NULL || loudness > DEVICE_LOUDNESS_STRONG) return false;
     if (settings->loudness == loudness) return true;
     if (!save_value(settings, "loudness", k_loudness[loudness])) return false;
+    settings->loudness = (unsigned char)loudness;
+    return true;
+}
+
+bool device_settings_save_loudness_later(device_settings_t *settings, unsigned int loudness)
+{
+    if (settings == NULL || settings->storage_path[0] == '\0' ||
+        loudness > DEVICE_LOUDNESS_STRONG) {
+        return false;
+    }
+    if (settings->loudness == loudness) return true;
+    if (!settings_csv_set_later(settings->storage_path, "loudness", k_loudness[loudness])) {
+        return false;
+    }
     settings->loudness = (unsigned char)loudness;
     return true;
 }
@@ -1358,6 +1421,17 @@ bool device_settings_set_theme(device_settings_t *settings, device_theme_t theme
     return true;
 }
 
+bool device_settings_set_style(device_settings_t *settings, device_style_t style)
+{
+    if (settings == NULL || style > DEVICE_STYLE_MINIMAL) return false;
+    if (settings->style == style) return true;
+    if (!save_value(settings, "style", style == DEVICE_STYLE_MINIMAL ? "minimal" : "standard")) {
+        return false;
+    }
+    settings->style = style;
+    return true;
+}
+
 bool device_settings_set_theme_colors(device_settings_t *settings,
                                       const uint32_t colors[DEVICE_THEME_COLORS])
 {
@@ -1367,11 +1441,7 @@ bool device_settings_set_theme_colors(device_settings_t *settings,
     }
     if (memcmp(settings->theme_colors, colors, sizeof(settings->theme_colors)) == 0) return true;
     char text[DEVICE_THEME_COLORS * 7U];
-    size_t used = 0U;
-    for (size_t index = 0U; index < DEVICE_THEME_COLORS; ++index) {
-        used += (size_t)snprintf(text + used, sizeof(text) - used, index == 0U ? "%06X" : " %06X",
-                                 (unsigned)colors[index]);
-    }
+    color_list_to_text(colors, DEVICE_THEME_COLORS, text, sizeof(text));
     if (!save_value(settings, "theme_custom", text)) return false;
     memcpy(settings->theme_colors, colors, sizeof(settings->theme_colors));
     return true;
@@ -1384,6 +1454,46 @@ bool device_settings_set_theme_color(device_settings_t *settings, size_t index, 
     memcpy(colors, settings->theme_colors, sizeof(colors));
     colors[index] = rgb;
     return device_settings_set_theme_colors(settings, colors);
+}
+
+/* Standard or custom: the minimal style has no contrast preset. */
+bool device_settings_set_min_theme(device_settings_t *settings, device_theme_t theme)
+{
+    if (settings == NULL || (theme != DEVICE_THEME_STANDARD && theme != DEVICE_THEME_CUSTOM)) {
+        return false;
+    }
+    if (settings->min_theme == theme) return true;
+    if (!save_value(settings, "min_theme", theme == DEVICE_THEME_CUSTOM ? "custom" : "standard")) {
+        return false;
+    }
+    settings->min_theme = theme;
+    return true;
+}
+
+bool device_settings_set_min_theme_colors(device_settings_t *settings,
+                                          const uint32_t colors[DEVICE_MIN_THEME_COLORS])
+{
+    if (settings == NULL || colors == NULL) return false;
+    for (size_t index = 0U; index < DEVICE_MIN_THEME_COLORS; ++index) {
+        if (colors[index] > 0xFFFFFFU) return false;
+    }
+    if (memcmp(settings->min_theme_colors, colors, sizeof(settings->min_theme_colors)) == 0) {
+        return true;
+    }
+    char text[DEVICE_MIN_THEME_COLORS * 7U];
+    color_list_to_text(colors, DEVICE_MIN_THEME_COLORS, text, sizeof(text));
+    if (!save_value(settings, "min_theme_custom", text)) return false;
+    memcpy(settings->min_theme_colors, colors, sizeof(settings->min_theme_colors));
+    return true;
+}
+
+bool device_settings_set_min_theme_color(device_settings_t *settings, size_t index, uint32_t rgb)
+{
+    if (settings == NULL || index >= DEVICE_MIN_THEME_COLORS || rgb > 0xFFFFFFU) return false;
+    uint32_t colors[DEVICE_MIN_THEME_COLORS];
+    memcpy(colors, settings->min_theme_colors, sizeof(colors));
+    colors[index] = rgb;
+    return device_settings_set_min_theme_colors(settings, colors);
 }
 
 bool device_settings_set_screensaver_seconds(device_settings_t *settings, unsigned int seconds)

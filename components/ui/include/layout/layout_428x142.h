@@ -190,3 +190,37 @@
 #define UI_WX_GAP 6
 #define UI_WX_RANGE_DEGREE 1
 #define UI_WX_FEELS_BRIEF 1
+
+/* The minimal style's faces (Roboto Condensed, tools/gen_minimal_fonts.sh),
+ * by job as above, the sizes the mockups were drawn at on this shape: the
+ * caps labels and stream parameters, the clock and the index, the track and
+ * the rows, the selected row, the title, and the FM frequency's digits. Only
+ * the faces a layout names are linked. */
+#define UI_MIN_CAPTION_PX 11
+#define UI_MIN_SMALL_PX 13
+#define UI_MIN_BODY_PX 15
+#define UI_MIN_EMPH_PX 17
+#define UI_MIN_TITLE_PX 24
+#define UI_MIN_FREQ_PX 40
+#define UI_MIN_CLOCK_PX 14
+
+/* The minimal style's frame on this shape, from the mockups (canvas boards
+ * of this size): the number in the status row, and the track and its performer on one
+ * line - "Forever Young — Alphaville" - which is what makes 142 px enough. ui_layout.h stacks
+ * the rest from these and refuses to build if it does not fit. */
+#define UI_MIN_PAD_X 14
+#define UI_MIN_PAD_TOP 8
+#define UI_MIN_PAD_BOTTOM 7
+#define UI_MIN_GAP 3
+#define UI_MIN_INDEX_IN_STATUS 1
+#define UI_MIN_TITLE_LINES 1
+#define UI_MIN_TRACK_ONE_LINE 1
+#define UI_MIN_PARAMS_LINES 1
+#define UI_MIN_NARROW 0
+#define UI_MIN_SPECTRUM_COLS 40
+#define UI_MIN_SPECTRUM_ROWS 6
+#define UI_MIN_SPECTRUM_CELL_H 2
+#define UI_MIN_SPECTRUM_COL_GAP 2
+#define UI_MIN_BAR_GAP 3
+#define UI_MIN_LIST_ROW_H 25
+#define UI_MIN_LIST_PAD_BOTTOM 6

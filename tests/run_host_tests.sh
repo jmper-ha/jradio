@@ -129,6 +129,7 @@ run_test audio_volume tests/test_audio_volume.c components/board/audio_volume.c
 run_test audio_tone tests/test_audio_tone.c components/board/audio_tone.c components/board/audio_volume.c -lm
 run_test audio_level tests/test_audio_level.c components/board/audio_level.c \
     components/board/audio_tone.c components/board/audio_volume.c -lm
+run_test audio_spectrum tests/test_audio_spectrum.c components/board/audio_spectrum.c -lm
 run_test audio_source tests/test_audio_source.c components/audio/audio_source_manager.c
 run_test rda5807 tests/test_rda5807.c components/fm_tuner/rda5807.c
 run_test fm_presets tests/test_fm_presets.c components/fm_tuner/fm_presets.c
@@ -269,6 +270,8 @@ run_test ui_quick_menu tests/test_ui_quick_menu.c components/ui/ui_quick_menu.c 
 run_test ui_radio_text tests/test_ui_radio_text.c components/ui/ui_radio_text.c \
     components/internet_radio/radio_stream_format.c
 run_test ui_now_playing tests/test_ui_now_playing.c components/ui/ui_now_playing.c
+run_test ui_minimal_view tests/test_ui_minimal_view.c components/ui/ui_minimal_view.c \
+    components/settings/device_text.c components/file_player/file_track_progress.c
 run_test ui_level_text tests/test_ui_level_text.c components/ui/ui_level_text.c -lm
 run_test ui_remote_keys tests/test_ui_remote_keys.c components/ui/ui_remote_keys.c
 run_test ui_weather_saver tests/test_ui_weather_saver.c components/ui/ui_weather_saver.c \

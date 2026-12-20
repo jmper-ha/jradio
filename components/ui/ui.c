@@ -40,6 +40,10 @@
 #include "ui_quick_menu.h"
 #include "ui_station_dial.h"
 #include "ui_level_text.h"
+#include "ui_minimal.h"
+#include "audio_spectrum.h"
+#include "ui_minimal_feed.h"
+#include "ui_minimal_list.h"
 #include "ui_now_playing.h"
 #include "ui_radio_text.h"
 #include "ui_seek.h"
@@ -404,6 +408,7 @@ static lv_obj_t *s_source_artist;
 #define UI_WIFI_BARS 4
 
 typedef struct {
+    lv_obj_t *band;
     lv_obj_t *context;
     lv_obj_t *clock;
     lv_obj_t *rssi;
@@ -579,6 +584,9 @@ static char s_qr_shown[128];
 static lv_obj_t *s_settings_notice;
 static ui_settings_model_t s_settings_model;
 static device_settings_t s_device_settings;
+/* The style the screens were built in. Taken once at boot, before any screen
+ * exists; the setting may change afterwards, and only a restart follows it. */
+static device_style_t s_built_style;
 
 /* Volume percent per encoder detent and per press of a remote's volume key -
  * one setting for both, since a user asked why the remote went 1, 6, 11 with
@@ -680,6 +688,19 @@ static ui_list_decor_t s_settings_decor;
 static ui_list_decor_t s_menu_decor;
 /* The first visible item on the home list's top row. */
 static uint8_t s_menu_window_top;
+/* The minimal style's menu, over the classic one; built only in that style.
+ * The source it marks as playing is kept from the poll loop, since the
+ * menu is also redrawn from input, which has no snapshot to hand. */
+static ui_min_list_t s_min_menu;
+static audio_source_t s_min_menu_playing;
+// The station list's - and the presets', and the browser's - in that style.
+static ui_min_list_t s_min_stations;
+// The Yandex waves', up only while that screen is a list rather than a code.
+static ui_min_list_t s_min_yandex;
+// The settings', stopping above the notice line and the address band.
+static ui_min_list_t s_min_settings;
+// The address band's cursor stripe, built only in that style.
+static lv_obj_t *s_settings_band_stripe;
 static lv_obj_t *s_station_list_progress;
 /* A scrollbar over the right end of the rows, for a finger: a folder of a few
  * hundred files is a long way to push a row at a time (Ден, 2026-12-10). Only
@@ -1184,6 +1205,7 @@ static void ui_status_strip_create(lv_obj_t *screen, ui_status_strip_t *strip,
                                    const char *context)
 {
     lv_obj_t *band = lv_obj_create(screen);
+    strip->band = band;
     lv_obj_set_pos(band, 0, 0);
     lv_obj_set_size(band, TFT_WIDTH, UI_STRIP_H);
     ui_paint(band, UI_PAINT_BG, UI_ROLE_STRIP, 0);
@@ -3647,6 +3669,45 @@ static bool ui_home_screen_exists(void)
         ui_menu_visible_count(ui_menu_visible_mask(&s_menu)));
 }
 
+/* The minimal feed, from the same model as the classic carousel, three slots
+ * on every panel. */
+static void ui_update_min_feed(void)
+{
+    if (!ui_min_feed_active()) return;
+    const ui_menu_visible_mask_t shown = ui_feed_model_visible_mask(&s_feed_model);
+    ui_min_feed_input_t input = {
+        .title = ui_text(DEVICE_TEXT_MIN_MENU),
+        .dots = ui_menu_visible_count(shown),
+        .lit = ui_feed_model_lit_dot(&s_feed_model),
+    };
+    for (unsigned slot = 0; slot < UI_MIN_FEED_SLOTS; ++slot) {
+        const ui_feed_item_t item =
+            ui_feed_model_item_in_slot(&s_feed_model, slot, UI_MIN_FEED_SLOTS);
+        input.items[slot] = item;
+        input.enabled[slot] =
+            ui_menu_item_is_enabled((ui_menu_item_t)item, shown, s_last_wifi_connected);
+        input.names[slot] = ui_feed_item_title(item);
+    }
+    const audio_source_t source = ui_menu_item_source((ui_menu_item_t)input.items[1]);
+    if (source != AUDIO_SOURCE_NONE && source == s_min_menu_playing) {
+        input.playing = ui_text(DEVICE_TEXT_MIN_PLAYING);
+    }
+    // What plays, whichever tile is in the middle: the performer and the song.
+    char now[sizeof(s_now_playing.artist) + sizeof(s_now_playing.title) + 8];
+    now[0] = '\0';
+    if (s_min_menu_playing != AUDIO_SOURCE_NONE) {
+        const char *song = s_now_playing.title[0] != '\0' ? s_now_playing.title
+                                                          : s_now_playing.heading;
+        if (s_now_playing.artist[0] != '\0' && song[0] != '\0') {
+            snprintf(now, sizeof(now), "%s \u2014 %s", s_now_playing.artist, song);
+        } else {
+            snprintf(now, sizeof(now), "%s", song);
+        }
+    }
+    input.now = now;
+    ui_min_feed_update(&input);
+}
+
 static void ui_update_feed_screen(void)
 {
     const ui_feed_item_t selected = ui_feed_model_selected(&s_feed_model);
@@ -3738,6 +3799,7 @@ static void ui_update_feed_screen(void)
                                                                  : ui_hex(UI_ROLE_FEED_DOT)), 0);
     }
     lv_label_set_text(s_feed_title, ui_feed_item_title(selected));
+    ui_update_min_feed();
 }
 
 static void ui_create_feed_screen(void)
@@ -3806,6 +3868,45 @@ static void ui_flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixe
     lv_display_flush_ready(display);
 }
 
+/* How many menu rows the screen holds: the minimal list's rows are taller, so
+ * it holds fewer, and the window and the touch have to count the same. */
+static uint8_t ui_menu_rows_fit(void)
+{
+    return ui_min_list_active(&s_min_menu) ? (uint8_t)UI_MIN_LIST_ROWS : (uint8_t)UI_MENU_ROWS_FIT;
+}
+
+/* The minimal menu, from the same model and window as the classic one; the
+ * row of the source that is playing says so. */
+static void ui_update_min_menu(void)
+{
+    if (!ui_min_list_active(&s_min_menu)) return;
+    const uint8_t selected = ui_menu_selected_index(&s_menu);
+    const ui_menu_visible_mask_t shown = ui_menu_visible_mask(&s_menu);
+    const uint8_t visible = ui_menu_visible_count(shown);
+    ui_min_list_set_title(&s_min_menu, ui_text(DEVICE_TEXT_MIN_MENU));
+    for (uint8_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+        if (s_menu_window_top + row >= visible) {
+            ui_min_list_set_row(&s_min_menu, row, &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
+            continue;
+        }
+        const ui_menu_item_t item =
+            ui_menu_visible_item_at((uint8_t)(s_menu_window_top + row), shown);
+        const bool is_selected = (uint8_t)item == selected;
+        const bool enabled = ui_menu_item_is_enabled(item, shown, s_last_wifi_connected);
+        const audio_source_t source = ui_menu_item_source(item);
+        const bool playing = source != AUDIO_SOURCE_NONE && source == s_min_menu_playing;
+        const ui_min_row_t content = {
+            .state = is_selected ? (enabled ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_SELECTED_DISABLED)
+                                 : (enabled ? UI_MIN_ROW_NORMAL : UI_MIN_ROW_DISABLED),
+            .text = ui_menu_item_label(item, s_device_settings.language),
+            .note = playing ? ui_text(DEVICE_TEXT_MIN_PLAYING) : NULL,
+        };
+        ui_min_list_set_row(&s_min_menu, row, &content);
+    }
+    ui_min_list_set_scroll(&s_min_menu, ui_menu_visible_position((ui_menu_item_t)selected, shown),
+                           visible);
+}
+
 /* Rows, not items: a hidden item leaves no gap, so the row a name lands on
  * depends on what is switched off above it. The model does that arithmetic. */
 static void ui_update_menu_highlight(void)
@@ -3815,11 +3916,11 @@ static void ui_update_menu_highlight(void)
     const uint8_t visible = ui_menu_visible_count(shown);
     s_menu_window_top = ui_menu_window_top(
         s_menu_window_top, ui_menu_visible_position((ui_menu_item_t)selected, shown), visible,
-        UI_MENU_ROWS_FIT);
+        ui_menu_rows_fit());
     bool on_screen[UI_MENU_ITEM_COUNT] = {false};
     size_t cursor_row = UI_MENU_ITEM_COUNT;
     for (uint8_t row = 0; row < UI_MENU_ITEM_COUNT; ++row) {
-        on_screen[row] = row < UI_MENU_ROWS_FIT && s_menu_window_top + row < visible;
+        on_screen[row] = row < ui_menu_rows_fit() && s_menu_window_top + row < visible;
         if (!on_screen[row]) {
             // Hidden rather than blanked: the row tile is opaque and would
             // otherwise leave a bar of background colour below the last name.
@@ -3866,6 +3967,7 @@ static void ui_update_menu_highlight(void)
     if (s_menu_decor.mark != NULL) {
         ui_list_decor_update(&s_menu_decor, on_screen, cursor_row, UI_MENU_ROW_X);
     }
+    ui_update_min_menu();
 }
 
 static void ui_create_menu_screen(void)
@@ -4126,12 +4228,79 @@ static void ui_list_bar_update(ui_list_bar_t *bar, const station_list_state_t *l
     lv_obj_remove_flag(bar->track, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* How many rows the station list shows: the minimal list's are taller. The
+ * window, the touch and the drawing all have to count the same. */
+static size_t ui_station_rows(void)
+{
+    return ui_min_list_active(&s_min_stations) ? (size_t)UI_MIN_LIST_ROWS
+                                               : (size_t)UI_STATION_LIST_MAX_ROWS;
+}
+
+/* The minimal station list, from the same rows the classic one is drawn from:
+ * a station's number, a folder's mark, the playing row's dot. */
+static void ui_update_min_stations(int window_top, size_t cursor_row)
+{
+    if (!ui_min_list_active(&s_min_stations)) return;
+    const int count = (int)s_station_list.count;
+    const bool numbered = !ui_list_shows_files() && !ui_list_shows_dlna();
+
+    /* The source in the style's capitals, then what the classic heading says
+     * about where in it the list is - the folder, the server's container -
+     * or, for a numbered list, how long it is. */
+    /* What the classic screen says in place of a list - no drive, no server -
+     * takes the rows' place here too, under the source it is about. */
+    const char *notice = lv_label_get_text(s_station_list_notice);
+    const bool noticed = notice != NULL && notice[0] != '\0';
+    ui_min_list_set_message(&s_min_stations, noticed ? notice : NULL);
+    char title[96];
+    ui_min_source_label(title, sizeof(title),
+                        s_files_unavailable ? s_files_unavailable_source
+                                            : ui_player_state_source(&s_player_ui),
+                        NULL, UI_MIN_NARROW, s_device_settings.language);
+    const size_t used = strlen(title);
+    if (noticed || s_files_unavailable) {
+        // The source alone: a count or a folder of nothing says nothing.
+    } else if (numbered) {
+        snprintf(title + used, sizeof(title) - used, "  ·  %u", (unsigned)count);
+    } else {
+        const char *heading = lv_label_get_text(s_station_list_title);
+        if (heading != NULL && heading[0] != '\0' && strcmp(heading, "DLNA") != 0) {
+            snprintf(title + used, sizeof(title) - used, "  ·  %s", heading);
+        }
+    }
+    ui_min_list_set_title(&s_min_stations, title);
+
+    for (size_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+        const int entry_index = window_top + (int)row;
+        if (entry_index < 0 || entry_index >= count) {
+            ui_min_list_set_row(&s_min_stations, row,
+                                &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
+            continue;
+        }
+        char text[UI_LIST_ROW_TEXT_MAX];
+        bool active = false;
+        const char *mark = NULL;
+        (void)ui_list_row_text((size_t)entry_index, text, sizeof(text), &active, &mark);
+        char number[12];
+        snprintf(number, sizeof(number), "%02u", (unsigned)(entry_index + 1));
+        const ui_min_row_t content = {
+            .state = row == cursor_row ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_NORMAL,
+            .text = text,
+            .number = numbered ? number : NULL,
+            .mark = numbered ? NULL : mark,
+            .dot = active,
+        };
+        ui_min_list_set_row(&s_min_stations, row, &content);
+    }
+    ui_min_list_set_scroll(&s_min_stations, s_station_list.selected_index, (size_t)count);
+}
+
 static void ui_update_station_list(void)
 {
     size_t cursor_row = 0U;
     const int count = (int)s_station_list.count;
-    const int window_top = station_list_window_top(&s_station_list,
-                                                   UI_STATION_LIST_MAX_ROWS, &cursor_row);
+    const int window_top = station_list_window_top(&s_station_list, ui_station_rows(),
+                                                   &cursor_row);
     bool shown[UI_STATION_LIST_MAX_ROWS] = {false};
     for (size_t row = 0; row < UI_STATION_LIST_MAX_ROWS; ++row) {
         const int entry_index = window_top + (int)row;
@@ -4217,6 +4386,7 @@ static void ui_update_station_list(void)
     ui_list_decor_update(&s_station_list_decor, shown, cursor_row, UI_CONTENT_X);
     ui_update_list_progress();
     ui_list_bar_update(&s_station_list_bar, &s_station_list);
+    ui_update_min_stations(window_top, cursor_row);
 }
 
 /* Whether there is a player screen worth returning to. The idle timers on the
@@ -4462,7 +4632,7 @@ static void ui_create_about_overlay(void)
     lv_obj_set_style_text_font(title, UI_FONT_TITLE, 0);
     ui_paint(title, UI_PAINT_TEXT, UI_ROLE_ACCENT, 0);
     /* Not translated, and not "О устройстве": it is the name of the thing. */
-    lv_label_set_text(title, "jradio");
+    lv_label_set_text(title, "jRadio");
 
     for (size_t row = 0U; row < UI_ABOUT_ROWS; ++row) {
         s_about_rows[row] = lv_label_create(s_about_overlay);
@@ -4497,6 +4667,38 @@ static void ui_create_about_overlay(void)
      * the overlay being built and anybody looking at it. */
     lv_label_set_text(hint, "");
     s_about_hint = hint;
+}
+
+/* About in the minimal style: the same labels in the style's faces, the
+ * name white rather than in the accent, which is kept for the notice row. */
+static void ui_about_paint_minimal(void)
+{
+    lv_obj_set_style_bg_color(s_about_overlay, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(s_about_overlay, 0),
+                                lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    for (size_t row = 0U; row < UI_ABOUT_ROWS; ++row) {
+        lv_obj_set_style_text_color(s_about_rows[row],
+                                    lv_color_hex(row + 1U == UI_ABOUT_ROWS
+                                                     ? UI_MIN_COLOR_ACCENT
+                                                     : UI_MIN_COLOR_ROW_TEXT),
+                                    0);
+    }
+    lv_obj_set_style_text_color(s_about_author, lv_color_hex(UI_MIN_COLOR_CAPTION), 0);
+    lv_obj_set_style_text_color(s_about_hint, lv_color_hex(UI_MIN_COLOR_LEAD), 0);
+}
+
+static void ui_about_restyle_minimal(void)
+{
+    lv_obj_t *title = lv_obj_get_child(s_about_overlay, 0);
+    lv_obj_set_style_text_font(title, UI_MIN_FONT_EMPH, 0);
+    lv_obj_set_style_text_letter_space(title, 2, 0);
+    for (size_t row = 0U; row < UI_ABOUT_ROWS; ++row) {
+        lv_obj_set_style_text_font(s_about_rows[row], UI_MIN_FONT_BODY, 0);
+        lv_obj_set_height(s_about_rows[row], UI_MIN_BODY_LINE_H);
+    }
+    lv_obj_set_style_text_font(s_about_author, UI_MIN_FONT_SMALL, 0);
+    lv_obj_set_style_text_font(s_about_hint, UI_MIN_FONT_CAPTION, 0);
+    ui_about_paint_minimal();
 }
 
 static const char *ui_settings_group_text(ui_settings_group_t group)
@@ -4684,7 +4886,20 @@ static void ui_settings_row_text(const ui_settings_row_t *row, char *text, size_
         ui_settings_switch_field(text, text_size, DEVICE_TEXT_ROW_INVERT_COLORS,
                                  s_device_settings.invert_colors);
         break;
+    case UI_SETTINGS_ROW_STYLE_FIELD:
+        ui_settings_field(text, text_size, DEVICE_TEXT_ROW_STYLE,
+                          s_device_settings.style == DEVICE_STYLE_MINIMAL
+                              ? DEVICE_TEXT_STYLE_MINIMAL
+                              : DEVICE_TEXT_STYLE_STANDARD);
+        break;
     case UI_SETTINGS_ROW_THEME_FIELD:
+        if (s_built_style == DEVICE_STYLE_MINIMAL) {
+            ui_settings_field(text, text_size, DEVICE_TEXT_ROW_THEME,
+                              s_device_settings.min_theme == DEVICE_THEME_CUSTOM
+                                  ? DEVICE_TEXT_THEME_CUSTOM
+                                  : DEVICE_TEXT_THEME_STANDARD);
+            break;
+        }
         ui_settings_field(text, text_size, DEVICE_TEXT_ROW_THEME,
                           s_device_settings.theme == DEVICE_THEME_CONTRAST
                               ? DEVICE_TEXT_THEME_CONTRAST
@@ -4828,6 +5043,57 @@ static void ui_apply_qr(const char *payload, bool available, const char *caption
     snprintf(s_qr_shown, sizeof(s_qr_shown), "%s", payload);
 }
 
+#define UI_SET_MIN_COLOR_BAND_SELECTED UI_MIN_COLOR_ROW_SELECTED
+#define UI_SET_MIN_COLOR_ADDRESS UI_MIN_COLOR_ROW_TEXT
+#define UI_SET_MIN_COLOR_HINT UI_MIN_COLOR_LEAD
+
+/* The colours of the parts below that keep them; the band's own follow the
+ * cursor and are set by its update. */
+static void ui_settings_paint_minimal(void)
+{
+    lv_obj_set_style_text_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_color(s_settings_notice, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_border_color(s_settings_web_band, lv_color_hex(UI_MIN_COLOR_RULE), 0);
+    lv_obj_set_style_bg_color(s_settings_band_stripe, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_bg_color(s_qr_overlay, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_text_color(s_qr_caption, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(s_qr_back, lv_color_hex(UI_SET_MIN_COLOR_HINT), 0);
+}
+
+/* The address band, the notice over it and the QR cover in the minimal style:
+ * the same objects, the band ruled off from the list above instead of a strip
+ * of its own colour, and its cursor the lists' - a darker ground and the
+ * accent stripe. The code's card stays white: a phone reads dark on light. */
+static void ui_settings_restyle_minimal(void)
+{
+    lv_obj_set_style_text_font(s_settings_notice, UI_MIN_FONT_BODY, 0);
+    lv_obj_set_x(s_settings_notice, UI_MIN_PAD_X);
+    lv_obj_set_width(s_settings_notice, UI_MIN_W);
+
+    lv_obj_set_style_bg_color(s_settings_web_band, lv_color_hex(UI_MIN_COLOR_GROUND), 0);
+    lv_obj_set_style_border_side(s_settings_web_band, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(s_settings_web_band, 1, 0);
+    lv_obj_set_style_border_opa(s_settings_web_band, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_font(s_settings_web_address, UI_MIN_FONT_BODY, 0);
+    lv_obj_set_pos(s_settings_web_address, UI_MIN_PAD_X,
+                   (UI_SET_BAND_H - UI_MIN_BODY_LINE_H) / 2);
+    lv_obj_set_height(s_settings_web_address, UI_MIN_BODY_LINE_H);
+    lv_obj_set_style_text_font(s_settings_web_hint, UI_MIN_FONT_CAPTION, 0);
+    lv_obj_set_style_text_letter_space(s_settings_web_hint, 1, 0);
+    lv_obj_align(s_settings_web_hint, LV_ALIGN_RIGHT_MID, -UI_MIN_PAD_X, 0);
+    // The cursor's stripe, as on the rows above; shown only when the band has it.
+    s_settings_band_stripe = lv_obj_create(s_settings_web_band);
+    lv_obj_remove_style_all(s_settings_band_stripe);
+    lv_obj_set_pos(s_settings_band_stripe, 0, UI_SET_BAND_H / 5);
+    lv_obj_set_size(s_settings_band_stripe, 3, UI_SET_BAND_H - 2 * (UI_SET_BAND_H / 5));
+    lv_obj_set_style_bg_opa(s_settings_band_stripe, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_settings_band_stripe, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_set_style_text_font(s_qr_caption, UI_MIN_FONT_BODY, 0);
+    lv_obj_set_style_text_font(s_qr_back, UI_MIN_FONT_CAPTION, 0);
+    ui_settings_paint_minimal();
+}
+
 static void ui_update_settings_web_band(void)
 {
     const wifi_provisioning_status_t status = wifi_provisioning_status();
@@ -4848,8 +5114,10 @@ static void ui_update_settings_web_band(void)
      * the 320x170 module 2026-10-31). The name is the one thing a visitor
      * cannot learn anywhere else, so the line takes the whole band and the
      * hint gives way; the press still brings the code up. */
+    const bool minimal = s_settings_band_stripe != NULL;
     lv_point_t text_size;
-    lv_text_get_size(&text_size, text, UI_FONT_BODY, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&text_size, text, minimal ? UI_MIN_FONT_BODY : UI_FONT_BODY, 0, 0,
+                     LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const bool whole_band = !mounted || text_size.x > UI_SET_BAND_ADDRESS_W;
     lv_obj_set_width(s_settings_web_address,
                      whole_band ? TFT_WIDTH - 2 * UI_SET_BAND_PAD : UI_SET_BAND_ADDRESS_W);
@@ -4874,6 +5142,19 @@ static void ui_update_settings_web_band(void)
      * can see. */
     const bool selected =
         ui_settings_model_selected(&s_settings_model) == UI_SETTINGS_ROW_ADDRESS_BAND;
+    if (minimal) {
+        ui_set_bg_color_if_changed(s_settings_web_band, selected ? UI_SET_MIN_COLOR_BAND_SELECTED
+                                                                 : UI_MIN_COLOR_GROUND);
+        ui_min_set_hidden(s_settings_band_stripe, !selected);
+        ui_set_text_color_if_changed(s_settings_web_address,
+                                     selected  ? UI_MIN_COLOR_TEXT
+                                     : mounted ? UI_SET_MIN_COLOR_ADDRESS
+                                               : UI_MIN_COLOR_ACCENT);
+        ui_set_text_color_if_changed(s_settings_web_hint,
+                                     selected ? UI_MIN_COLOR_ACCENT : UI_SET_MIN_COLOR_HINT);
+        ui_apply_qr(payload, available, text);
+        return;
+    }
     ui_set_bg_color_if_changed(s_settings_web_band,
                                selected ? ui_hex(UI_ROLE_CURSOR) : ui_hex(UI_ROLE_STRIP));
     ui_set_text_color_if_changed(s_settings_web_address,
@@ -4899,6 +5180,68 @@ static void ui_show_qr(void)
     ui_update_settings_web_band();
 }
 
+/* How many rows the settings show: the window, the touch and the drawing all
+ * have to count the same. */
+static size_t ui_settings_rows(void)
+{
+    return ui_min_list_active(&s_min_settings) ? ui_min_list_rows(&s_min_settings)
+                                               : (size_t)UI_SETTINGS_MAX_ROWS;
+}
+
+/* The minimal settings row, from the classic row's text: "  Label: value"
+ * splits into the name and the value, and the value the knob owns - "<+4>" -
+ * gets the style's single guillemets. A heading carries its open/closed mark
+ * in the lead column, and the fields stand in that column's place, so the
+ * names under a heading line up with it. */
+static void ui_update_min_settings(size_t window_top, ui_settings_row_id_t selected,
+                                   size_t row_count)
+{
+    if (!ui_min_list_active(&s_min_settings)) return;
+    ui_min_list_set_title(&s_min_settings, ui_text(DEVICE_TEXT_SETTINGS));
+    const size_t rows = ui_min_list_rows(&s_min_settings);
+    for (size_t row = 0; row < rows; ++row) {
+        const size_t model_row = window_top + row;
+        if (model_row >= row_count) {
+            ui_min_list_set_row(&s_min_settings, row, &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
+            continue;
+        }
+        const ui_settings_row_t item = ui_settings_model_row_at(&s_settings_model, model_row);
+        char text[96];
+        ui_settings_row_text(&item, text, sizeof(text));
+        const char *label = text;
+        while (*label == ' ') ++label;
+        char value[48];
+        bool has_value = false;
+        char *colon = strstr(text, ": ");
+        if (colon != NULL && item.kind != UI_SETTINGS_ROW_GROUP) {
+            *colon = '\0';
+            const char *shown = colon + 2;
+            const size_t length = strlen(shown);
+            if (length >= 2U && shown[0] == '<' && shown[length - 1U] == '>') {
+                snprintf(value, sizeof(value), "\u2039 %.*s \u203a", (int)(length - 2U),
+                         shown + 1);
+            } else {
+                snprintf(value, sizeof(value), "%s", shown);
+            }
+            has_value = true;
+        }
+        const bool is_group = item.kind == UI_SETTINGS_ROW_GROUP;
+        const ui_min_row_t content = {
+            .state = item.id == selected ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_NORMAL,
+            .text = label,
+            .value = has_value ? value : NULL,
+            .number = is_group ? NULL : "",
+            .mark = is_group ? (ui_settings_model_is_expanded(&s_settings_model, item.group)
+                                    ? LV_SYMBOL_DOWN
+                                    : LV_SYMBOL_RIGHT)
+                             : NULL,
+        };
+        ui_min_list_set_row(&s_min_settings, row, &content);
+    }
+    ui_min_list_set_scroll(&s_min_settings, s_settings_model.cursor,
+                           row_count);
+}
+
 static void ui_update_settings(void)
 {
     if (!s_settings_open) return;
@@ -4910,7 +5253,7 @@ static void ui_update_settings(void)
     const size_t row_count = ui_settings_model_row_count(&s_settings_model);
     const ui_settings_row_id_t selected = ui_settings_model_selected(&s_settings_model);
     const size_t window_top = ui_settings_model_window_top(&s_settings_model,
-                                                           UI_SETTINGS_MAX_ROWS);
+                                                           ui_settings_rows());
     bool switch_used[UI_SETTINGS_SWITCH_COUNT] = {false};
     /* Arrows rather than a scroll bar: the rows already reach both edges, and
      * the one thing the user needs to know is that the list continues. */
@@ -4919,7 +5262,7 @@ static void ui_update_settings(void)
                                                                                      : "");
     ui_set_label_text_if_changed(s_settings_more_below,
                                  ui_settings_model_has_rows_below(&s_settings_model,
-                                                                  UI_SETTINGS_MAX_ROWS)
+                                                                  ui_settings_rows())
                                      ? LV_SYMBOL_DOWN
                                      : "");
     bool shown[UI_SETTINGS_MAX_ROWS] = {false};
@@ -5029,6 +5372,7 @@ static void ui_update_settings(void)
         s_settings_divider_colour[row] = colour;
         lv_obj_set_style_bg_color(s_settings_decor.dividers[row], lv_color_hex(colour), 0);
     }
+    ui_update_min_settings(window_top, selected, row_count);
 }
 
 /* Applies the two flip settings and repaints everything.
@@ -5060,7 +5404,10 @@ static void ui_show_settings(void)
     if (!device_settings_init(&s_device_settings)) {
         lv_label_set_text(s_settings_notice, ui_text(DEVICE_TEXT_SETTINGS_READ_FAILED));
     } else {
-        lv_label_set_text(s_settings_notice, "");
+        // A style chosen earlier, here or on the page, and not yet restarted into.
+        lv_label_set_text(s_settings_notice, s_device_settings.style != s_built_style
+                                                 ? ui_text(DEVICE_TEXT_STYLE_AFTER_RESTART)
+                                                 : "");
         ui_apply_display_rotation();
         ui_backlight_apply(s_device_settings.brightness);
     }
@@ -5244,6 +5591,34 @@ static void ui_reload_settings(void)
     }
 }
 
+/* The pairing code in the minimal style, over the minimal list's cleared
+ * rows: the code in the style's large face and the accent, the address and
+ * the countdown under it, no tile behind them. And the hint line, which also
+ * carries a press's passing answer on the list. */
+static void ui_yandex_paint_minimal(void)
+{
+    lv_obj_set_style_text_color(s_yandex_status, lv_color_hex(UI_MIN_COLOR_CAPTION), 0);
+    lv_obj_set_style_text_color(s_yandex_code, lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    lv_obj_set_style_text_color(s_yandex_url, lv_color_hex(UI_MIN_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(s_yandex_countdown, lv_color_hex(UI_MIN_COLOR_LEAD), 0);
+    lv_obj_set_style_text_color(s_yandex_hint, lv_color_hex(UI_MIN_COLOR_LEAD), 0);
+}
+
+static void ui_yandex_restyle_minimal(void)
+{
+    lv_obj_set_style_text_font(s_yandex_status, UI_MIN_FONT_SMALL, 0);
+    lv_obj_set_style_bg_opa(s_yandex_code_panel, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_text_font(s_yandex_code, UI_MIN_FONT_TITLE, 0);
+    lv_obj_set_style_text_letter_space(s_yandex_code, 4, 0);
+    lv_obj_set_style_text_font(s_yandex_url, UI_MIN_FONT_EMPH, 0);
+    lv_obj_set_style_text_font(s_yandex_countdown, UI_MIN_FONT_CAPTION, 0);
+    lv_obj_set_style_text_font(s_yandex_hint, UI_MIN_FONT_CAPTION, 0);
+    ui_yandex_paint_minimal();
+    lv_obj_move_foreground(s_yandex_status);
+    lv_obj_move_foreground(s_yandex_code_panel);
+    lv_obj_move_foreground(s_yandex_hint);
+}
+
 /* Yandex Music pairing screen. It exists because the device flow needs a place
  * to print the code and the address the user types it into: the code is
  * useless in the serial log, which nobody has open while linking a phone. */
@@ -5387,12 +5762,50 @@ static void ui_create_yandex_screen(void)
 /* Draws the station rows. Separate from the update below because setting a
  * label's text restarts its scroll animation: called every pass of the poll
  * loop, the selected row would never finish scrolling its name. */
+// The minimal list of waves, from the same window and names as the classic rows.
+static void ui_update_min_yandex(int window_top, size_t cursor_row)
+{
+    if (!ui_min_list_active(&s_min_yandex)) return;
+    const int count = (int)s_yandex_list.count;
+    char title[64];
+    ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_NARROW,
+                        s_device_settings.language);
+    const size_t used = strlen(title);
+    snprintf(title + used, sizeof(title) - used, "  ·  %u", (unsigned)count);
+    ui_min_list_set_title(&s_min_yandex, title);
+    for (size_t row = 0; row < UI_MIN_LIST_ROWS; ++row) {
+        const int entry_index = window_top + (int)row;
+        yandex_station_t station;
+        if (entry_index < 0 || entry_index >= count ||
+            !yandex_catalog_station_at((size_t)entry_index, &station)) {
+            ui_min_list_set_row(&s_min_yandex, row, &(ui_min_row_t){.state = UI_MIN_ROW_HIDDEN});
+            continue;
+        }
+        char text[YANDEX_STATION_NAME_MAX + 32];
+        if (yandex_station_is_artist_wave(station.id)) {
+            snprintf(text, sizeof(text), "%s \u00b7 %s", station.name,
+                     ui_text(DEVICE_TEXT_ARTIST_WAVE_NOTE));
+        } else {
+            snprintf(text, sizeof(text), "%s", station.name);
+        }
+        const ui_min_row_t content = {
+            .state = row == cursor_row ? UI_MIN_ROW_SELECTED : UI_MIN_ROW_NORMAL,
+            .text = text,
+            .dot = (size_t)entry_index == station_list_active_index(&s_yandex_list),
+        };
+        ui_min_list_set_row(&s_min_yandex, row, &content);
+    }
+    ui_min_list_set_scroll(&s_min_yandex, s_yandex_list.selected_index, (size_t)count);
+}
+
 static void ui_update_yandex_rows(void)
 {
     size_t cursor_row = 0U;
     const int count = (int)s_yandex_list.count;
-    const int window_top = station_list_window_top(&s_yandex_list, UI_YANDEX_LIST_ROWS,
-                                                   &cursor_row);
+    const int window_top = station_list_window_top(
+        &s_yandex_list,
+        ui_min_list_active(&s_min_yandex) ? (size_t)UI_MIN_LIST_ROWS : UI_YANDEX_LIST_ROWS,
+        &cursor_row);
     bool shown[UI_YANDEX_LIST_ROWS] = {false};
     for (size_t row = 0; row < UI_YANDEX_LIST_ROWS; ++row) {
         const int entry_index = window_top + (int)row;
@@ -5434,6 +5847,7 @@ static void ui_update_yandex_rows(void)
     lv_bar_set_value(s_yandex_progress, station_list_progress_percent(&s_yandex_list),
                      LV_ANIM_OFF);
     ui_list_bar_update(&s_yandex_bar, &s_yandex_list);
+    ui_update_min_yandex(window_top, cursor_row);
 }
 
 /* Which row is playing, or `count` for none. Asked of the player's own view
@@ -5517,6 +5931,20 @@ static void ui_update_yandex(void)
      * the line belongs to the rule and the bar, the way it does on the other
      * two lists - so nothing is said there unless something went wrong. */
     const bool list = view.mode == UI_YANDEX_MODE_LIST;
+    /* A sentence with nothing to list under it - loading, no network - takes
+     * the rows' place; while the account is being linked the place is
+     * cleared, and the code, its caption and the address stand over it. */
+    if (ui_min_list_active(&s_min_yandex)) {
+        char title[64];
+        ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_NARROW,
+                            s_device_settings.language);
+        ui_min_list_set_title(&s_min_yandex, title);
+        ui_min_list_set_message(&s_min_yandex, message ? view.status
+                                               : view.mode == UI_YANDEX_MODE_PAIRING ? ""
+                                                                                     : NULL);
+        // The caption is only the code's: over the rows it would cover one.
+        ui_min_set_hidden(s_yandex_status, view.mode != UI_YANDEX_MODE_PAIRING);
+    }
     ui_set_label_text_if_changed(s_yandex_hint, notice_live ? s_yandex_notice
                                                 : list      ? ""
                                                             : view.hint);
@@ -5775,16 +6203,35 @@ static void ui_settings_change_selected(void)
          * its colours: they start as the standard ones, so it is never a
          * stop that shows nothing. And it is the one way back from a custom
          * theme that cannot be read - the presets do not depend on it. */
-        changed = device_settings_set_theme(
-            &s_device_settings,
-            (device_theme_t)((s_device_settings.theme + 1) % (DEVICE_THEME_CUSTOM + 1)));
+        if (s_built_style == DEVICE_STYLE_MINIMAL) {
+            // The minimal style's own two, and no contrast among them.
+            changed = device_settings_set_min_theme(
+                &s_device_settings, s_device_settings.min_theme == DEVICE_THEME_CUSTOM
+                                        ? DEVICE_THEME_STANDARD
+                                        : DEVICE_THEME_CUSTOM);
+        } else {
+            changed = device_settings_set_theme(
+                &s_device_settings,
+                (device_theme_t)((s_device_settings.theme + 1) % (DEVICE_THEME_CUSTOM + 1)));
+        }
         if (changed) ui_apply_theme();
+        break;
+    case UI_SETTINGS_ROW_STYLE_FIELD:
+        changed = device_settings_set_style(&s_device_settings,
+                                            s_device_settings.style == DEVICE_STYLE_MINIMAL
+                                                ? DEVICE_STYLE_STANDARD
+                                                : DEVICE_STYLE_MINIMAL);
         break;
     default:
         return;
     }
+    /* Back to the style the screens are in, the note goes again: there is
+     * nothing left for a restart to change. */
     lv_label_set_text(s_settings_notice,
-                      changed ? "" : ui_text(DEVICE_TEXT_SETTINGS_WRITE_FAILED));
+                      !changed ? ui_text(DEVICE_TEXT_SETTINGS_WRITE_FAILED)
+                      : s_device_settings.style != s_built_style
+                          ? ui_text(DEVICE_TEXT_STYLE_AFTER_RESTART)
+                          : "");
     // Whatever the card said, this task's copy is what the web has to show.
     if (changed) device_settings_publish(&s_device_settings);
 }
@@ -7840,6 +8287,50 @@ static void ui_quick_create(void)
     }
 }
 
+#define UI_QUICK_MIN_COLOR_NAME UI_MIN_COLOR_ROW_TEXT
+
+/* The window's colours that stay put; the rows' follow the cursor and are set
+ * by ui_quick_refresh. */
+static void ui_quick_paint_minimal(void)
+{
+    lv_obj_set_style_bg_color(s_quick_window, lv_color_hex(ui_min_rgb(UI_MIN_ROLE_WINDOW)), 0);
+    lv_obj_set_style_border_color(s_quick_window, lv_color_hex(UI_MIN_COLOR_RULE), 0);
+    lv_obj_set_style_bg_color(s_quick_bar, lv_color_hex(ui_min_rgb(UI_MIN_ROLE_TRACK)), 0);
+    lv_obj_set_style_bg_color(s_quick_bar_thumb, lv_color_hex(ui_min_rgb(UI_MIN_ROLE_THUMB)), 0);
+    for (unsigned row = 0U; row < UI_QUICK_ROW_COUNT; ++row) {
+        lv_obj_set_style_bg_color(s_quick_row[row], lv_color_hex(ui_min_rgb(UI_MIN_ROLE_TRACK)),
+                                  0);
+        lv_obj_set_style_border_color(s_quick_row[row], lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+    }
+}
+
+/* The window in the minimal style: the same objects, dressed like its lists.
+ * A ruled edge instead of a tile, the cursor a lighter row with the accent
+ * stripe at its left, the values in the accent, and words instead of the
+ * switches - the settings screen made that call already. */
+static void ui_quick_restyle_minimal(void)
+{
+    lv_obj_set_style_radius(s_quick_window, 2, 0);
+    lv_obj_set_style_radius(s_quick_bar, 0, 0);
+    lv_obj_set_style_radius(s_quick_bar_thumb, 0, 0);
+    lv_obj_set_width(s_quick_bar, 2);
+    lv_obj_set_width(s_quick_bar_thumb, 2);
+    for (unsigned row = 0U; row < UI_QUICK_ROW_COUNT; ++row) {
+        const int32_t row_y = UI_QUICK_PAD_Y + (int32_t)row * UI_QUICK_ROW_H;
+        const int32_t text_y = row_y + (UI_QUICK_ROW_H - UI_MIN_BODY_LINE_H) / 2;
+        lv_obj_set_style_radius(s_quick_row[row], 0, 0);
+        lv_obj_set_style_border_side(s_quick_row[row], LV_BORDER_SIDE_LEFT, 0);
+        lv_obj_set_style_border_width(s_quick_row[row], 3, 0);
+        lv_obj_set_style_border_opa(s_quick_row[row], LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_font(s_quick_name[row], UI_MIN_FONT_BODY, 0);
+        lv_obj_set_y(s_quick_name[row], text_y);
+        lv_obj_set_height(s_quick_name[row], UI_MIN_BODY_LINE_H);
+        lv_obj_set_style_text_font(s_quick_value[row], UI_MIN_FONT_BODY, 0);
+        lv_obj_set_y(s_quick_value[row], text_y);
+        lv_obj_set_height(s_quick_value[row], UI_MIN_BODY_LINE_H);
+    }    ui_quick_paint_minimal();
+}
+
 /* The value as the window shows it. Every row is read from where the value
  * actually lives - the timer service, the settings this task holds - so a
  * change made from the web page appears here without anything telling us.
@@ -7992,9 +8483,12 @@ static void ui_quick_refresh(void)
      * and the mode are single values, and when either moves two rows change. */
     const bool marks_stale =
         cursor != s_quick_cursor_shown || s_quick.editing != s_quick_editing_shown;
+    const bool minimal = s_built_style == DEVICE_STYLE_MINIMAL;
     for (unsigned row = 0U; row < UI_QUICK_ROW_COUNT; ++row) {
         const ui_quick_item_t item = ui_quick_menu_row_item(&s_quick, (uint8_t)row);
         const bool item_moved = item != s_quick_item_shown[row];
+        const bool is_cursor = (uint8_t)row == cursor && item != UI_QUICK_ITEM_COUNT;
+        const bool taken = is_cursor && s_quick.editing;
         if (item_moved) {
             s_quick_item_shown[row] = item;
             /* An empty row happens on a board whose module is not answering:
@@ -8005,7 +8499,9 @@ static void ui_quick_refresh(void)
                                   : ui_quick_item_label(item, s_device_settings.language));
             s_quick_value_shown[row][0] = '\0';
         }
-        const bool is_switch = item != UI_QUICK_ITEM_COUNT && ui_quick_item_is_switch(item);
+        // The minimal style says a switch's state in a word, as a value.
+        const bool is_switch =
+            !minimal && item != UI_QUICK_ITEM_COUNT && ui_quick_item_is_switch(item);
         if (item_moved) {
             /* One of the two per row, and the other out of the way: they share
              * the row's right edge. */
@@ -8028,18 +8524,36 @@ static void ui_quick_refresh(void)
             }
         } else {
             char value[sizeof(s_quick_value_shown[0])];
-            ui_quick_value_text(item, value, sizeof(value));
+            if (minimal && item != UI_QUICK_ITEM_COUNT && ui_quick_item_is_switch(item)) {
+                snprintf(value, sizeof(value), "%s",
+                         ui_text(ui_quick_switch_state(item) ? DEVICE_TEXT_ON : DEVICE_TEXT_OFF));
+            } else {
+                ui_quick_value_text(item, value, sizeof(value));
+            }
+            if (minimal && taken) {
+                // The value the knob owns, as on the settings screen.
+                char plain[sizeof(value)];
+                snprintf(plain, sizeof(plain), "%s", value);
+                snprintf(value, sizeof(value), "\u2039 %.20s \u203a", plain);
+            }
             if (strcmp(value, s_quick_value_shown[row]) != 0) {
                 snprintf(s_quick_value_shown[row], sizeof(s_quick_value_shown[row]), "%s", value);
                 lv_label_set_text(s_quick_value[row], value);
             }
         }
         if (!marks_stale && !item_moved) continue;
-        const bool is_cursor = (uint8_t)row == cursor && item != UI_QUICK_ITEM_COUNT;
         lv_obj_set_style_bg_opa(s_quick_row[row], is_cursor ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        if (minimal) {
+            lv_obj_set_style_border_opa(s_quick_row[row], is_cursor ? LV_OPA_COVER : LV_OPA_TRANSP,
+                                        0);
+            lv_obj_set_style_text_color(
+                s_quick_name[row],
+                lv_color_hex(is_cursor ? UI_MIN_COLOR_TEXT : UI_QUICK_MIN_COLOR_NAME), 0);
+            lv_obj_set_style_text_color(s_quick_value[row], lv_color_hex(UI_MIN_COLOR_ACCENT), 0);
+            continue;
+        }
         lv_obj_set_style_text_color(s_quick_name[row],
                                     lv_color_hex(is_cursor ? ui_hex(UI_ROLE_TEXT) : ui_hex(UI_ROLE_SECONDARY)), 0);
-        const bool taken = is_cursor && s_quick.editing;
         lv_obj_set_style_text_color(s_quick_value[row],
                                     lv_color_hex(taken ? ui_hex(UI_ROLE_ACCENT) : ui_hex(UI_ROLE_TEXT)), 0);
         lv_obj_set_style_border_opa(s_quick_switch[row],
@@ -8180,12 +8694,16 @@ static void ui_quick_apply_step(int direction)
         // Round the four either way, off included, as the settings row does.
         const unsigned count = DEVICE_LOUDNESS_STRONG + 1U;
         const unsigned next = (s_device_settings.loudness + count + (direction > 0 ? 1U : count - 1U)) % count;
-        if (!device_settings_set_loudness(&s_device_settings, next)) {
+        /* In the background: written here, a detent held the screen until
+         * the card had the file back, and the word under the arrows caught up
+         * seconds after the knob (Ден, 2026-12-16). */
+        if (!device_settings_save_loudness_later(&s_device_settings, next)) {
             ESP_LOGW(TAG, "quick panel: loudness was not saved");
             break;
         }
         ui_apply_tone();
         device_settings_publish(&s_device_settings);
+        ESP_LOGI(TAG, "quick panel: loudness %u", next);
         break;
     }
     default:
@@ -9049,6 +9567,9 @@ static void ui_handle_input(board_input_action_t action)
     }
 }
 
+// Defined beside the player's update, which it belongs with.
+static void ui_update_min_spectrum(uint32_t now_ms);
+
 /* Keeps the resume point current. Written from the poll loop rather than at
  * the moment of selection because this is the one place that sees both the
  * active source and the file the USB player actually opened; the setters skip
@@ -9068,6 +9589,8 @@ static void ui_scroll_tick(void)
     if (active == s_source_screen) {
         ui_scroller_tick(&s_source_title, mode, now);
         ui_scroller_tick(&s_source_detail, mode, now);
+        ui_minimal_tick(mode, now);
+        ui_update_min_spectrum(now);
 #if UI_SRC_FM_TEXT_ROW
         if (s_fm_text.box != NULL) ui_scroller_tick(&s_fm_text, mode, now);
 #endif
@@ -9075,10 +9598,14 @@ static void ui_scroll_tick(void)
         for (size_t row = 0; row < UI_STATION_LIST_MAX_ROWS; ++row) {
             ui_scroller_tick(&s_station_list_rows[row], mode, now);
         }
+        ui_min_list_tick(&s_min_stations, mode, now);
     } else if (active == s_yandex_screen) {
         for (size_t row = 0; row < UI_YANDEX_LIST_ROWS; ++row) {
             ui_scroller_tick(&s_yandex_rows[row], mode, now);
         }
+        ui_min_list_tick(&s_min_yandex, mode, now);
+    } else if (active == s_settings_screen) {
+        ui_min_list_tick(&s_min_settings, mode, now);
     }
 }
 
@@ -9232,6 +9759,124 @@ static bool ui_network_lost_for_good(const player_snapshot_t *snapshot)
            (snapshot->active_source == AUDIO_SOURCE_INTERNET_RADIO ||
             snapshot->active_source == AUDIO_SOURCE_YANDEX ||
             snapshot->active_source == AUDIO_SOURCE_DLNA);
+}
+
+/* Hands the minimal player what the classic one was just given, read back
+ * where the classic screen already decided it: the now-playing lines from
+ * ui_update_radio_status(), the state line - retries, errors and all - from
+ * its label. Two derivations of one answer is what ui_now_playing.c exists to
+ * prevent. Only while the player is on show; the panel is on its screen. */
+/* The status row's readings for a minimal screen, as the classic strip
+ * reads them. The text goes into the caller's buffers. */
+static ui_minimal_status_t ui_minimal_status_now(const player_snapshot_t *snapshot,
+                                                 char *clock_text, size_t clock_size,
+                                                 char *temperature, size_t temperature_size)
+{
+    int hour = 0;
+    int minute = 0;
+    const bool have_time = device_clock_now(&hour, &minute);
+    ui_status_clock_text(clock_text, clock_size, have_time, hour, minute);
+    temperature[0] = '\0';
+    weather_report_t report;
+    if (weather_current(&report)) weather_temperature_text(temperature, temperature_size, &report);
+    return (ui_minimal_status_t){
+        .clock = clock_text,
+        .temperature = temperature,
+        .wifi_bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid, snapshot->wifi_rssi_dbm),
+    };
+}
+
+/* The minimal player's spectrum, about 25 times a second while it is on
+ * screen. The transform runs here, on the screen's task, not in the audio
+ * path: what it costs is paid only while somebody is looking. */
+#define UI_MIN_SPECTRUM_FRAME_MS 40U
+static audio_spectrum_t *s_spectrum;
+static int16_t *s_spectrum_samples;
+static uint32_t s_spectrum_frame_ms;
+
+static void ui_update_min_spectrum(uint32_t now_ms)
+{
+    if (!ui_minimal_active() || lv_screen_active() != s_source_screen) return;
+    const uint32_t elapsed = now_ms - s_spectrum_frame_ms;
+    if (elapsed < UI_MIN_SPECTRUM_FRAME_MS) return;
+    s_spectrum_frame_ms = now_ms;
+    if (s_spectrum == NULL) {
+        s_spectrum = heap_caps_malloc(sizeof(*s_spectrum), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (s_spectrum == NULL) return;
+        audio_spectrum_init(s_spectrum);
+        s_spectrum_samples = heap_caps_malloc(AUDIO_SPECTRUM_SAMPLES * sizeof(int16_t),
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (s_spectrum_samples == NULL) return;
+    }
+    if (s_spectrum_samples == NULL) return;
+    uint8_t levels[AUDIO_SPECTRUM_BANDS];
+    uint32_t rate = 0U;
+    /* About 1.9 ms a frame at 20 frames a second, 3.8 % of a core, measured
+     * on the bench 2026-12-16 with the buffers in PSRAM. */
+    if (board_audio_spectrum_take(s_spectrum_samples, &rate)) {
+        audio_spectrum_run(s_spectrum, s_spectrum_samples, rate, elapsed, levels);
+    } else {
+        // Nothing played since the last frame - a pause, a source that does not come this way.
+        audio_spectrum_fall(s_spectrum, elapsed, levels);
+    }
+    ui_minimal_spectrum(levels, AUDIO_SPECTRUM_BANDS);
+}
+
+static void ui_update_minimal(const player_snapshot_t *snapshot)
+{
+    if (!ui_minimal_active() || lv_screen_active() != s_source_screen) return;
+    const audio_source_t source = ui_player_state_source(&s_player_ui);
+
+    ui_minimal_input_t input = {
+        .source = source,
+        .language = s_device_settings.language,
+        .now = &s_now_playing,
+        .codec = snapshot->codec,
+        .bitrate_kbps = snapshot->bitrate_kbps,
+        .sample_rate_hz = snapshot->sample_rate_hz,
+        .volume = board_audio_volume(),
+        .fm_khz = snapshot->fm_khz,
+        .fm_stereo = snapshot->fm_stereo,
+        .fm_rds = snapshot->fm_rds,
+        .fm_signal = snapshot->fm_signal,
+    };
+    input.sound_out = bt_link_output_connected()  ? UI_MIN_SOUND_BLUETOOTH
+                      : board_audio_spdif_active() ? UI_MIN_SOUND_SPDIF
+                                                   : UI_MIN_SOUND_LOCAL;
+    input.paused = snapshot->playback_state == PLAYER_PLAYBACK_PAUSED;
+    input.tuning = ui_fm_tune_is_active(&s_fm_tune);
+    input.fm_digits = lv_label_get_text(s_source_fm_digits);
+    input.like = !snapshot->track_likeable  ? -1
+                 : snapshot->track_disliked ? 2
+                 : snapshot->track_liked    ? 1
+                                            : 0;
+    input.state = lv_obj_has_flag(s_source_status, LV_OBJ_FLAG_HIDDEN)
+                      ? ""
+                      : lv_label_get_text(s_source_status);
+
+    // The number is the station's, and the one just picked while the switch is pending.
+    if (source == AUDIO_SOURCE_INTERNET_RADIO) {
+        size_t pending_item_index;
+        input.index = ui_player_state_pending_item(&s_player_ui, &pending_item_index)
+                          ? pending_item_index
+                          : snapshot->active_item_index;
+        input.count = snapshot->item_count;
+    }
+
+    char clock_text[8];
+    char temperature[16];
+    input.status = ui_minimal_status_now(snapshot, clock_text, sizeof(clock_text), temperature,
+                                         sizeof(temperature));
+
+    input.have_fill = player_control_input_fill(&input.fill);
+    input.have_progress = player_control_track_progress(&input.elapsed_s, &input.total_s);
+    // The place aimed at while seeking, as the classic footer shows it.
+    input.seeking = ui_seek_is_active(&s_player_seek);
+    if (input.seeking) {
+        input.have_progress = true;
+        input.elapsed_s = ui_seek_target(&s_player_seek);
+    }
+    ui_minimal_update(&input);
 }
 
 static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
@@ -9499,6 +10144,7 @@ static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
         }
     }
     ui_update_radio_status(snapshot);
+    ui_update_minimal(snapshot);
 }
 
 /* Coming back to the phone's screen, which is a handover rather than a start:
@@ -10196,9 +10842,13 @@ static lv_obj_t *s_strip_label[UI_TOUCH_STRIP_MAX_ITEMS];
 static lv_obj_t *s_strip_icon[UI_TOUCH_STRIP_MAX_ITEMS];
 static lv_obj_t *s_strip_divider[UI_TOUCH_STRIP_MAX_ITEMS - 1U];
 static ui_touch_strip_item_t s_strip_items[UI_TOUCH_STRIP_MAX_ITEMS];
+// The source each UI_TOUCH_STRIP_SOURCE cell stands for.
+static audio_source_t s_strip_source[UI_TOUCH_STRIP_MAX_ITEMS];
+static const lv_image_dsc_t *s_strip_source_icon[UI_TOUCH_STRIP_MAX_ITEMS];
 static unsigned s_strip_count;
 static uint32_t s_strip_opened_ms;
 static int s_strip_x;
+static int s_strip_y = TFT_HEIGHT - UI_TOUCH_STRIP_H;
 static int s_strip_w = TFT_WIDTH;
 static uint32_t s_strip_idle_ms = UI_TOUCH_STRIP_IDLE_MS;
 
@@ -10261,7 +10911,7 @@ static device_text_id_t ui_strip_text(ui_touch_strip_item_t item)
     }
 }
 
-static void ui_strip_show(int x, int width, uint32_t idle_ms);
+static void ui_strip_show(int x, int y, int width, uint32_t idle_ms);
 
 static void ui_strip_open(void)
 {
@@ -10276,44 +10926,120 @@ static void ui_strip_open(void)
         fm && (playback == PLAYER_PLAYBACK_PLAYING || playback == PLAYER_PLAYBACK_PAUSED);
     s_strip_count = ui_touch_strip_items(has_list, !fm && ui_seek_available(), tunable,
                                          s_strip_items);
-    ui_strip_show(0, TFT_WIDTH, UI_TOUCH_STRIP_IDLE_MS);
+    ui_strip_show(0, TFT_HEIGHT - UI_TOUCH_STRIP_H, TFT_WIDTH, UI_TOUCH_STRIP_IDLE_MS);
 }
 
-// The heart's strip, centred over it as far as the panel's edges let it.
+/* The heart's strip, centred over it as far as the panel's edges let it. The
+ * classic heart is on the bottom row and the strip covers it; the minimal one
+ * is near the top, and the strip opens just under it rather than at the
+ * bottom of the panel, away from the finger (Ден, 2026-12-17). */
+#define UI_TOUCH_RATE_BELOW_PX 6
 static void ui_rate_open(void)
 {
     s_strip_items[0] = UI_TOUCH_STRIP_LIKE;
     s_strip_items[1] = UI_TOUCH_STRIP_DISLIKE;
     s_strip_count = 2U;
     const int width = 2 * UI_TOUCH_RATE_CELL_W;
-    int x = UI_SRC_LIKE_X + 8 - width / 2;
+    int centre = UI_SRC_LIKE_X + 8;
+    int y = TFT_HEIGHT - UI_TOUCH_STRIP_H;
+    if (ui_minimal_active()) {
+        lv_area_t heart;
+        lv_obj_get_coords(ui_minimal_like(), &heart);
+        centre = (heart.x1 + heart.x2) / 2;
+        y = heart.y2 + UI_TOUCH_RATE_BELOW_PX;
+        if (y > TFT_HEIGHT - UI_TOUCH_STRIP_H) y = TFT_HEIGHT - UI_TOUCH_STRIP_H;
+    }
+    int x = centre - width / 2;
     if (x < 0) x = 0;
     if (x > TFT_WIDTH - width) x = TFT_WIDTH - width;
-    ui_strip_show(x, width, UI_TOUCH_RATE_IDLE_MS);
+    ui_strip_show(x, y, width, UI_TOUCH_RATE_IDLE_MS);
 }
 
-static void ui_strip_show(int x, int width, uint32_t idle_ms)
+/* The minimal player's other sources, from a tap on its name: the carousel's
+ * small pictures in the carousel's order, under the name, in square cells
+ * as tall as the strip (Ден, 2026-12-17). The classic player has its row of
+ * sources on the screen and needs none of this. */
+static bool ui_sources_open(void)
+{
+    const ui_menu_visible_mask_t mask = ui_feed_model_visible_mask(&s_feed_model);
+    const audio_source_t playing = ui_player_state_source(&s_player_ui);
+    unsigned count = 0U;
+    for (unsigned rank = 0U; rank < UI_FEED_ITEM_COUNT && count < UI_TOUCH_STRIP_MAX_ITEMS;
+         ++rank) {
+        const unsigned item = (unsigned)ui_menu_item_in_order((uint8_t)rank);
+        if (!ui_menu_item_is_visible((ui_menu_item_t)item, mask)) continue;
+        // Yandex by name, as on the classic row: activation opens its list instead.
+        audio_source_t source = AUDIO_SOURCE_NONE;
+        if (item == UI_FEED_YANDEX) {
+            source = AUDIO_SOURCE_YANDEX;
+        } else if (!ui_feed_model_activate((ui_feed_item_t)item, &source)) {
+            continue;
+        }
+        if (source == playing) continue;
+        s_strip_items[count] = UI_TOUCH_STRIP_SOURCE;
+        s_strip_source[count] = source;
+        s_strip_source_icon[count] = ui_feed_icon_image((ui_feed_item_t)item, UI_FEED_ICON_SMALL);
+        ++count;
+    }
+    if (count == 0U) return false;
+    s_strip_count = count;
+    int cell = UI_TOUCH_STRIP_H;
+    if ((int)count * cell > TFT_WIDTH) cell = TFT_WIDTH / (int)count;
+    const int width = (int)count * cell;
+    int x = UI_MIN_PAD_X - (cell - UI_FEED_ICON_SMALL_PX) / 2;
+    if (x < 0) x = 0;
+    if (x > TFT_WIDTH - width) x = TFT_WIDTH - width;
+    /* Down to where the name's first line ends, past its descenders: ended
+     * higher, the strip left the feet of the letters showing under it (Ден,
+     * 2026-12-17). Never up into the status row. */
+    int y = UI_MIN_TITLE_Y + UI_MIN_TITLE_LINE_H + 1 - UI_TOUCH_STRIP_H;
+    if (y < UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_TOUCH_RATE_BELOW_PX) {
+        y = UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_TOUCH_RATE_BELOW_PX;
+    }
+    ui_strip_show(x, y, width, UI_TOUCH_STRIP_IDLE_MS);
+    return true;
+}
+
+static void ui_strip_show(int x, int y, int width, uint32_t idle_ms)
 {
     s_strip_x = x;
+    s_strip_y = y;
     s_strip_w = width;
     s_strip_idle_ms = idle_ms;
     lv_obj_set_size(s_strip, width, UI_TOUCH_STRIP_H);
-    lv_obj_set_pos(s_strip, x, TFT_HEIGHT - UI_TOUCH_STRIP_H);
+    lv_obj_set_pos(s_strip, x, y);
+    // An edge on every side the panel's own edge does not close.
+    const bool on_bottom = y + UI_TOUCH_STRIP_H >= TFT_HEIGHT;
     lv_obj_set_style_border_side(
-        s_strip, width < TFT_WIDTH ? LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT
-                                   : LV_BORDER_SIDE_TOP,
+        s_strip,
+        !on_bottom           ? LV_BORDER_SIDE_FULL
+        : width < TFT_WIDTH ? LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT
+                             : LV_BORDER_SIDE_TOP,
         0);
     const int cell = width / (int)s_strip_count;
     for (unsigned index = 0U; index < UI_TOUCH_STRIP_MAX_ITEMS; ++index) {
         lv_obj_t *label = s_strip_label[index];
         lv_obj_t *icon = s_strip_icon[index];
+        const bool source = index < s_strip_count && s_strip_items[index] == UI_TOUCH_STRIP_SOURCE &&
+                            s_strip_source_icon[index] != NULL;
         const bool has_icon =
-            index < s_strip_count && (s_strip_items[index] == UI_TOUCH_STRIP_LIKE ||
-                                      s_strip_items[index] == UI_TOUCH_STRIP_DISLIKE);
-        if (has_icon) {
+            source || (index < s_strip_count && (s_strip_items[index] == UI_TOUCH_STRIP_LIKE ||
+                                                 s_strip_items[index] == UI_TOUCH_STRIP_DISLIKE));
+        if (source) {
+            // At its own size: a 16 px mark doubled reads as blocks at this size.
+            const int side = (int)s_strip_source_icon[index]->header.w;
+            lv_image_set_src(icon, s_strip_source_icon[index]);
+            lv_image_set_scale(icon, LV_SCALE_NONE);
+            lv_obj_set_size(icon, side, side);
+            lv_obj_set_pos(icon, (int)index * cell + (cell - side) / 2,
+                           (UI_TOUCH_STRIP_H - side) / 2);
+            lv_obj_remove_flag(icon, LV_OBJ_FLAG_HIDDEN);
+        } else if (has_icon) {
             lv_image_set_src(icon, s_strip_items[index] == UI_TOUCH_STRIP_LIKE
                                        ? &ui_feed_icon_heart_16
                                        : &ui_feed_icon_heart_slash_16);
+            lv_image_set_scale(icon, 512);
+            lv_obj_set_size(icon, 16, 16);
             lv_obj_set_pos(icon, (int)index * cell + (cell - 16) / 2, (UI_TOUCH_STRIP_H - 16) / 2);
             lv_obj_remove_flag(icon, LV_OBJ_FLAG_HIDDEN);
         } else {
@@ -10341,6 +11067,51 @@ static void ui_strip_show(int x, int width, uint32_t idle_ms)
     lv_obj_remove_flag(s_strip, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* Where a finger lands is asked of the objects as they stand, not of the
+ * layout's numbers: those describe the standard style's screens, and the
+ * minimal one places the same objects elsewhere. */
+typedef struct {
+    int first_y;
+    int pitch;
+} ui_touch_rows_t;
+
+// A column of rows, read off its first two.
+static ui_touch_rows_t ui_touch_rows(const lv_obj_t *first, const lv_obj_t *second)
+{
+    const int first_y = (int)lv_obj_get_y(first);
+    return (ui_touch_rows_t){first_y, (int)lv_obj_get_y(second) - first_y};
+}
+
+static ui_touch_rows_t ui_touch_menu_rows(void)
+{
+    if (ui_min_list_active(&s_min_menu)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_menu, 0), ui_min_list_row(&s_min_menu, 1));
+    }
+    return ui_touch_rows(s_menu_rows[0], s_menu_rows[1]);
+}
+
+static ui_touch_rows_t ui_touch_settings_rows(void)
+{
+    if (ui_min_list_active(&s_min_settings)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_settings, 0),
+                             ui_min_list_row(&s_min_settings, 1));
+    }
+    return ui_touch_rows(s_settings_rows[0], s_settings_rows[1]);
+}
+
+static ui_touch_rows_t ui_touch_list_rows(const station_list_state_t *list)
+{
+    if (list == &s_station_list && ui_min_list_active(&s_min_stations)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_stations, 0),
+                             ui_min_list_row(&s_min_stations, 1));
+    }
+    if (list == &s_yandex_list && ui_min_list_active(&s_min_yandex)) {
+        return ui_touch_rows(ui_min_list_row(&s_min_yandex, 0), ui_min_list_row(&s_min_yandex, 1));
+    }
+    const ui_scroller_t *rows = list == &s_yandex_list ? s_yandex_rows : s_station_list_rows;
+    return ui_touch_rows(rows[0].box, rows[1].box);
+}
+
 /* The weather's picture and reading at the strip's left end, a little wider
  * and taller than drawn: the face with the forecast for three seconds. */
 #define UI_TOUCH_WEATHER_SLACK_PX 10
@@ -10351,10 +11122,30 @@ static bool ui_touch_tap_weather(ui_touch_target_t target, int x, int y)
                                      : target == UI_TOUCH_TARGET_MENU ? &s_menu_strip
                                      : target == UI_TOUCH_TARGET_FEED ? &s_feed_strip
                                                                       : NULL;
-    if (strip == NULL || !strip->weather_shown) return false;
-    const int right = UI_STRIP_WEATHER_TEXT_X + (int)lv_obj_get_width(strip->weather_text) +
-                      UI_TOUCH_WEATHER_SLACK_PX;
-    if (x >= right || y >= UI_STRIP_H + UI_TOUCH_WEATHER_SLACK_PX) return false;
+    if (strip == NULL) return false;
+    if (ui_minimal_active()) {
+        /* The minimal style draws its reading at the right of the status row,
+         * over the classic strip hidden under it: the tap belongs to what is
+         * drawn, not to the corner the classic picture sits in. */
+        lv_obj_t *const reading = target == UI_TOUCH_TARGET_PLAYER ? ui_minimal_temperature()
+                                  : target == UI_TOUCH_TARGET_FEED ? ui_min_feed_temperature()
+                                                                   : s_min_menu.status.temperature;
+        if (reading == NULL || lv_obj_has_flag(reading, LV_OBJ_FLAG_HIDDEN)) return false;
+        lv_area_t text;
+        lv_obj_get_coords(reading, &text);
+        if (x < text.x1 - UI_TOUCH_WEATHER_SLACK_PX || x > text.x2 + UI_TOUCH_WEATHER_SLACK_PX ||
+            y > text.y2 + UI_TOUCH_WEATHER_SLACK_PX) {
+            return false;
+        }
+    } else {
+        if (!strip->weather_shown) return false;
+        lv_area_t text;
+        lv_obj_get_coords(strip->weather_text, &text);
+        if (x > text.x2 + UI_TOUCH_WEATHER_SLACK_PX ||
+            y >= (int)lv_obj_get_height(strip->band) + UI_TOUCH_WEATHER_SLACK_PX) {
+            return false;
+        }
+    }
     weather_report_t report;
     if (!weather_current(&report)) return false;
     ui_peek_show(&s_peek, UI_PEEK_WEATHER, UI_TOUCH_WEATHER_PEEK_MS, ui_tick_get_ms());
@@ -10364,22 +11155,46 @@ static bool ui_touch_tap_weather(ui_touch_target_t target, int x, int y)
 // The heart under the player, while the track can carry a mark.
 static bool ui_touch_on_heart(int x, int y)
 {
-    if (lv_obj_has_flag(s_source_like, LV_OBJ_FLAG_HIDDEN)) return false;
-    return x >= UI_SRC_LIKE_X - UI_TOUCH_HEART_SLACK_PX &&
-           x < UI_SRC_LIKE_X + 16 + UI_TOUCH_HEART_SLACK_PX &&
-           y >= UI_SRC_FOOT_Y - UI_TOUCH_HEART_SLACK_PX;
+    // The minimal style draws its own over the classic one, somewhere else.
+    lv_obj_t *const like = ui_minimal_active() ? ui_minimal_like() : s_source_like;
+    if (lv_obj_has_flag(like, LV_OBJ_FLAG_HIDDEN)) return false;
+    lv_area_t heart;
+    lv_obj_get_coords(like, &heart);
+    /* The classic heart sits on the bottom row, so everything under it is
+     * still it; the minimal one is near the top, with the player below. */
+    const bool below = ui_minimal_active() ? y <= heart.y2 + UI_TOUCH_HEART_SLACK_PX : true;
+    return x >= heart.x1 - UI_TOUCH_HEART_SLACK_PX && x <= heart.x2 + UI_TOUCH_HEART_SLACK_PX &&
+           y >= heart.y1 - UI_TOUCH_HEART_SLACK_PX && below;
+}
+
+/* The minimal player's source name at the top left, a little past its ends:
+ * a short name such as "SD" is a small target for a finger. */
+static bool ui_touch_on_min_source(int x, int y)
+{
+    if (!ui_minimal_active()) return false;
+    lv_obj_t *const title = ui_minimal_source_title();
+    if (title == NULL || lv_obj_has_flag(title, LV_OBJ_FLAG_HIDDEN)) return false;
+    lv_area_t name;
+    lv_obj_get_coords(title, &name);
+    return x <= name.x2 + UI_TOUCH_HEART_SLACK_PX &&
+           y <= name.y2 + UI_TOUCH_WEATHER_SLACK_PX;
 }
 
 // The footer's speaker, level and number, from a little left of the speaker.
 static bool ui_touch_on_footer_volume(int x, int y)
 {
-    return x >= UI_SRC_VOLUME_ICON_X - UI_TOUCH_HEART_SLACK_PX &&
-           y >= UI_SRC_FOOT_Y - UI_TOUCH_HEART_SLACK_PX;
+    lv_area_t speaker;
+    lv_obj_get_coords(ui_minimal_active() ? ui_minimal_volume_icon() : s_source_volume_icon,
+                      &speaker);
+    // The minimal speaker has the line and its captions under it, which are not the volume.
+    const bool above = ui_minimal_active() ? y <= speaker.y2 + UI_TOUCH_HEART_SLACK_PX : true;
+    return x >= speaker.x1 - UI_TOUCH_HEART_SLACK_PX && y >= speaker.y1 - UI_TOUCH_HEART_SLACK_PX &&
+           above;
 }
 
 static void ui_touch_tap_strip(int x, int y)
 {
-    const int cell = y >= TFT_HEIGHT - UI_TOUCH_STRIP_H
+    const int cell = y >= s_strip_y && y < s_strip_y + UI_TOUCH_STRIP_H
                          ? ui_touch_strip_cell(x - s_strip_x, s_strip_w, s_strip_count)
                          : -1;
     ui_strip_close();
@@ -10399,6 +11214,10 @@ static void ui_touch_tap_strip(int x, int y)
         break;
     case UI_TOUCH_STRIP_DISLIKE:
         ui_submit_rating(PLAYER_COMMAND_TOGGLE_DISLIKE);
+        break;
+    case UI_TOUCH_STRIP_SOURCE:
+        // The remote's key for that source: the same queue, the same resume.
+        s_remote_source_waiting = s_strip_source[cell];
         break;
     case UI_TOUCH_STRIP_EXIT:
         ui_handle_input(BOARD_INPUT_ACTION_ENCODER_LONG);
@@ -10453,8 +11272,9 @@ static void ui_touch_turn_feed(int steps)
 static void ui_touch_settings_value(int steps)
 {
     if (!ui_settings_model_is_editing(&s_settings_model)) {
-        const int row = ui_touch_row_at(s_touch.start_y, UI_SET_ROW_Y, UI_SET_ROW_PITCH,
-                                        (int)UI_SETTINGS_MAX_ROWS);
+        const ui_touch_rows_t rows = ui_touch_settings_rows();
+        const int row = ui_touch_row_at(s_touch.start_y, rows.first_y, rows.pitch,
+                                        (int)ui_settings_rows());
         if (row < 0) return;
         const size_t target = s_settings_model.window_top + (size_t)row;
         if (!ui_settings_row_is_number(ui_settings_model_row_at(&s_settings_model, target).id)) {
@@ -10477,14 +11297,14 @@ static void ui_touch_settings_value(int steps)
 // Which arrow is under the finger, if one is showing: -1 up, 1 down, otherwise 0.
 static int ui_touch_settings_arrow(int x, int y)
 {
-    if (x < TFT_WIDTH - UI_TOUCH_ARROW_W || y < UI_SET_ROW_Y) return 0;
-    if (y < UI_SET_ROW_Y + 2 * UI_SET_ROW_PITCH &&
-        ui_settings_model_has_rows_above(&s_settings_model)) {
+    const ui_touch_rows_t rows = ui_touch_settings_rows();
+    if (x < TFT_WIDTH - UI_TOUCH_ARROW_W || y < rows.first_y) return 0;
+    if (y < rows.first_y + 2 * rows.pitch && ui_settings_model_has_rows_above(&s_settings_model)) {
         return -1;
     }
-    const int end = UI_SET_ROW_Y + (int)UI_SETTINGS_MAX_ROWS * UI_SET_ROW_PITCH;
-    if (y >= end - 2 * UI_SET_ROW_PITCH && y < end &&
-        ui_settings_model_has_rows_below(&s_settings_model, UI_SETTINGS_MAX_ROWS)) {
+    const int end = rows.first_y + (int)ui_settings_rows() * rows.pitch;
+    if (y >= end - 2 * rows.pitch && y < end &&
+        ui_settings_model_has_rows_below(&s_settings_model, ui_settings_rows())) {
         return 1;
     }
     return 0;
@@ -10493,7 +11313,7 @@ static int ui_touch_settings_arrow(int x, int y)
 static void ui_touch_arrow_step(uint32_t now_ms)
 {
     s_touch_arrow_ms = now_ms;
-    if (ui_settings_model_scroll(&s_settings_model, s_touch_arrow, UI_SETTINGS_MAX_ROWS) ==
+    if (ui_settings_model_scroll(&s_settings_model, s_touch_arrow, ui_settings_rows()) ==
         UI_SETTINGS_MODEL_CHANGED) {
         ui_update_settings();
     }
@@ -10543,7 +11363,9 @@ static void ui_touch_drag_player(const ui_touch_event_t *event)
                 s_seek_drag_px = 0;
             }
             s_seek_drag_px += steps * UI_TOUCH_SEEK_STEP_PX;
-            if (ui_seek_drag(&s_player_seek, s_seek_drag_from, s_seek_drag_px, UI_SRC_BODY_W)) {
+            const int bar_w = ui_minimal_active() ? UI_MIN_W
+                                                  : (int)lv_obj_get_width(s_source_progress);
+            if (ui_seek_drag(&s_player_seek, s_seek_drag_from, s_seek_drag_px, bar_w)) {
                 ui_update_footer();
             }
         } else if (sideways) {
@@ -10644,7 +11466,7 @@ static void ui_touch_drag(ui_touch_target_t target, const ui_touch_event_t *even
     }
     const int steps = event->steps;
     const bool menu_fits = target == UI_TOUCH_TARGET_MENU &&
-                           ui_menu_visible_count(ui_menu_visible_mask(&s_menu)) <= UI_MENU_ROWS_FIT;
+                           ui_menu_visible_count(ui_menu_visible_mask(&s_menu)) <= ui_menu_rows_fit();
     const bool settings = target == UI_TOUCH_TARGET_SETTINGS;
     /* Rolling on is for a list whose rows move under a fixed cursor. A number
      * being edited would run off by however hard the finger left, and where the
@@ -10690,27 +11512,49 @@ static void ui_touch_drag(ui_touch_target_t target, const ui_touch_event_t *even
     }
 }
 
+// A slot's icon on the feed in view: the minimal one has three of them.
+static lv_obj_t *ui_touch_feed_icon(int slot)
+{
+    return ui_min_feed_active() ? ui_min_feed_slot((size_t)slot) : s_feed_icons[slot];
+}
+
 static void ui_touch_tap_feed(int x, int y)
 {
-    if (y < UI_FEED_AXIS_Y - UI_FEED_TILE / 2 || y > UI_FEED_AXIS_Y + UI_FEED_TILE / 2) return;
-    const int dx = x - UI_FEED_CENTER_X;
-    const int distance = dx < 0 ? -dx : dx;
-    if (distance < UI_FEED_INNER_DX / 2) {
+    const int slots = ui_min_feed_active() ? UI_MIN_FEED_SLOTS : UI_FEED_SLOTS;
+    const int middle = slots / 2;
+    lv_area_t tile;
+    lv_obj_get_coords(ui_touch_feed_icon(middle), &tile);
+    if (y < tile.y1 || y > tile.y2) return;
+    // The slot whose icon's centre is nearest: halfway between two is the border.
+    int nearest = middle;
+    int nearest_distance = -1;
+    for (int slot = 0; slot < slots; ++slot) {
+        lv_area_t icon;
+        lv_obj_get_coords(ui_touch_feed_icon(slot), &icon);
+        const int dx = x - (icon.x1 + icon.x2) / 2;
+        const int distance = dx < 0 ? -dx : dx;
+        if (nearest_distance < 0 || distance < nearest_distance) {
+            nearest = slot;
+            nearest_distance = distance;
+        }
+    }
+    if (nearest == middle) {
         ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
         return;
     }
     // A tile off to the side comes to the middle; it opens from there.
-    const int slots =
-        UI_FEED_SLOTS > 3 && distance >= (UI_FEED_INNER_DX + UI_FEED_OUTER_DX) / 2 ? 2 : 1;
-    ui_touch_turn_feed(dx < 0 ? slots : -slots);
+    ui_touch_turn_feed(middle - nearest);
 }
 
 static void ui_touch_tap_list(station_list_state_t *list, void (*update)(void), int y)
 {
-    const int row = ui_touch_row_at(y, UI_LIST_ROW_Y, UI_LIST_ROW_PITCH,
-                                    (int)UI_STATION_LIST_MAX_ROWS);
+    const ui_touch_rows_t rows = ui_touch_list_rows(list);
+    const size_t fit = list == &s_station_list ? ui_station_rows()
+                       : ui_min_list_active(&s_min_yandex) ? (size_t)UI_MIN_LIST_ROWS
+                                                           : UI_YANDEX_LIST_ROWS;
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)fit);
     if (row < 0) return;
-    const int entry = station_list_window_top(list, UI_STATION_LIST_MAX_ROWS, NULL) + row;
+    const int entry = station_list_window_top(list, fit, NULL) + row;
     if (entry < 0 || !station_list_select(list, (size_t)entry)) return;
     update();
     ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
@@ -10719,7 +11563,8 @@ static void ui_touch_tap_list(station_list_state_t *list, void (*update)(void), 
 static void ui_touch_tap_menu(int y)
 {
     const ui_menu_visible_mask_t shown = ui_menu_visible_mask(&s_menu);
-    const int row = ui_touch_row_at(y, UI_MENU_ROW_Y, UI_MENU_ROW_PITCH, (int)UI_MENU_ROWS_FIT);
+    const ui_touch_rows_t rows = ui_touch_menu_rows();
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)ui_menu_rows_fit());
     if (row < 0 || s_menu_window_top + row >= ui_menu_visible_count(shown)) return;
     const ui_menu_item_t item = ui_menu_visible_item_at((uint8_t)(s_menu_window_top + row), shown);
     if (!ui_menu_select_item(&s_menu, item)) return;
@@ -10737,7 +11582,7 @@ static void ui_touch_tap_settings(int y)
     /* The band under the rows, and its code straight away. The cursor goes there
      * only with every group shut, which is the only way the model lets it; open,
      * it stays with its group and the code comes up over it just the same. */
-    if (y >= UI_SET_BAND_Y) {
+    if (y >= (int)lv_obj_get_y(s_settings_web_band)) {
         if (s_settings_model.expanded_group < 0) {
             while (ui_settings_model_move(&s_settings_model, 1) == UI_SETTINGS_MODEL_CHANGED) {
             }
@@ -10746,7 +11591,8 @@ static void ui_touch_tap_settings(int y)
         ui_show_qr();
         return;
     }
-    const int row = ui_touch_row_at(y, UI_SET_ROW_Y, UI_SET_ROW_PITCH, (int)UI_SETTINGS_MAX_ROWS);
+    const ui_touch_rows_t rows = ui_touch_settings_rows();
+    const int row = ui_touch_row_at(y, rows.first_y, rows.pitch, (int)ui_settings_rows());
     if (row < 0) return;
     const size_t target = s_settings_model.window_top + (size_t)row;
     if (target >= ui_settings_model_row_count(&s_settings_model)) return;
@@ -10813,15 +11659,27 @@ static void ui_touch_quick_bar_move(int y)
                   BOARD_INPUT_ACTION_ENCODER_LEFT);
 }
 
+/* The bar's track on show for a list target - the minimal list's own over
+ * the classic station list. */
+static lv_obj_t *ui_touch_list_track(ui_touch_target_t target)
+{
+    if (target == UI_TOUCH_TARGET_STATIONS && ui_min_list_active(&s_min_stations)) {
+        return ui_min_list_bar(&s_min_stations);
+    }
+    if (target == UI_TOUCH_TARGET_YANDEX && ui_min_list_active(&s_min_yandex)) {
+        return ui_min_list_bar(&s_min_yandex);
+    }
+    return target == UI_TOUCH_TARGET_STATIONS ? s_station_list_bar.track
+           : target == UI_TOUCH_TARGET_YANDEX ? s_yandex_bar.track
+                                              : NULL;
+}
+
 static bool ui_touch_on_list_bar(ui_touch_target_t target, int x, int y)
 {
-    const ui_list_bar_t *bar = target == UI_TOUCH_TARGET_STATIONS ? &s_station_list_bar
-                               : target == UI_TOUCH_TARGET_YANDEX ? &s_yandex_bar
-                                                                  : NULL;
-    return bar != NULL && bar->track != NULL &&
-           !lv_obj_has_flag(bar->track, LV_OBJ_FLAG_HIDDEN) &&
-           x >= TFT_WIDTH - UI_TOUCH_LIST_BAR_INSIDE_PX && y >= UI_LIST_ROW_Y &&
-           y < UI_LIST_ROW_Y + UI_LIST_BAR_H;
+    lv_obj_t *track = ui_touch_list_track(target);
+    return track != NULL && !lv_obj_has_flag(track, LV_OBJ_FLAG_HIDDEN) &&
+           x >= TFT_WIDTH - UI_TOUCH_LIST_BAR_INSIDE_PX && y >= (int)lv_obj_get_y(track) &&
+           y < (int)(lv_obj_get_y(track) + lv_obj_get_height(track));
 }
 
 /* The bubble beside the bar while a finger works it, level with the thumb, so
@@ -10870,7 +11728,8 @@ static void ui_list_bubble_show(const ui_list_bar_t *bar, size_t index)
     ui_set_label_text_if_changed(s_list_bubble_text, text);
     lv_obj_center(s_list_bubble_text);
     // The thumb's middle, kept on the screen at both ends.
-    const int middle = UI_LIST_ROW_Y + lv_obj_get_y(bar->thumb) + lv_obj_get_height(bar->thumb) / 2;
+    const int middle = (int)(lv_obj_get_y(bar->track) + lv_obj_get_y(bar->thumb) +
+                             lv_obj_get_height(bar->thumb) / 2);
     const int y = LV_CLAMP(0, middle - UI_LIST_BUBBLE_H / 2, TFT_HEIGHT - UI_LIST_BUBBLE_H);
     lv_obj_set_y(s_list_bubble, y);
     if (lv_obj_has_flag(s_list_bubble, LV_OBJ_FLAG_HIDDEN)) {
@@ -10885,7 +11744,9 @@ static void ui_touch_list_bar_move(ui_touch_target_t target, int y)
     const bool yandex = target == UI_TOUCH_TARGET_YANDEX;
     station_list_state_t *list = yandex ? &s_yandex_list : &s_station_list;
     ui_list_bar_t *bar = yandex ? &s_yandex_bar : &s_station_list_bar;
-    const int item = ui_touch_scrollbar_item(y, UI_LIST_ROW_Y, UI_LIST_BAR_H, (int)list->count);
+    lv_obj_t *track = ui_touch_list_track(target);
+    const int item = ui_touch_scrollbar_item(y, (int)lv_obj_get_y(track),
+                                             (int)lv_obj_get_height(track), (int)list->count);
     station_list_note_activity(list, ui_tick_get_ms());
     if ((size_t)item != list->selected_index && station_list_select(list, (size_t)item)) {
         if (yandex) {
@@ -10895,7 +11756,9 @@ static void ui_touch_list_bar_move(ui_touch_target_t target, int y)
         }
     }
     // The same question the rows ask before drawing their numbers.
-    if (!yandex && !ui_list_shows_files() && !ui_list_shows_dlna()) {
+    // Not over the minimal list, whose bar is elsewhere: the number is on its rows.
+    if (!yandex && !ui_list_shows_files() && !ui_list_shows_dlna() &&
+        !ui_min_list_active(&s_min_stations)) {
         ui_list_bubble_show(bar, list->selected_index);
     }
 }
@@ -10990,13 +11853,16 @@ static void ui_touch_poll(void)
             ? UI_TOUCH_VOLUME_STEP_PX
             : UI_TOUCH_SWIPE_PX;
     const int step_px = feed                             ? UI_TOUCH_FEED_STEP_PX
-                        : target == UI_TOUCH_TARGET_MENU ? UI_MENU_ROW_PITCH
-                        : settings ? (sideways ? UI_TOUCH_VALUE_STEP_PX : UI_SET_ROW_PITCH)
+                        : target == UI_TOUCH_TARGET_MENU ? ui_touch_menu_rows().pitch
+                        : settings ? (sideways ? UI_TOUCH_VALUE_STEP_PX : ui_touch_settings_rows().pitch)
                         : player   ? player_step_px
                         : quick    ? (sideways ? UI_TOUCH_VALUE_STEP_PX : UI_QUICK_ROW_H)
                         // Short: a finger starting on the strip has only its height to go.
                         : target == UI_TOUCH_TARGET_STRIP ? UI_TOUCH_VALUE_STEP_PX
-                                   : UI_LIST_ROW_PITCH;
+                                   : ui_touch_list_rows(target == UI_TOUCH_TARGET_YANDEX
+                                                            ? &s_yandex_list
+                                                            : &s_station_list)
+                                         .pitch;
     const uint32_t now_ms = ui_tick_get_ms();
     if (!lv_obj_has_flag(s_volume_overlay, LV_OBJ_FLAG_HIDDEN) &&
         (!player || (uint32_t)(now_ms - s_volume_overlay_shown_ms) >= UI_VOLUME_OVERLAY_MS)) {
@@ -11107,12 +11973,16 @@ static void ui_touch_poll(void)
                 ui_touch_tap_fm_tune(event.x);
             } else if (ui_touch_on_heart(event.x, event.y)) {
                 ui_rate_open();
+            } else if (ui_touch_on_min_source(event.x, event.y)) {
+                (void)ui_sources_open();
             } else if (ui_touch_on_footer_volume(event.x, event.y)) {
                 ui_volume_hint_show();
             } else if (ui_touch_player_in_mode()) {
                 ui_handle_input(BOARD_INPUT_ACTION_ENCODER_BUTTON);
 #if UI_SRC_SOURCE_ROW
-            } else if (ui_source_row_at(event.x, event.y) != AUDIO_SOURCE_NONE) {
+            } else if (!ui_minimal_active() &&
+                       ui_source_row_at(event.x, event.y) != AUDIO_SOURCE_NONE) {
+                // Not under the minimal panel, which hides the row it would hit.
                 /* A frame is the remote's key for its source: the same queue,
                  * so it resumes what that source last played the same way. */
                 s_remote_source_waiting = ui_source_row_at(event.x, event.y);
@@ -11270,6 +12140,44 @@ static void ui_task(void *arg)
                                        : active == s_yandex_screen       ? &s_yandex_strip
                                                                          : NULL;
             ui_status_strip_update(strip, &snapshot);
+            ui_min_list_t *min_list = active == s_station_list_screen ? &s_min_stations
+                                      : active == s_yandex_screen       ? &s_min_yandex
+                                      : active == s_settings_screen     ? &s_min_settings
+                                                                        : NULL;
+            if (ui_min_list_active(min_list)) {
+                char clock_text[8];
+                char temperature[16];
+                const ui_minimal_status_t status = ui_minimal_status_now(
+                    &snapshot, clock_text, sizeof(clock_text), temperature, sizeof(temperature));
+                ui_min_list_update_status(min_list, &status);
+            }
+            if (active == s_feed_screen && ui_min_feed_active()) {
+                char clock_text[8];
+                char temperature[16];
+                const ui_minimal_status_t status = ui_minimal_status_now(
+                    &snapshot, clock_text, sizeof(clock_text), temperature, sizeof(temperature));
+                ui_min_feed_update_status(&status);
+                s_min_menu_playing = ui_playback_running(&snapshot) ? snapshot.active_source
+                                                                    : AUDIO_SOURCE_NONE;
+                // Every pass: the song at the bottom changes without a key.
+                ui_update_min_feed();
+            }
+            if (active == s_menu_screen && ui_min_list_active(&s_min_menu)) {
+                char clock_text[8];
+                char temperature[16];
+                const ui_minimal_status_t status = ui_minimal_status_now(
+                    &snapshot, clock_text, sizeof(clock_text), temperature, sizeof(temperature));
+                ui_min_list_update_status(&s_min_menu, &status);
+                /* "ИГРАЕТ" follows what plays, which moves without a key -
+                 * a station that stops, autoplay that starts one. */
+                const audio_source_t playing = ui_playback_running(&snapshot)
+                                                   ? snapshot.active_source
+                                                   : AUDIO_SOURCE_NONE;
+                if (playing != s_min_menu_playing) {
+                    s_min_menu_playing = playing;
+                    ui_update_min_menu();
+                }
+            }
         }
         ui_update_vu();
         ui_update_footer();
@@ -11408,10 +12316,47 @@ static void ui_task(void *arg)
  * to forget, and the rest are simply run again. The Wi-Fi bars and the VU
  * blocks remember the colour itself, so a new palette is already a change to
  * them. */
+/* The minimal style's theme, from its own two settings. */
+static void ui_min_palette_from_settings(ui_min_palette_t *palette)
+{
+    _Static_assert(DEVICE_MIN_THEME_COLORS == UI_MIN_THEME_BASE_ROLES,
+                   "the stored colours are the minimal theme's base roles");
+    if (s_device_settings.min_theme == DEVICE_THEME_CUSTOM) {
+        ui_min_theme_derive(s_device_settings.min_theme_colors, palette);
+    } else {
+        ui_min_theme_standard(palette);
+    }
+}
+
+/* The minimal screens and the classic objects dressed for them, in a new
+ * theme: what each set locally by its state, set again. */
+static void ui_min_repaint(void)
+{
+    ui_minimal_repaint();
+    ui_min_feed_repaint();
+    ui_min_list_repaint(&s_min_menu);
+    ui_min_list_repaint(&s_min_stations);
+    ui_min_list_repaint(&s_min_yandex);
+    ui_min_list_repaint(&s_min_settings);
+    ui_settings_paint_minimal();
+    ui_about_paint_minimal();
+    ui_yandex_paint_minimal();
+    ui_quick_paint_minimal();
+}
+
 static void ui_apply_theme(void)
 {
+    /* Under the minimal style its own theme decides everything, the windows
+     * over its screens and the screensavers included: the classic theme is
+     * kept for the classic style and moves nothing here (Ден, 2026-12-16). */
     ui_palette_t palette;
-    if (s_device_settings.theme == DEVICE_THEME_CUSTOM) {
+    bool minimal_changed = false;
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_palette_t minimal;
+        ui_min_palette_from_settings(&minimal);
+        minimal_changed = ui_min_set_palette(&minimal);
+        ui_min_theme_classic(&minimal, &palette);
+    } else if (s_device_settings.theme == DEVICE_THEME_CUSTOM) {
         _Static_assert(DEVICE_THEME_COLORS == UI_THEME_BASE_ROLES,
                        "the stored colours are the theme's base roles");
         ui_theme_derive(s_device_settings.theme_colors, &palette);
@@ -11420,7 +12365,8 @@ static void ui_apply_theme(void)
                                                                          : UI_THEME_STANDARD,
                         &palette);
     }
-    if (memcmp(&palette, &s_palette, sizeof(palette)) == 0) return;
+    if (minimal_changed) ui_min_repaint();
+    if (memcmp(&palette, &s_palette, sizeof(palette)) == 0 && !minimal_changed) return;
     s_palette = palette;
     for (int paint = 0; paint < UI_PAINT_COUNT; ++paint) {
         for (int role = 0; role < UI_ROLE_COUNT; ++role) {
@@ -11429,8 +12375,16 @@ static void ui_apply_theme(void)
             }
         }
     }
-    lv_obj_report_style_change(NULL);
-    lv_obj_refresh_style(lv_layer_top(), LV_PART_ANY, LV_STYLE_PROP_ANY);
+    /* Colours only, so under the minimal style a redraw does - as in
+     * ui_min_set_palette(), and for the same second this would cost. The
+     * classic style keeps the full report it was released with. */
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        lv_obj_invalidate(lv_screen_active());
+        lv_obj_invalidate(lv_layer_top());
+    } else {
+        lv_obj_report_style_change(NULL);
+        lv_obj_refresh_style(lv_layer_top(), LV_PART_ANY, LV_STYLE_PROP_ANY);
+    }
 
     s_saver_recolour = true;
     s_source_like_shown = -2;
@@ -11444,6 +12398,40 @@ static void ui_apply_theme(void)
     ui_update_yandex_rows();
     ui_update_settings();
     ui_quick_refresh();
+}
+
+
+/* The minimal style's faces carry Roboto's alphabet, which is narrower than
+ * DejaVu's: a Cyrillic letter past 0x045F - Kazakh Ә, say - would come out as
+ * a box. Each is pointed at the DejaVu face of about its size instead, so
+ * the character is drawn - in the other face, which is the lesser harm. Set
+ * here rather than in the generated files, which would link both DejaVu faces
+ * into every build; these two are the ones this layout already uses. And
+ * their line heights are checked against the copy the layout was compiled
+ * with, as the standard faces' are. */
+static void ui_fonts_init(void)
+{
+    lv_font_t *const faces[] = {
+        UI_MIN_FONT_CAPTION, UI_MIN_FONT_SMALL, UI_MIN_FONT_BODY,
+        UI_MIN_FONT_EMPH,    UI_MIN_FONT_TITLE,
+    };
+    for (size_t index = 0; index < sizeof(faces) / sizeof(faces[0]); ++index) {
+        faces[index]->fallback = faces[index] == UI_MIN_FONT_TITLE ? UI_FONT_TITLE : UI_FONT_BODY;
+    }
+    const struct {
+        const lv_font_t *face;
+        int line_h;
+    } checks[] = {
+        {UI_MIN_FONT_CAPTION, UI_MIN_CAPTION_LINE_H}, {UI_MIN_FONT_SMALL, UI_MIN_SMALL_LINE_H},
+        {UI_MIN_FONT_BODY, UI_MIN_BODY_LINE_H},       {UI_MIN_FONT_EMPH, UI_MIN_EMPH_LINE_H},
+        {UI_MIN_FONT_TITLE, UI_MIN_TITLE_LINE_H},     {UI_MIN_FONT_FREQ, UI_MIN_FREQ_LINE_H},
+    };
+    for (size_t index = 0; index < sizeof(checks) / sizeof(checks[0]); ++index) {
+        if (checks[index].face->line_height != checks[index].line_h) {
+            ESP_LOGE(TAG, "minimal font %u: line height %d, layout says %d", (unsigned)index,
+                     (int)checks[index].face->line_height, checks[index].line_h);
+        }
+    }
 }
 
 esp_err_t ui_init(void)
@@ -11474,6 +12462,7 @@ esp_err_t ui_init(void)
         ESP_LOGE(TAG, "font metrics disagree with the layout: level %d vs %d",
                  (int)UI_FONT_LEVEL->line_height, (int)UI_SRC_LEVEL_LINE_H);
     }
+    ui_fonts_init();
 
     /* Before the web server exists to arm it and before the task that
      * watches it starts. */
@@ -11538,15 +12527,60 @@ esp_err_t ui_init(void)
     lv_display_set_buffers(s_display, buffer1, NULL, UI_DRAW_BUFFER_SIZE,
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(s_display, ui_flush);
+    /* Read here as well as below, where the rest of the settings are applied:
+     * the style decides which screens are built, and they are built now. */
+    s_built_style = device_settings_init(&s_device_settings) ? s_device_settings.style
+                                                             : DEVICE_STYLE_STANDARD;
+    /* Before the first minimal object: each takes its colour from the theme
+     * as it is made. */
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_palette_t minimal;
+        ui_min_palette_from_settings(&minimal);
+        (void)ui_min_set_palette(&minimal);
+    }
     ui_create_menu_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create(&s_min_menu, s_menu_screen);
+        /* Why a source refused to open is said on the classic screen's bottom
+         * line, which the panel would cover. */
+        lv_obj_move_foreground(s_menu_notice);
+        ui_update_menu_highlight();
+    }
     ui_create_feed_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_feed_create(s_feed_screen);
+        lv_obj_move_foreground(s_feed_notice);
+        ui_update_min_feed();
+    }
     ui_create_settings_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create_rows(&s_min_settings, s_settings_screen,
+                                (size_t)((UI_SET_BAND_Y - UI_SET_NOTICE_H - UI_MIN_LIST_Y) /
+                                         UI_MIN_LIST_ROW_H));
+        /* Over the panel: the line a refused change is explained on, the
+         * address band and the two covers, the first three dressed for it. */
+        ui_settings_restyle_minimal();
+        ui_about_restyle_minimal();
+        lv_obj_move_foreground(s_settings_notice);
+        lv_obj_move_foreground(s_settings_web_band);
+        lv_obj_move_foreground(s_qr_overlay);
+        lv_obj_move_foreground(s_about_overlay);
+    }
     ui_create_yandex_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create(&s_min_yandex, s_yandex_screen);
+        ui_yandex_restyle_minimal();
+    }
     ui_create_source_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) ui_minimal_create(s_source_screen);
     ui_create_station_list_screen();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) {
+        ui_min_list_create(&s_min_stations, s_station_list_screen);
+    }
     ui_create_screensaver();
     ui_create_weather_saver();
     ui_quick_create();
+    if (s_built_style == DEVICE_STYLE_MINIMAL) ui_quick_restyle_minimal();
     ui_volume_overlay_create();
     ui_list_bubble_create();
     ui_strip_create();
@@ -11583,6 +12617,7 @@ esp_err_t ui_init(void)
     ui_settings_model_set_bluetooth(board_has_bluetooth());
     ui_settings_model_set_fm(ui_fm_tuner_answered());
     ui_settings_model_set_spdif(board_has_spdif() && board_has_dac());
+    ui_settings_model_set_minimal(s_built_style == DEVICE_STYLE_MINIMAL);
     ui_settings_model_init(&s_settings_model, ui_home_screen_exists());
     // Before anything can play: the board defaults to full volume, and coming
     // back from a power cut at full blast when the user had it at 20 is the

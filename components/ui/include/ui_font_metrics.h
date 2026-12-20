@@ -38,3 +38,34 @@
  * ui_fonts.h, which needs LVGL; a line height does not. */
 #define UI_FONT_BODY_LINE_H UI_FONT_LINE_H(UI_FONT_BODY_PX)
 #define UI_FONT_TITLE_LINE_H UI_FONT_LINE_H(UI_FONT_TITLE_PX)
+
+/* The minimal style's faces, copied the same way from the files
+ * tools/gen_minimal_fonts.sh wrote: Regular (r), Medium (m) and the Medium
+ * digits of the FM frequency. */
+#define UI_FONT_RC_R_11_LINE_H 14
+#define UI_FONT_RC_R_13_LINE_H 17
+#define UI_FONT_RC_R_14_LINE_H 18
+#define UI_FONT_RC_R_15_LINE_H 18
+#define UI_FONT_RC_R_16_LINE_H 21
+#define UI_FONT_RC_R_17_LINE_H 21
+#define UI_FONT_RC_R_20_LINE_H 25
+#define UI_FONT_RC_M_17_LINE_H 21
+#define UI_FONT_RC_M_20_LINE_H 26
+#define UI_FONT_RC_M_24_LINE_H 29
+#define UI_FONT_RC_M_28_LINE_H 36
+#define UI_FONT_RC_M_38_LINE_H 47
+#define UI_FONT_RC_DIGITS_40_LINE_H 29
+#define UI_FONT_RC_DIGITS_44_LINE_H 32
+#define UI_FONT_RC_DIGITS_48_LINE_H 34
+#define UI_FONT_RC_DIGITS_56_LINE_H 42
+#define UI_FONT_RC_DIGITS_60_LINE_H 44
+#define UI_FONT_RC_DIGITS_72_LINE_H 54
+
+#define UI_FONT_RC_LINE_H_(weight, px) UI_FONT_RC_##weight##_##px##_LINE_H
+#define UI_FONT_RC_LINE_H(weight, px) UI_FONT_RC_LINE_H_(weight, px)
+#define UI_MIN_CAPTION_LINE_H UI_FONT_RC_LINE_H(R, UI_MIN_CAPTION_PX)
+#define UI_MIN_SMALL_LINE_H UI_FONT_RC_LINE_H(R, UI_MIN_SMALL_PX)
+#define UI_MIN_BODY_LINE_H UI_FONT_RC_LINE_H(R, UI_MIN_BODY_PX)
+#define UI_MIN_EMPH_LINE_H UI_FONT_RC_LINE_H(M, UI_MIN_EMPH_PX)
+#define UI_MIN_TITLE_LINE_H UI_FONT_RC_LINE_H(M, UI_MIN_TITLE_PX)
+#define UI_MIN_FREQ_LINE_H UI_FONT_RC_LINE_H(DIGITS, UI_MIN_FREQ_PX)

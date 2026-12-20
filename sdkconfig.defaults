@@ -39,6 +39,12 @@ CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_24=y
 CONFIG_LV_FONT_MONTSERRAT_32=y
 CONFIG_LV_FONT_MONTSERRAT_48=y
+# Our own faces are RLE-compressed by lv_font_conv: 110 KB less flash on the
+# 480x320 build, glyphs unpacked as they are drawn. The large title faces are
+# not, since the player's running title redraws them every step and stuttered
+# more (Ден, 2026-12-19) - see tools/gen_ui_fonts.sh. LVGL's Montserrat above
+# is built in and not affected.
+CONFIG_LV_USE_FONT_COMPRESSED=y
 # The screensaver renders its clock block once into an off-screen bitmap and
 # moves the bitmap: drawing the 112 px digits afresh cost 170 ms a frame.
 CONFIG_LV_USE_SNAPSHOT=y

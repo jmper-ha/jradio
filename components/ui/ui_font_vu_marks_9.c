@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 9 px
  * Bpp: 4
- * Opts: --no-compress --font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf --size 9 --bpp 4 --format lvgl -r 0x4C,0x52 -o components/ui/ui_font_vu_marks_9.c
+ * Opts: --font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf --size 9 --bpp 4 --format lvgl -r 0x4C,0x52 -o components/ui/ui_font_vu_marks_9.c --lv-font-name ui_font_vu_marks_9
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -23,14 +23,12 @@
 /*Store the image of the glyphs*/
 static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     /* U+004C "L" */
-    0x1c, 0x0, 0x1, 0xc0, 0x0, 0x1c, 0x0, 0x1,
-    0xc0, 0x0, 0x1c, 0x0, 0x1, 0xc0, 0x0, 0x1f,
-    0xbb, 0xb0,
+    0x1c, 0x0, 0xff, 0xe8, 0x9d, 0xdc,
 
     /* U+0052 "R" */
-    0x1e, 0xbc, 0x70, 0x1c, 0x0, 0xe0, 0x1c, 0x1,
-    0xe0, 0x1e, 0xbf, 0x70, 0x1c, 0x2, 0xb0, 0x1c,
-    0x0, 0x94, 0x1c, 0x0, 0x2c
+    0x1e, 0xbc, 0x70, 0x1, 0x5e, 0x48, 0x6, 0x10,
+    0x8, 0xaf, 0xa4, 0x0, 0x57, 0xb8, 0x1, 0x88,
+    0x88, 0x1, 0xae, 0x0
 };
 
 
@@ -41,7 +39,7 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
 static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 0, .adv_w = 0, .box_w = 0, .box_h = 0, .ofs_x = 0, .ofs_y = 0} /* id = 0 reserved */,
     {.bitmap_index = 0, .adv_w = 80, .box_w = 5, .box_h = 7, .ofs_x = 0, .ofs_y = 0},
-    {.bitmap_index = 18, .adv_w = 100, .box_w = 6, .box_h = 7, .ofs_x = 0, .ofs_y = 0}
+    {.bitmap_index = 6, .adv_w = 100, .box_w = 6, .box_h = 7, .ofs_x = 0, .ofs_y = 0}
 };
 
 /*---------------------
@@ -85,7 +83,7 @@ static lv_font_fmt_txt_dsc_t font_dsc = {
     .cmap_num = 1,
     .bpp = 4,
     .kern_classes = 0,
-    .bitmap_format = 0,
+    .bitmap_format = 1,
 #if LVGL_VERSION_MAJOR == 8
     .cache = &cache
 #endif
@@ -99,7 +97,7 @@ static lv_font_fmt_txt_dsc_t font_dsc = {
 
 /*Initialize a public general font descriptor*/
 #if LVGL_VERSION_MAJOR >= 8
-const lv_font_t ui_font_vu_marks_9 = {
+lv_font_t ui_font_vu_marks_9 = {
 #else
 lv_font_t ui_font_vu_marks_9 = {
 #endif

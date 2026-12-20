@@ -44,6 +44,11 @@ static const char *const k_theme_color_names[DEVICE_THEME_COLORS] = {
     "theme_ground", "theme_text",   "theme_artist", "theme_secondary",
     "theme_dim",    "theme_accent", "theme_saver",     "theme_source",
 };
+static const char *const k_min_theme_color_names[DEVICE_MIN_THEME_COLORS] = {
+    "min_theme_ground",  "min_theme_text", "min_theme_artist",
+    "min_theme_station", "min_theme_dim",  "min_theme_accent",
+    "min_theme_spectrum",
+};
 
 static const field_descriptor_t k_fields[] = {
     {"language", WEB_SETTINGS_FIELD_LANGUAGE, {"ru", "en"}, false, false},
@@ -75,6 +80,7 @@ static const field_descriptor_t k_fields[] = {
     {"volume_step", WEB_SETTINGS_FIELD_VOLUME_STEP, {NULL}, true, false},
     {"fm_gain", WEB_SETTINGS_FIELD_FM_GAIN, {NULL}, true, false},
     {"balance", WEB_SETTINGS_FIELD_BALANCE, {NULL}, true, false},
+    {"style", WEB_SETTINGS_FIELD_STYLE, {"standard", "minimal"}, false, false},
     {"theme", WEB_SETTINGS_FIELD_THEME, {WEB_SETTINGS_THEME_NAMES}, false, false},
     {"theme_ground", WEB_SETTINGS_FIELD_THEME_GROUND, {NULL}, false, true},
     {"theme_text", WEB_SETTINGS_FIELD_THEME_TEXT, {NULL}, false, true},
@@ -85,6 +91,15 @@ static const field_descriptor_t k_fields[] = {
     {"theme_saver", WEB_SETTINGS_FIELD_THEME_SAVER, {NULL}, false, true},
     {"theme_source", WEB_SETTINGS_FIELD_THEME_SOURCE, {NULL}, false, true},
     {"theme_reset", WEB_SETTINGS_FIELD_THEME_RESET, {NULL}, false, false},
+    {"min_theme", WEB_SETTINGS_FIELD_MIN_THEME, {"standard", "custom"}, false, false},
+    {"min_theme_ground", WEB_SETTINGS_FIELD_MIN_THEME_GROUND, {NULL}, false, true},
+    {"min_theme_text", WEB_SETTINGS_FIELD_MIN_THEME_TEXT, {NULL}, false, true},
+    {"min_theme_artist", WEB_SETTINGS_FIELD_MIN_THEME_ARTIST, {NULL}, false, true},
+    {"min_theme_station", WEB_SETTINGS_FIELD_MIN_THEME_STATION, {NULL}, false, true},
+    {"min_theme_dim", WEB_SETTINGS_FIELD_MIN_THEME_DIM, {NULL}, false, true},
+    {"min_theme_accent", WEB_SETTINGS_FIELD_MIN_THEME_ACCENT, {NULL}, false, true},
+    {"min_theme_spectrum", WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM, {NULL}, false, true},
+    {"min_theme_reset", WEB_SETTINGS_FIELD_MIN_THEME_RESET, {NULL}, false, false},
     {"alarm_enabled", WEB_SETTINGS_FIELD_ALARM_ENABLED, {NULL}, false, false},
     {"alarm_time", WEB_SETTINGS_FIELD_ALARM_TIME, {NULL}, false, true},
     {"alarm_days", WEB_SETTINGS_FIELD_ALARM_DAYS, {NULL}, true, false},
@@ -163,7 +178,9 @@ static bool parse_value(const field_descriptor_t *descriptor, const cJSON *value
         if (!cJSON_IsBool(value)) return false;
         *result = cJSON_IsTrue(value) ? 1 : 0;
         // A reset is asked for, never un-asked.
-        return descriptor->field != WEB_SETTINGS_FIELD_THEME_RESET || *result == 1;
+        return (descriptor->field != WEB_SETTINGS_FIELD_THEME_RESET &&
+                descriptor->field != WEB_SETTINGS_FIELD_MIN_THEME_RESET) ||
+               *result == 1;
     }
     if (!cJSON_IsNumber(value)) return false;
     const double raw = value->valuedouble;
@@ -312,6 +329,8 @@ bool web_settings_apply(device_settings_t *settings,
         return device_settings_set_fm_gain(settings, change->value);
     case WEB_SETTINGS_FIELD_BALANCE:
         return device_settings_set_balance(settings, change->value);
+    case WEB_SETTINGS_FIELD_STYLE:
+        return device_settings_set_style(settings, (device_style_t)change->value);
     case WEB_SETTINGS_FIELD_THEME:
         return device_settings_set_theme(settings, (device_theme_t)change->value);
     case WEB_SETTINGS_FIELD_THEME_GROUND:
@@ -330,6 +349,24 @@ bool web_settings_apply(device_settings_t *settings,
     case WEB_SETTINGS_FIELD_THEME_RESET:
         return change->value == 1 &&
                device_settings_set_theme_colors(settings, device_theme_default_colors);
+    case WEB_SETTINGS_FIELD_MIN_THEME:
+        return device_settings_set_min_theme(
+            settings, change->value == 1 ? DEVICE_THEME_CUSTOM : DEVICE_THEME_STANDARD);
+    case WEB_SETTINGS_FIELD_MIN_THEME_GROUND:
+    case WEB_SETTINGS_FIELD_MIN_THEME_TEXT:
+    case WEB_SETTINGS_FIELD_MIN_THEME_ARTIST:
+    case WEB_SETTINGS_FIELD_MIN_THEME_STATION:
+    case WEB_SETTINGS_FIELD_MIN_THEME_DIM:
+    case WEB_SETTINGS_FIELD_MIN_THEME_ACCENT:
+    case WEB_SETTINGS_FIELD_MIN_THEME_SPECTRUM: {
+        uint32_t rgb = 0U;
+        if (!device_settings_parse_color(change->text, &rgb)) return false;
+        return device_settings_set_min_theme_color(
+            settings, (size_t)(change->field - WEB_SETTINGS_FIELD_MIN_THEME_GROUND), rgb);
+    }
+    case WEB_SETTINGS_FIELD_MIN_THEME_RESET:
+        return change->value == 1 &&
+               device_settings_set_min_theme_colors(settings, device_min_theme_default_colors);
     case WEB_SETTINGS_FIELD_ALARM_ENABLED:
         return device_settings_set_alarm_enabled(settings, change->value != 0);
     case WEB_SETTINGS_FIELD_ALARM_TIME: {
@@ -419,6 +456,8 @@ void web_settings_make_view(web_settings_view_t *view,
         .fm_gain = (int8_t)settings->fm_gain,
         .balance = (int8_t)settings->balance,
         .theme = (uint8_t)settings->theme,
+        .min_theme = (uint8_t)settings->min_theme,
+        .style = (uint8_t)settings->style,
         .timezone = (uint8_t)device_timezone_index_of(settings->timezone),
         .weather = (uint8_t)settings->weather_provider,
         .screensaver = (uint8_t)settings->screensaver,
@@ -474,7 +513,8 @@ bool web_settings_view_equal(const web_settings_view_t *left,
            left->invert_colors == right->invert_colors &&
            left->volume_step == right->volume_step && left->fm_gain == right->fm_gain &&
            left->balance == right->balance &&
-           left->theme == right->theme &&
+           left->theme == right->theme && left->min_theme == right->min_theme &&
+           left->style == right->style &&
            left->timezone == right->timezone && left->weather == right->weather &&
            left->screensaver == right->screensaver &&
            left->screensaver_seconds == right->screensaver_seconds &&
@@ -563,10 +603,14 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_format(writer, "%d", (int)view->fm_gain);
     web_json_literal(writer, ",\"balance\":");
     web_json_format(writer, "%d", (int)view->balance);
+    web_json_literal(writer, ",\"style\":");
+    web_json_string(writer, view->style == DEVICE_STYLE_MINIMAL ? "minimal" : "standard");
     web_json_literal(writer, ",\"theme\":");
     web_json_string(writer, view->theme < sizeof(k_theme_names) / sizeof(k_theme_names[0])
                                 ? k_theme_names[view->theme]
                                 : k_theme_names[0]);
+    web_json_literal(writer, ",\"min_theme\":");
+    web_json_string(writer, view->min_theme == DEVICE_THEME_CUSTOM ? "custom" : "standard");
     web_json_literal(writer, ",\"volume\":");
     web_json_format(writer, "%u", (unsigned)view->volume);
     web_json_literal(writer, ",\"timezone\":");
@@ -758,6 +802,17 @@ size_t web_settings_serialize(char *output, size_t output_size,
             snprintf(color, sizeof(color), "#%06x", (unsigned)(document->theme_colors[index] & 0xFFFFFFU));
             web_json_literal(&writer, ",\"");
             web_json_literal(&writer, k_theme_color_names[index]);
+            web_json_literal(&writer, "\":");
+            web_json_string(&writer, color);
+        }
+    }
+    if (document->min_theme_colors != NULL) {
+        for (size_t index = 0U; index < DEVICE_MIN_THEME_COLORS; ++index) {
+            char color[8];
+            snprintf(color, sizeof(color), "#%06x",
+                     (unsigned)(document->min_theme_colors[index] & 0xFFFFFFU));
+            web_json_literal(&writer, ",\"");
+            web_json_literal(&writer, k_min_theme_color_names[index]);
             web_json_literal(&writer, "\":");
             web_json_string(&writer, color);
         }

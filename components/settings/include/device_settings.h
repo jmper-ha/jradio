@@ -109,6 +109,17 @@ typedef enum {
     DEVICE_THEME_CUSTOM,
 } device_theme_t;
 
+/* How the screens are drawn: the look the device has always had, or the
+ * minimal one - black, greys and one amber accent, Roboto Condensed, a
+ * segmented spectrum (Ден, 2026-12-15). Read once at boot and only the chosen
+ * style's screens are built, so a change takes effect after a restart: two
+ * sets of screens side by side would not fit the LVGL pool. Stored by name,
+ * like the theme. */
+typedef enum {
+    DEVICE_STYLE_STANDARD = 0,
+    DEVICE_STYLE_MINIMAL,
+} device_style_t;
+
 /* The custom theme: seven colours, 0xRRGGBB, in ui_theme.h's role order -
  * ground, text, artist, secondary, dim, accent, screensaver ground. Until
  * someone sets them they are the standard theme's, so choosing Custom first
@@ -117,6 +128,13 @@ typedef enum {
  * half changed. */
 #define DEVICE_THEME_COLORS 8U
 extern const uint32_t device_theme_default_colors[DEVICE_THEME_COLORS];
+
+/* The minimal style's own theme, apart from the classic one so that neither
+ * moves the other (Ден, 2026-12-16): standard or custom, no contrast, and
+ * seven colours - ground, text, performer, station, dim, accent, spectrum -
+ * in ui_theme.h's minimal role order. Keys min_theme and min_theme_custom. */
+#define DEVICE_MIN_THEME_COLORS 7U
+extern const uint32_t device_min_theme_default_colors[DEVICE_MIN_THEME_COLORS];
 
 /* The waits offered, in seconds. A closed list rather than a free number: the
  * knob steps through it, and a page has to offer the same steps or the two
@@ -380,6 +398,10 @@ typedef struct {
     device_screensaver_t screensaver;
     device_theme_t theme;
     uint32_t theme_colors[DEVICE_THEME_COLORS];
+    // DEVICE_THEME_STANDARD or DEVICE_THEME_CUSTOM.
+    device_theme_t min_theme;
+    uint32_t min_theme_colors[DEVICE_MIN_THEME_COLORS];
+    device_style_t style;
     device_screensaver_when_t screensaver_when;
     /* One of device_screensaver_seconds_choices. */
     unsigned short screensaver_seconds;
@@ -477,6 +499,9 @@ bool device_settings_set_tone_treble(device_settings_t *settings, int db);
 bool device_settings_save_tone_later(device_settings_t *settings, int bass_db, int treble_db);
 // A device_loudness_t; stored as "off", "weak", "medium", "strong".
 bool device_settings_set_loudness(device_settings_t *settings, unsigned int loudness);
+/* The same, written in the background: the quick panel steps it a detent at a
+ * time, and a write per detent held the screen for seconds. */
+bool device_settings_save_loudness_later(device_settings_t *settings, unsigned int loudness);
 bool device_settings_set_loudness_treble(device_settings_t *settings, bool enabled);
 bool device_settings_set_level_normalize(device_settings_t *settings, bool enabled);
 bool device_settings_set_spdif_output(device_settings_t *settings, bool enabled);
@@ -537,11 +562,16 @@ bool device_settings_screensaver_available(const device_settings_t *settings,
  * that is available. */
 device_screensaver_t device_settings_next_screensaver(const device_settings_t *settings);
 bool device_settings_set_theme(device_settings_t *settings, device_theme_t theme);
+bool device_settings_set_style(device_settings_t *settings, device_style_t style);
 /* One of the six, by index; or all six at once, which is how they go back to
  * the defaults. */
 bool device_settings_set_theme_color(device_settings_t *settings, size_t index, uint32_t rgb);
 bool device_settings_set_theme_colors(device_settings_t *settings,
                                       const uint32_t colors[DEVICE_THEME_COLORS]);
+bool device_settings_set_min_theme(device_settings_t *settings, device_theme_t theme);
+bool device_settings_set_min_theme_color(device_settings_t *settings, size_t index, uint32_t rgb);
+bool device_settings_set_min_theme_colors(device_settings_t *settings,
+                                          const uint32_t colors[DEVICE_MIN_THEME_COLORS]);
 /* "#RRGGBB" or "RRGGBB", either case. */
 bool device_settings_parse_color(const char *text, uint32_t *rgb);
 /* Only a value off the list is taken; anything else is refused, not rounded. */

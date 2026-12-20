@@ -6,6 +6,37 @@ What each version added and fixed, briefly. The firmware files are in the
 [releases](https://github.com/jmper-ha/jradio/releases); the step-by-step
 detail is in the commit history.
 
+## v1.18.0 — not released yet
+
+New:
+- The Minimal style - a second look for every screen: a black ground, grey
+  text and one amber accent, the Roboto Condensed typeface, no covers, a
+  segmented spectrum, a seven-segment clock. One frame for every source: at
+  the bottom, the buffer's line for the radio and Yandex Music, the position
+  in the track for files and the media server, the band with a needle for
+  FM. Switched on in the settings (Style, in the Display group), taking
+  effect after a restart; on every display in the list, lying down and
+  standing up - [more](usage.en.md#the-minimal-style).
+- Minimal has themes of its own: Standard and Custom - seven colours set on
+  the web, the spectrum analyser's among them.
+- Minimal on a touch screen: a tap on the source's name opens a row of the
+  other sources, a tap on the temperature the weather, a tap on the heart
+  Like / Dislike beside it.
+
+Fixed:
+- The FM tuner goes back to its station by itself when knocked off it:
+  before, the station could turn into hiss until the source was switched
+  away and back. The chip is checked once a second, and the frequency it is
+  put back on is the one asked for, not one read back.
+- Switching sources no longer flashes the previous source's text in the
+  track line - such as FM's "Stereo, signal 5/5" on the Yandex Music screen.
+- The web's Yandex tab switches to Yandex Music even if no wave has been
+  started yet.
+- ST7789 320x170: the Clock screensaver no longer drifts off the edge of the
+  screen.
+- The loudness on the quick panel changes at once, without waiting for the
+  settings to be written.
+
 ## v1.17.0 — 12 December 2026
 
 New:

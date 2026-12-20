@@ -724,6 +724,49 @@ NS4168 pins (ESOP-8, top view): 1 CTRL, 2 LRCLK, 3 BCLK, 4 SDATA, 5 VoN,
 
 One click at power-on remains - it was there before the change.
 
+## The LCDwiki ES3C28P board
+
+A 2.8" ESP32-S3 N16R8 board: an ILI9341V IPS 320x240 display, an FT6336G
+touch chip, an ES8311 codec with an FM8002E speaker amplifier, and a microSD
+slot. It has no firmware of its own - it is the usual ILI9341 build, and
+what is soldered comes from the board description.
+
+### In the flasher
+
+On the "Hardware" page, choose "LCDwiki ES3C28P" under "Board" and the
+description fills in with what is soldered on the board: the display (lying
+down or standing up - that choice stays) with CS 10, D/C 46 and the
+backlight on 45; the touch chip and the codec on I2C 16/15, the touch INT on
+17; the codec on I2S 5/7/8 with its master clock (MCLK) on 4; the amplifier
+enabled low on 1; the SD card's slot in SPI mode - CLK 38, CMD 40, DAT0 39,
+DAT3 47. What is soldered is grey and does not change. The board is told
+apart by its codec: no other board offers the ES8311, so a description with
+one opens as the ES3C28P.
+
+The board has no encoder or buttons - the touch panel drives the menus. In
+the plain mode only the expansion socket's four pins are free: 21, 14, 3 and
+2 (left to right, components up and the sockets on top; it has no supply
+pins) - for an encoder, buttons, an infrared receiver. A DS3231/DS1307 clock
+can go on the I2C socket (SDA 16, SCL 15, GND, 3.3 V) beside the touch chip
+and the codec. There is no FM tuner or Bluetooth module on this board: the
+I2S bus goes to the codec alone and is not brought out.
+
+"Expert mode" opens up what takes soldering or the USB-C:
+
+- a USB drive on the USB-C. It is the chip's own USB, carrying flashing, the
+  log and Improv; with a drive the log and Improv are left on the UART
+  socket (GPIO 43/44) through an external USB-UART, and flashing over the
+  USB-C is by hand - hold BOOT and press RESET - or over the network.
+  Whether the board gives the drive 5 V is not checked: an OTG cable with
+  its own power may be needed;
+- a W5500 on the card's SPI with a CS of its own;
+- the SD card switched off: 38-41, 47 and 48 become free. Those lines are on
+  no socket - the wires to them are soldered to the slot's contacts.
+
+The codec is set up at boot: a slave on the I2S, 16 bits, the DAC at 0 dB -
+the volume, the tone and the automatic level control stay the firmware's,
+as on any other DAC. The board's microphone is not used.
+
 ## What the home screen shows
 
 The home screen shows exactly what is on the board and enabled in the build:

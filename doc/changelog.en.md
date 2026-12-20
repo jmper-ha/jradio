@@ -29,6 +29,19 @@ New:
   bars; pull the cable and the Wi-Fi comes back by itself, with no break in
   what was playing. Set in the configurator's "Ethernet (W5500)"
   section - [more](hardware.en.md#ethernet-the-w5500-module).
+- The LCDwiki ES3C28P board - a 2.8" IPS 320x240 on the ILI9341V with a
+  capacitive touch panel and an ES8311 codec driving the on-board speaker.
+  No build of its own: in the flasher it is a choice under "Board", like the
+  JC3248W535, and the firmware is the ILI9341 one. The expert mode adds a USB
+  drive on the USB-C, a W5500 and the card slot's
+  lines - [more](hardware.en.md#the-lcdwiki-es3c28p-board).
+- The ES8311 codec as a DAC: set up over I2C at boot, given its master clock
+  (MCLK) by the S3.
+- Minimal: the status row shows a bell while an alarm is set, or the time
+  left on the sleep timer - the timer wins.
+- The flasher saves the whole firmware as one image file - for a flashing
+  tool of your own or to flash later without the internet: a button in the
+  "One image file" card, written from address 0.
 
 Fixed:
 - The FM tuner goes back to its station by itself when knocked off it:
@@ -41,6 +54,9 @@ Fixed:
   started yet.
 - ST7789 320x170: the Clock screensaver no longer drifts off the edge of the
   screen.
+- The amplifier's MUTE line closes when a phone is paused in the Bluetooth
+  speaker mode: before, the amplifier was left open although the radio knew
+  of the pause.
 - The loudness on the quick panel changes at once, without waiting for the
   settings to be written.
 

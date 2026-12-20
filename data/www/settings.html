@@ -756,6 +756,17 @@
     </div>
   </main>
 
+  <div id="style-backdrop" class="confirm-backdrop" hidden></div>
+  <section id="style-dialog" class="confirm-dialog" role="alertdialog" aria-modal="true"
+           aria-labelledby="style-dialog-title" aria-describedby="style-dialog-text" hidden>
+    <h2 id="style-dialog-title" data-i18n="style.restart_title">Смена стиля</h2>
+    <p id="style-dialog-text" data-i18n="style.restart_text">Новый стиль появится на экране после перезагрузки устройства. Перезагрузить сейчас?</p>
+    <div class="confirm-actions">
+      <button id="style-cancel" class="secondary-button" type="button" data-i18n="common.cancel">Отмена</button>
+      <button id="style-restart" class="primary-button" type="button" data-i18n="style.restart">Перезагрузить</button>
+    </div>
+  </section>
+
   <noscript><p class="noscript-message">Для настроек требуется JavaScript. / JavaScript is required for the settings page.</p></noscript>
   <script src="/settings.js"></script>
   <script src="/update.js"></script>

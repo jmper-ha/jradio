@@ -736,6 +736,24 @@ static const char *web_server_yandex_catalog_name(yandex_catalog_state_t state)
  * end up describing the same box differently - the page could read the stamp
  * itself, being served off the same partition, but then a browser holding an
  * old copy would report the version of a file it no longer has. */
+/* Long enough for the answer to leave before the socket is gone, as the
+ * backup's restore does it. */
+#define WEB_SERVER_RESTART_DELAY_MS 700
+
+/* The page's own restart, for a setting that is read only at boot (the
+ * style). Settings are on the card by the time their POST has answered, so
+ * there is nothing to flush first. */
+static esp_err_t web_server_restart_post(httpd_req_t *request)
+{
+    httpd_resp_set_type(request, "application/json");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    const esp_err_t sent = httpd_resp_sendstr(request, "{\"ok\":true}");
+    ESP_LOGW(TAG, "restarting at the page's request");
+    vTaskDelay(pdMS_TO_TICKS(WEB_SERVER_RESTART_DELAY_MS));
+    esp_restart();
+    return sent;
+}
+
 static esp_err_t web_server_about_get(httpd_req_t *request)
 {
     version_info_t info;
@@ -2496,7 +2514,7 @@ esp_err_t web_server_start(void)
          * waits on its input queue every pass, so the server still gets the
          * core; a request now waits for at most one screen pass instead. */
         config.task_priority = 3;
-        // Fifty-two are registered below plus /ws; the spare ones exist
+        // Fifty-three are registered below plus /ws; the spare ones exist
         // because running out is not a build error - httpd_register_uri_handler
         // fails at startup and takes the whole web server down with it.
         config.max_uri_handlers = 56;
@@ -2533,6 +2551,7 @@ esp_err_t web_server_start(void)
             {.uri = "/api/playlist", .method = HTTP_GET, .handler = web_server_playlist_get},
             {.uri = "/api/playlist", .method = HTTP_POST, .handler = web_server_playlist_post},
             {.uri = "/api/about", .method = HTTP_GET, .handler = web_server_about_get},
+            {.uri = "/api/restart", .method = HTTP_POST, .handler = web_server_restart_post},
             {.uri = "/api/yandex", .method = HTTP_GET, .handler = web_server_yandex_get},
             {.uri = "/api/yandex", .method = HTTP_POST, .handler = web_server_yandex_post},
             {.uri = "/api/settings", .method = HTTP_GET, .handler = web_server_settings_api_get},

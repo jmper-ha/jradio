@@ -564,6 +564,13 @@
   const themeMinimal = document.querySelector('#device-theme-minimal');
   const minThemeResetRow = document.querySelector('#device-min-theme-reset-row');
   const minThemeResetButton = document.querySelector('#device-min-theme-reset');
+  /* The style is drawn only at boot, so a change of it asks first whether to
+     restart now; until it is either, the list shows what the device holds. */
+  const styleBackdrop = document.querySelector('#style-backdrop');
+  const styleDialog = document.querySelector('#style-dialog');
+  const styleRestartButton = document.querySelector('#style-restart');
+  const styleCancelButton = document.querySelector('#style-cancel');
+  let styleHeld = '';
   let btTimer = null;
   /* idle | starting (asked, the module not yet begun) | scanning | done */
   let btScan = 'idle';
@@ -1374,6 +1381,7 @@
     }
     /* The theme of the chosen style, which is the one the panel shows after
        its restart: picked now, it is ready when the panel comes up in it. */
+    if (typeof payload.style === 'string') styleHeld = payload.style;
     if (typeof payload.style === 'string' && themeClassic && themeMinimal) {
       themeMinimal.hidden = payload.style !== 'minimal';
       themeClassic.hidden = !themeMinimal.hidden;
@@ -1549,6 +1557,74 @@
       });
   }
 
+  /* Restarts are a few seconds of every request failing; the page is
+     reloaded once the device answers again, so it shows the new firmware's
+     state rather than the old one's. */
+  const RESTART_FIRST_LOOK_MS = 3000;
+  const RESTART_LOOK_EVERY_MS = 1500;
+  const RESTART_GIVE_UP_MS = 60000;
+
+  function waitForRestart(started) {
+    window.fetch('/api/about', {cache: 'no-store'})
+      .then((response) => {
+        if (!response || response.ok !== true) throw new Error('not yet');
+        window.location.reload();
+      })
+      .catch(() => {
+        if (Date.now() - started >= RESTART_GIVE_UP_MS) {
+          deviceStatus.textContent = t('update.no_return');
+          deviceStatus.classList.add('is-error');
+          return;
+        }
+        window.setTimeout(() => waitForRestart(started), RESTART_LOOK_EVERY_MS);
+      });
+  }
+
+  function showStyleDialog(shown) {
+    if (!styleDialog || !styleBackdrop) return;
+    styleDialog.hidden = !shown;
+    styleBackdrop.hidden = !shown;
+  }
+
+  function bindStyleField(node) {
+    node.addEventListener('change', () => {
+      if (String(node.value) === styleHeld) return;
+      if (!styleDialog) {
+        sendDeviceChange('style', String(node.value));
+        return;
+      }
+      showStyleDialog(true);
+    });
+    const cancel = () => {
+      showStyleDialog(false);
+      node.value = styleHeld;
+    };
+    styleCancelButton.addEventListener('click', cancel);
+    styleBackdrop.addEventListener('click', cancel);
+    styleRestartButton.addEventListener('click', () => {
+      const wanted = String(node.value);
+      showStyleDialog(false);
+      sendDeviceChange('style', wanted).then(() => {
+        // Not saved - the device's answer has already put the list back.
+        if (styleHeld !== wanted) return;
+        setDeviceDisabled(true);
+        deviceStatus.textContent = t('update.restarting');
+        deviceStatus.classList.remove('is-error', 'is-success');
+        return window.fetch('/api/restart', {method: 'POST'})
+          .then((response) => {
+            if (!response || response.ok !== true) throw new Error('request failed');
+            const started = Date.now();
+            window.setTimeout(() => waitForRestart(started), RESTART_FIRST_LOOK_MS);
+          })
+          .catch(() => {
+            setDeviceDisabled(false);
+            deviceStatus.textContent = t('style.restart_failed');
+            deviceStatus.classList.add('is-error');
+          });
+      });
+    });
+  }
+
   function bindDeviceFields() {
     /* One write that puts all six back, rather than six that each repaint
        the panel on the way. */
@@ -1603,6 +1679,10 @@
           deviceHeld = '';
           sendDeviceChange(entry.field, String(entry.node.value).trim());
         });
+        continue;
+      }
+      if (entry.field === 'style') {
+        bindStyleField(entry.node);
         continue;
       }
       entry.node.addEventListener('change', () => {

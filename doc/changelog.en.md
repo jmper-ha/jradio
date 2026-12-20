@@ -15,7 +15,8 @@ New:
   the bottom, the buffer's line for the radio and Yandex Music, the position
   in the track for files and the media server, the band with a needle for
   FM. Switched on in the settings (Style, in the Display group), taking
-  effect after a restart; on every display in the list, lying down and
+  effect after a restart - on the web, changing the style offers to restart
+  the radio there and then; on every display in the list, lying down and
   standing up - [more](usage.en.md#the-minimal-style).
 - Minimal has themes of its own: Standard and Custom - seven colours set on
   the web, the spectrum analyser's among them.

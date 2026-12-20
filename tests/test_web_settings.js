@@ -95,7 +95,7 @@ const ids = [
   'device-brightness',
   'device-brightness-value', 'device-flip-vertical', 'device-flip-horizontal', 'device-invert-colors',
   'device-volume-step', 'device-volume-step-value',
-  'device-style',
+  'device-style', 'style-backdrop', 'style-dialog', 'style-restart', 'style-cancel',
   'device-theme', 'device-theme-reset', 'device-theme-reset-row',
   'device-theme-ground', 'device-theme-ground-row',
   'device-theme-text', 'device-theme-text-row',
@@ -289,12 +289,13 @@ const resize = (narrow) => {
   narrowScreen = narrow;
   for (const listener of mediaListeners) listener({matches: narrow});
 };
+let reloads = 0;
 const context = {
   console,
   document: documentRef,
   WebSocket: FakeWebSocket,
   window: {
-    location: {protocol: 'http:', host: 'radio.local'},
+    location: {protocol: 'http:', host: 'radio.local', reload() { reloads += 1; }},
     matchMedia: () => ({
       get matches() { return narrowScreen; },
       addEventListener: (type, callback) => { mediaListeners.push(callback); },
@@ -389,6 +390,9 @@ const context = {
       if (String(url).startsWith('/api/restore')) {
         if (restoreFetchFails) return Promise.reject(new Error('offline'));
         return Promise.resolve({ok: restoreOk, json: () => Promise.resolve(restoreReply)});
+      }
+      if (String(url).startsWith('/api/restart')) {
+        return Promise.resolve({ok: true, json: () => Promise.resolve({ok: true})});
       }
       if (String(url).startsWith('/api/about')) {
         return Promise.resolve({ok: true, json: () => Promise.resolve(aboutReply)});
@@ -1139,12 +1143,39 @@ function lastYandexTimer() {
   elements['#device-min-theme-reset'].emit('click');
   await settle();
   assert.deepEqual(lastOffPost(), {field: 'min_theme_reset', value: true});
+  /* The style is drawn only at boot: a change asks first, and "Отмена" puts
+     the list back without a write. */
+  const stylePosts = () => fetchCalls.filter((call) => call.url === '/api/settings' &&
+      call.options && call.options.method === 'POST' &&
+      JSON.parse(call.options.body).field === 'style').length;
+  const stylePostsBefore = stylePosts();
+  elements['#device-style'].value = 'standard';
+  elements['#device-style'].emit('change');
+  await settle();
+  assert.equal(elements['#style-dialog'].hidden, false);
+  assert.equal(elements['#style-backdrop'].hidden, false);
+  assert.equal(stylePosts(), stylePostsBefore);
+  elements['#style-cancel'].emit('click');
+  assert.equal(elements['#style-dialog'].hidden, true);
+  assert.equal(elements['#device-style'].value, 'minimal');
+  assert.equal(stylePosts(), stylePostsBefore);
   // The style goes by name, like the theme, and brings its theme back with it.
   settingsReply = {...settingsReply, style: 'standard'};
   elements['#device-style'].value = 'standard';
   elements['#device-style'].emit('change');
   await settle();
+  elements['#style-restart'].emit('click');
+  await settle();
+  assert.equal(elements['#style-dialog'].hidden, true);
   assert.deepEqual(lastOffPost(), {field: 'style', value: 'standard'});
+  // Saved, then the restart, then the page reloads once the device is back.
+  assert.equal(fetchCalls.at(-1).url, '/api/restart');
+  assert.equal(fetchCalls.at(-1).options.method, 'POST');
+  assert.equal(elements['#device-status'].textContent, 'Перезагрузка…');
+  const restartLook = timers.filter((timer) => timer.delay === 3000).at(-1);
+  restartLook.callback();
+  await settle();
+  assert.equal(reloads, 1);
   assert.equal(elements['#device-theme-classic'].hidden, false);
   assert.equal(elements['#device-theme-minimal'].hidden, true);
   assert.equal(elements['#device-buffer-view-row'].hidden, false);

@@ -1717,6 +1717,34 @@ a.secondary-button { text-decoration: none; color: inherit; }
 
 .file-button { cursor: pointer; }
 
+/* A question that has to be answered before the page goes on: centred over
+   a dimmed page, on a phone as on a desk. */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, .45);
+}
+.confirm-dialog {
+  position: fixed;
+  z-index: 51;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.confirm-dialog h2 { margin: 0 0 .5rem; font-size: 1rem; }
+.confirm-dialog p { margin: 0 0 1rem; line-height: 1.4; font-size: .9rem; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.confirm-dialog[hidden], .confirm-backdrop[hidden] { display: none; }
+
 /* Name on the left, value on the right, aligned down the card. A table would
    say the same thing with more markup, and a definition list is what this is. */
 .about-list {

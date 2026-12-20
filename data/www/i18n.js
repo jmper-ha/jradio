@@ -367,6 +367,7 @@
                            'As the board comes. If the connectors are rewired or new ones added, the pins are still picked on the module.'],
     'hw.opt.devkitc': ['ESP32-S3 (DevKitC-1)', 'ESP32-S3 (DevKitC-1)'],
     'hw.opt.jc3248w535': ['Guition JC3248W535', 'Guition JC3248W535'],
+    'hw.opt.es3c28p': ['LCDwiki ES3C28P (2.8", ES8311)', 'LCDwiki ES3C28P (2.8", ES8311)'],
     'hw.board_locked': ['Распаяно на плате, не меняется', 'Soldered on the board, does not change'],
     'hw.board_changed': ['Отличается от платы', 'Differs from the board'],
     'hw.f.tft_qspi_sclk': ['QSPI SCLK дисплея', 'Display QSPI SCLK'],
@@ -444,6 +445,7 @@
     'hw.opt.es9038q2m': ['ES9038Q2M (плата-декодер I2S)', 'ES9038Q2M (I2S decoder board)'],
     'hw.opt.dac.none': ['нет, только S/PDIF', 'none, S/PDIF only'],
     'hw.opt.ssm3582': ['SSM3582 (усилитель класса D)', 'SSM3582 (class-D amplifier)'],
+    'hw.opt.es8311': ['ES8311 (кодек платы)', 'ES8311 (the board\'s codec)'],
     /* The SSM3582's gain, with the peak it swings: more than the supply is clipping. */
     'hw.opt.13': ['13 дБ (6,3 В пик)', '13 dB (6.3 V peak)'], 'hw.opt.16': ['16 дБ (8,9 В пик)', '16 dB (8.9 V peak)'],
     'hw.opt.19': ['19 дБ (12,6 В пик)', '19 dB (12.6 V peak)'], 'hw.opt.21': ['21 дБ (16 В пик)', '21 dB (16 V peak)'],

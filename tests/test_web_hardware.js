@@ -349,6 +349,54 @@ function test_switching_a_device_off_and_on() {
   }
 }
 
+function test_the_es3c28p_is_chosen_whole() {
+  const board = hw.changeValue({...hw.defaults(), board_name: 'Desk'}, 'board_kind', 'es3c28p');
+  // As it comes, told apart by its codec: nothing to fix before flashing.
+  assert.strictEqual(hw.boardOf(board), 'es3c28p');
+  assert.strictEqual(board.board_name, 'Desk');
+  assert.deepStrictEqual(hw.validate(board).errors, []);
+  assert.deepStrictEqual(hw.boardDiffers(board), []);
+  assert.deepStrictEqual(hw.parseCsv(hw.toCsv(board)).values, board);
+  assert.deepStrictEqual(hw.parseHeader(hw.toHeader(board)).values, board);
+  const header = hw.toHeader(board);
+  for (const line of ['#define AUDIO_DAC DAC_ES8311', '#define I2S_MCLK_GPIO 4', '#define ES8311_I2C_ADDRESS 0x18',
+                      '#define AUDIO_AMP_GPIO 1', '#define AUDIO_AMP_ON_LEVEL 0', '#define SDC_CS_GPIO 47']) {
+    assert.ok(header.includes(line), line);
+  }
+  // The codec's master clock is a signal of its own, and the board's.
+  assert.ok(hw.signals(board).some((signal) => signal.key === 'i2s0_mclk' && signal.gpio === 4));
+  // Either way up, its own touch chip, which has no switch, nor has the card.
+  assert.deepStrictEqual(hw.choicesFor(board, 'display'), ['ili9341_320_240', 'ili9341_240_320']);
+  assert.deepStrictEqual(hw.choicesFor(board, 'touch'), ['ft6336u']);
+  assert.ok(hw.deviceOffered(board, 'touch') && !hw.deviceSwitchable(board, 'touch'));
+  assert.ok(!hw.deviceSwitchable(board, 'sd'));
+  const standing = hw.changeValue(board, 'display', 'ili9341_240_320');
+  assert.strictEqual(standing.display, 'ili9341_240_320');
+  assert.strictEqual(hw.changeValue(standing, 'board_kind', 'es3c28p').display, 'ili9341_240_320');
+  // Everything soldered is held; there is no expert mode to free it.
+  for (const key of ['dac', 'i2s0_dout', 'i2s0_mclk', 'amp_enable', 'sd_cs', 'i2c0_sda', 'tft_dc', 'module']) {
+    assert.ok(hw.lockedByBoard(board, key), key);
+    assert.strictEqual(hw.changeValue(board, key, 2), board, key);
+  }
+  assert.ok(!hw.boardExpert({...board, board_expert: 1}));
+  assert.strictEqual(hw.changeValue(board, 'board_expert', 1).board_expert, board.board_expert);
+  // The expansion socket's four pins are all there is to wire, and the I2C socket.
+  assert.deepStrictEqual(hw.pinsFor(board), [2, 3, 14, 21]);
+  for (const device of ['usb', 'eth', 'bluetooth', 'fm', 'adc']) assert.ok(!hw.deviceOffered(board, device), device);
+  assert.ok(hw.deviceOffered(board, 'rtc') && hw.deviceOffered(board, 'ir'));
+  const clock = hw.setDeviceEnabled(board, 'rtc', true);
+  assert.deepStrictEqual(hw.validate(clock).errors, []);
+  const keys = hw.changeValue(board, 'button_next', 14);
+  assert.strictEqual(keys.button_next, 14);
+  assert.deepStrictEqual(hw.validate(keys).errors, []);
+  assert.ok(hw.connectorsOf(board).some((connector) => connector.pins.some((pin) => pin.gpio === 21)));
+  // The codec is no choice on another board.
+  assert.ok(!hw.choicesFor(hw.defaults(), 'dac').includes('es8311'));
+  assert.ok(hw.choicesFor(board, 'dac').includes('es8311'));
+  // Back to a DevKitC is the README board.
+  assert.strictEqual(hw.boardOf(hw.changeValue(board, 'board_kind', 'devkitc')), 'devkitc');
+}
+
 function test_the_jc3248w535_is_chosen_whole() {
   const name = {...hw.defaults(), board_name: 'Kitchen'};
   const jc = hw.changeValue(name, 'board_kind', 'jc3248w535');
@@ -1062,6 +1110,7 @@ test_switching_a_device_off_and_on();
 test_the_fm_tuner_asks_for_its_pins();
 test_the_tuner_is_chosen_by_chip_and_sound();
 test_the_jc3248w535_is_chosen_whole();
+test_the_es3c28p_is_chosen_whole();
 test_the_es9038q2m_is_another_dac_choice();
 test_the_warnings_that_do_not_stop_a_file();
 test_the_header_is_the_devkit();

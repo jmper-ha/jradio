@@ -158,6 +158,19 @@
       </div>
     </section>
 
+    <section class="card" aria-labelledby="fl-image-title">
+      <div class="card-head">
+        <h2 id="fl-image-title" data-i18n="fl.image">Образ одним файлом</h2>
+      </div>
+      <div class="card-body">
+        <p data-i18n="fl.image_note">Всё, что записывают кнопки 1 и 2, одним файлом на 16 МБ — прошивка с этой распайкой и файловая система. Для прошивки без браузера: esptool.py --chip esp32s3 write_flash 0x0 файл.bin, или Flash Download Tool с адресом 0x0. Браузер с последовательным портом не нужен.</p>
+        <p class="fl-warn" data-i18n="fl.image_warn">Как и запись файловой системы, образ стирает сохранённые сети Wi-Fi, настройки, плейлист и иконки станций — он для новой платы или установки с нуля.</p>
+        <div class="fl-actions">
+          <button class="secondary-button" id="fl-download-image" type="button" data-i18n="fl.download_image">Скачать образ</button>
+        </div>
+      </div>
+    </section>
+
     <section class="card" aria-labelledby="fl-progress-title">
       <div class="card-head">
         <h2 id="fl-progress-title" data-i18n="fl.progress">Ход записи</h2>

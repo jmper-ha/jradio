@@ -134,6 +134,34 @@
     return [{path: 'firmware/littlefs.bin', address: manifest.offsets.littlefs}];
   }
 
+  /* The whole flash as one file, for a board flashed without the browser -
+     esptool's write_flash 0x0, or any tool that takes an image: what the two
+     buttons write, each at its own address, and erased flash (0xFF) between
+     them, which is what nvs and phy_init hold on a new board. Ends with the
+     data partition, so the file is the full 16 MB. */
+  function imageParts(manifest, display, wiringBlob) {
+    return firmwareParts(manifest, display, wiringBlob).concat(littlefsParts(manifest));
+  }
+
+  function mergedImage(files) {
+    const sorted = files.slice().sort((a, b) => a.address - b.address);
+    let end = 0;
+    for (const file of sorted) {
+      // Two parts on the same bytes would be a manifest gone wrong, not an image.
+      if (file.address < end) throw new Error(`parts overlap at 0x${file.address.toString(16)}`);
+      end = file.address + file.data.length;
+    }
+    const out = new Uint8Array(end).fill(0xff);
+    for (const file of sorted) out.set(file.data, file.address);
+    return out;
+  }
+
+  // Named for what is in it, so two boards' files do not get mixed up.
+  function imageName(manifest, display) {
+    const version = manifest && manifest.version ? `-${manifest.version}` : '';
+    return `jradio${version}-${display}-full.bin`;
+  }
+
   /* A file cut into pieces written one after another, each at its own
      offset. The loader sends compressed data faster than the chip writes
      it, then waits for the chip to finish with a fixed 3 s timeout - the
@@ -163,5 +191,5 @@
 
   return {BLOB_HEADER, BLOB_MAX, DRAFT_KEY, PIECE, crc32, boardBlob, buildFor, firmwareParts,
     serialSupported, TABLE_ADDRESS, TABLE_LENGTH, partitionTable, layoutChange,
-          littlefsParts, pieces};
+          littlefsParts, pieces, imageParts, mergedImage, imageName};
 });

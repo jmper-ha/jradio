@@ -169,7 +169,38 @@ function test_the_page_knows_when_the_data_would_be_lost() {
                      'fresh');
 }
 
+/* The downloaded image: every part at the address the buttons write it,
+   erased flash between them, the data partition last - a file for
+   write_flash 0x0. */
+function test_the_image_holds_both_buttons_parts_in_place() {
+  const blob = fl.boardBlob('tft_cs,10\n');
+  const parts = fl.imageParts(MANIFEST, 'ili9488_480_320', blob);
+  assert.deepStrictEqual(parts.map((part) => part.address),
+                         [0x0, 0x8000, 0xf000, 0x12000, 0x20000, 0x620000]);
+  assert.strictEqual(parts.at(-1).path, 'firmware/littlefs.bin');
+  const files = parts.map((part, index) => ({
+    address: part.address,
+    data: part.data || new Uint8Array(index === 5 ? 64 : 16).fill(index + 1),
+  }));
+  const image = fl.mergedImage(files);
+  assert.strictEqual(image.length, 0x620000 + 64);
+  assert.strictEqual(image[0], 1);
+  assert.strictEqual(image[16], 0xff);           // the gap after the bootloader
+  assert.strictEqual(image[0x8000], 2);
+  assert.strictEqual(image[0x9000], 0xff);       // nvs comes empty
+  assert.deepStrictEqual(Array.from(image.slice(0x12000, 0x12000 + blob.length)), Array.from(blob));
+  assert.strictEqual(image[0x20000], 5);
+  assert.strictEqual(image[0x620000 + 63], 6);
+  // Given in any order, laid out by address; two on one byte is refused.
+  assert.deepStrictEqual(fl.mergedImage(files.slice().reverse()), image);
+  assert.throws(() => fl.mergedImage([{address: 0, data: new Uint8Array(32)},
+                                      {address: 16, data: new Uint8Array(4)}]));
+  assert.strictEqual(fl.imageName(MANIFEST, 'ili9488_480_320'),
+                     'jradio-v1.4.0-ili9488_480_320-full.bin');
+}
+
 test_the_crc_is_zlibs();
+test_the_image_holds_both_buttons_parts_in_place();
 test_the_board_image_is_what_the_firmware_reads();
 test_the_firmware_button_never_touches_the_data();
 test_the_littlefs_button_writes_the_data_alone();

@@ -116,6 +116,8 @@ function render() {
   $('fl-flash-firmware').disabled = busy || !serial || !portFree || blocking.length > 0;
   $('fl-flash-littlefs').disabled = busy || !serial || !portFree || manifest === null ||
     !$('fl-littlefs-agree').checked;
+  // No port needed: the file is put together here and saved.
+  $('fl-download-image').disabled = busy || blocking.length > 0;
   // One button both ways: a step left open would keep the port from idf.py.
   const connectKey = portFree ? 'fl.wifi_connect' : 'fl.wifi_disconnect';
   $('fl-wifi-connect').setAttribute('data-i18n', connectKey);
@@ -264,6 +266,46 @@ function flashFirmware() {
   const parts = fl.firmwareParts(manifest, String(wiring.values.display), fl.boardBlob(csv));
   write(parts, $('fl-erase').checked, t('fl.done_firmware', {version: manifest.version || ''}),
         true);
+}
+
+/* The full image, saved rather than written: see fl.mergedImage(). Built in
+   the page from the files the buttons fetch, so it is this wiring's board
+   description and not the README board's. */
+async function downloadImage() {
+  if (blockers().length > 0) return;
+  busy = true;
+  render();
+  $('fl-log').textContent = '';
+  try {
+    const display = String(wiring.values.display);
+    const csv = hw.toCsv(wiring.values);
+    status(t('fl.downloading'));
+    const files = [];
+    for (const part of fl.imageParts(manifest, display, fl.boardBlob(csv))) {
+      const file = await load(part);
+      line(`0x${file.address.toString(16)}: ${part.path || 'board.csv'}, ${file.data.length} B`);
+      files.push(file);
+    }
+    const image = fl.mergedImage(files);
+    const name = fl.imageName(manifest, display);
+    const url = URL.createObjectURL(new Blob([image], {type: 'application/octet-stream'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // Revoked later: some browsers start the save after the click returns.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status(t('fl.image_done', {file: name}));
+  } catch (error) {
+    const text = String(error && error.message ? error.message : error);
+    line(`${t('fl.error')}: ${text}`);
+    status(t('fl.failed', {error: text}));
+  } finally {
+    busy = false;
+    render();
+  }
 }
 
 function flashLittlefs() {
@@ -489,6 +531,7 @@ $('fl-wifi-list').addEventListener('change', () => {
 window.addEventListener('pagehide', () => { wifiClose(); });
 $('fl-flash-firmware').addEventListener('click', flashFirmware);
 $('fl-flash-littlefs').addEventListener('click', flashLittlefs);
+$('fl-download-image').addEventListener('click', downloadImage);
 $('fl-littlefs-agree').addEventListener('change', render);
 $('fl-unsupported').hidden = fl.serialSupported(navigator);
 i18n.onChange(render);

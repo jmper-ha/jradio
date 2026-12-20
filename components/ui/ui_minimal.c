@@ -410,6 +410,18 @@ void ui_min_status_create(ui_min_status_t *status, lv_obj_t *panel)
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(right, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(right, 12, 0);
+    /* Built hidden: a timer or an alarm is the exception. The minutes sit
+     * against the mark, closer than the row's gap. */
+    status->mark = lv_image_create(right);
+    lv_obj_remove_flag(status->mark, LV_OBJ_FLAG_CLICKABLE);
+    lv_image_set_src(status->mark, &ui_feed_icon_bedtime_16);
+    ui_min_paint(status->mark, UI_MIN_PAINT_RECOLOR, UI_MIN_ROLE_CAPTION);
+    lv_obj_set_style_image_recolor_opa(status->mark, LV_OPA_COVER, 0);
+    lv_obj_add_flag(status->mark, LV_OBJ_FLAG_HIDDEN);
+    status->mark_text = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_ROLE_CAPTION);
+    lv_obj_set_style_margin_left(status->mark_text, -8, 0);
+    lv_obj_add_flag(status->mark_text, LV_OBJ_FLAG_HIDDEN);
+    status->mark_shown = UI_MIN_MARK_NONE;
     status->temperature = ui_min_label(right, UI_MIN_FONT_SMALL, UI_MIN_ROLE_CAPTION);
     status->wifi = ui_min_box(right, 0, 0, UI_MIN_WIFI_BARS * 5 - 2, UI_MIN_STATUS_H * 3 / 5);
     lv_obj_add_event_cb(status->wifi, ui_min_wifi_draw, LV_EVENT_DRAW_MAIN, status);
@@ -427,6 +439,20 @@ void ui_min_status_update(ui_min_status_t *status, const ui_minimal_status_t *in
                         status->wired ? UI_WIRED_ICON_H : UI_MIN_STATUS_H * 3 / 5);
         lv_obj_invalidate(status->wifi);
     }
+    if (input->mark != status->mark_shown) {
+        status->mark_shown = input->mark;
+        if (input->mark != UI_MIN_MARK_NONE) {
+            lv_image_set_src(status->mark, input->mark == UI_MIN_MARK_ALARM
+                                               ? &ui_feed_icon_alarm_16
+                                               : &ui_feed_icon_bedtime_16);
+        }
+        ui_min_set_hidden(status->mark, input->mark == UI_MIN_MARK_NONE);
+    }
+    const char *mark_text = input->mark == UI_MIN_MARK_SLEEP && input->mark_text != NULL
+                                ? input->mark_text
+                                : "";
+    ui_min_set_text(status->mark_text, mark_text);
+    ui_min_set_hidden(status->mark_text, mark_text[0] == '\0');
     const char *temperature = input->temperature != NULL ? input->temperature : "";
     ui_min_set_text(status->temperature, temperature);
     ui_min_set_hidden(status->temperature, temperature[0] == '\0');

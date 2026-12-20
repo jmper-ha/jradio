@@ -60,6 +60,14 @@ void ui_min_paint(lv_obj_t *object, ui_min_paint_t paint, ui_min_role_t role);
 
 #define UI_MIN_WIFI_BARS 4
 
+/* The one mark before the temperature, as on the standard strip: the sleep
+ * timer's crescent with what is left of it, or the alarm's bell. */
+typedef enum {
+    UI_MIN_MARK_NONE = 0,
+    UI_MIN_MARK_ALARM,
+    UI_MIN_MARK_SLEEP,
+} ui_min_mark_t;
+
 /* The status row's readings, gathered once by ui.c for whichever minimal
  * screen is up. */
 typedef struct {
@@ -69,6 +77,9 @@ typedef struct {
     uint8_t wifi_bars;
     // On the cable: a socket in the bars' place.
     bool wired;
+    ui_min_mark_t mark;
+    // The timer's minutes (or ":45" seconds); empty beside the bell.
+    const char *mark_text;
 } ui_minimal_status_t;
 
 typedef struct {
@@ -78,8 +89,11 @@ typedef struct {
     lv_obj_t *wifi;
     lv_obj_t *temperature;
     lv_obj_t *clock;
+    lv_obj_t *mark;
+    lv_obj_t *mark_text;
     uint8_t wifi_bars;
     bool wired;
+    ui_min_mark_t mark_shown;
 } ui_min_status_t;
 
 void ui_min_status_create(ui_min_status_t *status, lv_obj_t *panel);

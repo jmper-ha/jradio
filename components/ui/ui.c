@@ -9845,11 +9845,26 @@ static ui_minimal_status_t ui_minimal_status_now(const player_snapshot_t *snapsh
     temperature[0] = '\0';
     weather_report_t report;
     if (weather_current(&report)) weather_temperature_text(temperature, temperature_size, &report);
+    /* The standard strip's rule (ui_status_strip_update_sleep): the timer over
+     * the alarm, the bell with no time. Only this task builds it. */
+    static char s_mark_text[8];
+    const sleep_timer_reading_t reading = sleep_timer_service_reading();
+    ui_min_mark_t mark = UI_MIN_MARK_NONE;
+    s_mark_text[0] = '\0';
+    if (reading.value != 0U) {
+        mark = UI_MIN_MARK_SLEEP;
+        snprintf(s_mark_text, sizeof(s_mark_text), reading.seconds ? ":%02u" : "%u",
+                 (unsigned)reading.value);
+    } else if (alarm_config_valid(&s_device_settings.alarm)) {
+        mark = UI_MIN_MARK_ALARM;
+    }
     return (ui_minimal_status_t){
         .clock = clock_text,
         .temperature = temperature,
         .wifi_bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid, snapshot->wifi_rssi_dbm),
         .wired = snapshot->wired,
+        .mark = mark,
+        .mark_text = s_mark_text,
     };
 }
 

@@ -109,6 +109,28 @@ function test_the_header_round_trips_and_names_every_option() {
   const bt = {...hw.setDeviceEnabled(hw.defaults(), 'bluetooth', true), uart1_tx: 13, uart1_rx: 14};
   assert.ok(hw.toHeader(bt).includes('#define BT_UART_TX_GPIO 13'));
   assert.strictEqual(hw.parseHeader(hw.toHeader(bt)).values.bluetooth, 'jradio_bt');
+  /* The W5500 on the card's bus: its own lines, and the bus's pins written
+     for it even with the card taken off. */
+  const eth = {...hw.setDeviceEnabled(hw.defaults(), 'eth', true), eth_cs: 38, eth_int: 4};
+  assert.deepStrictEqual(hw.validate(eth).errors, []);
+  const ethHeader = hw.toHeader(eth);
+  for (const line of ['#define ETH_W5500_CS_GPIO 38', '#define ETH_W5500_INT_GPIO 4', '#define SDC_SCK_GPIO 41']) {
+    assert.ok(ethHeader.includes(line), line);
+  }
+  assert.ok(!ethHeader.includes('ETH_W5500_RST_GPIO'));
+  assert.deepStrictEqual(hw.parseHeader(ethHeader).values, eth);
+  const ethAlone = hw.setDeviceEnabled(eth, 'sd', false);
+  const ethAloneHeader = hw.toHeader(ethAlone);
+  assert.ok(ethAloneHeader.includes('#define SDC_MISO_GPIO 40') && !ethAloneHeader.includes('SDC_CS_GPIO 1'));
+  assert.deepStrictEqual(hw.parseHeader(ethAloneHeader).values, ethAlone);
+  assert.ok(!/ETH_W5500/.test(hw.toHeader(hw.defaults())));
+  // Its reset on the module's: a line of its own, and none when it is left out.
+  const ethTied = {...eth, eth_rst: hw.RESET};
+  assert.deepStrictEqual(hw.validate(ethTied).errors, []);
+  assert.ok(hw.toHeader(ethTied).includes('#define ETH_W5500_RST_TO_EN 1'));
+  assert.strictEqual(hw.parseHeader(hw.toHeader(ethTied)).values.eth_rst, hw.RESET);
+  assert.strictEqual(hw.parseHeader(hw.toHeader(eth)).values.eth_rst, hw.NONE);
+  assert.strictEqual(hw.parseCsv(hw.toCsv(ethTied)).values.eth_rst, hw.RESET);
   /* The tuner: the block board_options.h has always carried, commented out. */
   const fm = {...hw.setDeviceEnabled(hw.defaults(), 'fm', true), i2c0_sda: 8, i2c0_scl: 3};
   const fmHeader = hw.toHeader(fm);

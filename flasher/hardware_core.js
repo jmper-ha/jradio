@@ -283,6 +283,15 @@
     {key: 'sd_spi', kind: 'choice', device: 'sd', options: ['3'], dflt: '3', bus: 'spi'},
     {key: 'sd_cs', kind: 'opt_pin', device: 'sd', dflt: 1, enables: true, define: 'SDC_CS_GPIO'},
 
+    /* A W5500 on the card's bus with a CS of its own. Without the interrupt
+       the firmware polls the chip; without the reset it resets it over SPI. */
+    {key: 'eth_spi', kind: 'choice', device: 'eth', options: ['3'], dflt: '3', bus: 'spi'},
+    {key: 'eth_cs', kind: 'opt_pin', device: 'eth', dflt: NONE, enables: true, define: 'ETH_W5500_CS_GPIO'},
+    {key: 'eth_int', kind: 'opt_pin', device: 'eth', dflt: NONE, define: 'ETH_W5500_INT_GPIO'},
+    /* Or tied to the module's RST, like the display's: no GPIO, and the chip
+       restarts with the S3 on power-up and on the button. */
+    {key: 'eth_rst', kind: 'opt_pin', device: 'eth', dflt: NONE, resetOk: true, define: 'ETH_W5500_RST_GPIO'},
+
     {key: 'bluetooth', kind: 'choice', device: 'bluetooth', options: [NONE, 'jradio_bt'], dflt: NONE, enables: true, define: 'BLUETOOTH'},
     {key: 'bt_uart', kind: 'choice', device: 'bluetooth', options: ['1'], dflt: '1', bus: 'uart'},
     /* The module's audio goes over the DAC's I2S bus - both directions - so
@@ -355,7 +364,7 @@
      UART - so the wires sit next to what they serve. */
   const DEVICES = [
     'board', 'tft', 'spi2', 'touch', 'encoder', 'buttons', 'ir', 'dac', 'i2s0', 'amp', 'power',
-    'usb', 'sd', 'spi3', 'bluetooth', 'uart1', 'fm', 'rtc', 'i2c0',
+    'usb', 'sd', 'eth', 'spi3', 'bluetooth', 'uart1', 'fm', 'rtc', 'i2c0',
   ];
   const BUSES = ['spi2', 'spi3', 'i2s0', 'uart1', 'i2c0'];
 
@@ -363,6 +372,7 @@
   const BUS_NEEDS = {
     tft: {spi: ['sclk', 'mosi']},
     sd: {spi: ['sclk', 'mosi', 'miso']},
+    eth: {spi: ['sclk', 'mosi', 'miso']},
     dac: {i2s: ['bclk', 'lrck', 'dout'], i2c: ['sda', 'scl']},
     bluetooth: {uart: ['tx', 'rx'], i2s: ['bclk', 'lrck', 'dout']},
     fm: {i2c: ['sda', 'scl'], i2s: ['bclk', 'lrck', 'din']},
@@ -388,6 +398,7 @@
     power: {peripheral_power: UNSET},
     usb: {usb_dp: USB_PINS.usb_dp, usb_dm: USB_PINS.usb_dm},
     sd: {sd_cs: UNSET},
+    eth: {eth_cs: UNSET},
     bluetooth: {bluetooth: 'jradio_bt'},
     fm: {fm_tuner: 'rda5807'},
     adc: {adc: 'pcm1808'},
@@ -482,6 +493,8 @@
     if (device === 'spi2') return !isQspi(display);
     if (boardOf(values) === 'jc3248w535' && !boardExpert(values)) {
       if (BOARD_535_I2C_PARTS.includes(device)) return false;
+      // SPI3 is the card's tracks inside: a W5500 needs them freed first.
+      if (device === 'eth') return false;
       // The board's one USB-C, which the expert alone gives to a drive.
       if (device === 'usb') return false;
       // The module's bus only with the module: nothing to choose without it.
@@ -967,12 +980,21 @@
         : ['/* No USB port: USB_DM_GPIO and USB_DP_GPIO would go here. */']),
       '',
       ...(deviceEnabled(values, 'sd')
-        ? ['/* microSD over SPI3. */',
-           ...gpio('SDC_CS_GPIO', 'sd_cs'),
+        ? ['/* microSD over SPI3. */', ...gpio('SDC_CS_GPIO', 'sd_cs')]
+        : ['/* No microSD slot: SDC_CS_GPIO would go here. */']),
+      ...(deviceEnabled(values, 'eth')
+        ? ['/* A W5500 for Ethernet, on the same SPI3. */',
+           ...gpio('ETH_W5500_CS_GPIO', 'eth_cs'),
+           ...(pin('eth_int') === null ? [] : gpio('ETH_W5500_INT_GPIO', 'eth_int')),
+           ...(values.eth_rst === RESET ? ['#define ETH_W5500_RST_TO_EN 1']
+             : pin('eth_rst') === null ? [] : gpio('ETH_W5500_RST_GPIO', 'eth_rst'))]
+        : []),
+      ...(deviceEnabled(values, 'sd') || deviceEnabled(values, 'eth')
+        ? ['/* SPI3, the card\'s bus and the W5500\'s. */',
            ...gpio('SDC_SCK_GPIO', 'spi3_sclk'),
            ...gpio('SDC_MISO_GPIO', 'spi3_miso'),
            ...gpio('SDC_MOSI_GPIO', 'spi3_mosi')]
-        : ['/* No microSD slot: the SDC_* lines would go here. */']),
+        : []),
       '',
       ...(deviceEnabled(values, 'bluetooth')
         ? ['/* The jradio-bt module: commands over UART1, sound over the same I2S. */',
@@ -1109,6 +1131,12 @@
     const sdBus = take('SDC_SPI_PERIPHERAL');
     if (sdBus !== undefined && sdBus !== '3') unknown.push({key: 'SDC_SPI_PERIPHERAL', value: sdBus});
     asPin('sd_cs', 'SDC_CS_GPIO');
+    asPin('eth_cs', 'ETH_W5500_CS_GPIO'); asPin('eth_int', 'ETH_W5500_INT_GPIO');
+    /* Unlike the display's, a reset line left out is none: tied to the
+       module's reset is a line of its own. */
+    const ethTied = take('ETH_W5500_RST_TO_EN');
+    asPin('eth_rst', 'ETH_W5500_RST_GPIO');
+    if (values.eth_rst === RESET) values.eth_rst = ethTied === '1' ? RESET : NONE;
     asPin('spi3_sclk', 'SDC_SCK_GPIO'); asPin('spi3_miso', 'SDC_MISO_GPIO'); asPin('spi3_mosi', 'SDC_MOSI_GPIO');
     take('SDC_HAS_CARD_DETECT');
     const bluetooth = take('BLUETOOTH');

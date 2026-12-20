@@ -74,6 +74,7 @@
 #include "ui_weather_icon_bitmaps.h"
 #include "ui_weather_saver.h"
 #include "ui_theme.h"
+#include "ui_wired_icon.h"
 #include "esp_app_desc.h"
 #include "ota_update.h"
 #include "settings_csv.h"
@@ -436,7 +437,12 @@ typedef struct {
      * shared cache would go stale the moment the screen changed and leave the
      * new strip painted at whatever it was built with. */
     uint32_t bar_colour[UI_WIFI_BARS];
+    /* On the cable the first of the four is the box the wired mark is drawn
+     * in, and the rest hide: no new objects, the pool has no room for them. */
+    bool wired;
 } ui_status_strip_t;
+
+static void ui_status_wired_draw(lv_event_t *event);
 
 static ui_status_strip_t s_source_strip;
 static ui_status_strip_t s_menu_strip;
@@ -1306,6 +1312,7 @@ static void ui_status_strip_create(lv_obj_t *screen, ui_status_strip_t *strip,
         strip->bars[bar] = block;
         strip->bar_colour[bar] = ui_hex(UI_ROLE_BAR_OFF);
     }
+    lv_obj_add_event_cb(strip->bars[0], ui_status_wired_draw, LV_EVENT_DRAW_MAIN_END, strip);
     /* On the clock's line, as the temperature is: a pixel lower, the two
      * figures at that end of the strip did not line up (2026-11-06). */
     strip->rssi = lv_label_create(screen);
@@ -2653,6 +2660,54 @@ static void ui_status_strip_update_sleep(ui_status_strip_t *strip)
     }
 }
 
+/* The four objects at `x`, as bars or, on the cable, the first alone as the
+ * box the wired mark is drawn in. */
+static void ui_status_strip_place_bars(ui_status_strip_t *strip, int32_t x)
+{
+    if (strip->wired) {
+        lv_obj_set_pos(strip->bars[0], x, 6);
+        return;
+    }
+    for (int bar = 0; bar < UI_WIFI_BARS; ++bar) {
+        lv_obj_set_pos(strip->bars[bar], x + bar * 5, 7 + (12 - (3 + bar * 3)));
+    }
+}
+
+static void ui_status_strip_shape_bars(ui_status_strip_t *strip)
+{
+    for (int bar = 0; bar < UI_WIFI_BARS; ++bar) {
+        lv_obj_t *block = strip->bars[bar];
+        if (bar > 0) {
+            if (strip->wired) {
+                lv_obj_add_flag(block, LV_OBJ_FLAG_HIDDEN);
+            } else {
+                lv_obj_clear_flag(block, LV_OBJ_FLAG_HIDDEN);
+            }
+        } else if (strip->wired) {
+            lv_obj_set_size(block, UI_WIRED_ICON_W, UI_WIRED_ICON_H);
+            lv_obj_set_style_bg_opa(block, LV_OPA_TRANSP, 0);
+        } else {
+            lv_obj_set_size(block, 3, 3);
+            lv_obj_set_style_bg_opa(block, LV_OPA_COVER, 0);
+        }
+        // Repainted by the next update, whatever was there.
+        strip->bar_colour[bar] = 0U;
+    }
+}
+
+/* The wired mark in the first bar's box, once LVGL has drawn the box - which
+ * on the cable is see-through. A callback on an object the strip already has,
+ * where three more objects for the mark's parts would cost the pool. */
+static void ui_status_wired_draw(lv_event_t *event)
+{
+    const ui_status_strip_t *strip = lv_event_get_user_data(event);
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (strip == NULL || !strip->wired || layer == NULL) return;
+    lv_area_t box;
+    lv_obj_get_coords(lv_event_get_target_obj(event), &box);
+    ui_wired_icon_draw(layer, &box, lv_color_hex(strip->bar_colour[0]));
+}
+
 static void ui_status_strip_update(ui_status_strip_t *strip,
                                    const player_snapshot_t *snapshot)
 {
@@ -2667,18 +2722,30 @@ static void ui_status_strip_update(ui_status_strip_t *strip,
     ui_status_strip_update_weather(strip);
     ui_status_strip_update_sleep(strip);
 
+    if (snapshot->wired != strip->wired) {
+        strip->wired = snapshot->wired;
+        ui_status_strip_shape_bars(strip);
+        strip->rssi_w = -1;  // placed afresh below
+    }
     const uint8_t bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid,
                                              snapshot->wifi_rssi_dbm);
     for (int bar = 0; bar < UI_WIFI_BARS; ++bar) {
         // Unlit bars stay visible in a dim shade rather than hiding, so the
         // shape reads as a scale at rest instead of a missing icon.
-        const uint32_t colour = bar < (int)bars ? ui_hex(UI_ROLE_SECONDARY) : ui_hex(UI_ROLE_BAR_OFF);
+        const uint32_t colour = strip->wired || bar < (int)bars ? ui_hex(UI_ROLE_SECONDARY)
+                                                                : ui_hex(UI_ROLE_BAR_OFF);
         if (strip->bar_colour[bar] == colour) continue;
         strip->bar_colour[bar] = colour;
-        lv_obj_set_style_bg_color(strip->bars[bar], lv_color_hex(colour), 0);
+        if (strip->wired && bar == 0) {
+            lv_obj_invalidate(strip->bars[bar]);  // the mark takes the colour when drawn
+        } else {
+            lv_obj_set_style_bg_color(strip->bars[bar], lv_color_hex(colour), 0);
+        }
     }
     char rssi_text[8];
-    if (snapshot->wifi_rssi_valid) {
+    if (strip->wired) {
+        rssi_text[0] = '\0';  // a cable has no signal to read
+    } else if (snapshot->wifi_rssi_valid) {
         snprintf(rssi_text, sizeof(rssi_text), "%d", (int)snapshot->wifi_rssi_dbm);
     } else {
         snprintf(rssi_text, sizeof(rssi_text), "--");
@@ -2688,10 +2755,9 @@ static void ui_status_strip_update(ui_status_strip_t *strip,
     lv_text_get_size(&rssi_size, rssi_text, UI_FONT_BODY, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     if (rssi_size.x != strip->rssi_w) {
         strip->rssi_w = rssi_size.x;
-        const int32_t bars_x = TFT_WIDTH - UI_CONTENT_X - rssi_size.x - 23;
-        for (int bar = 0; bar < UI_WIFI_BARS; ++bar) {
-            lv_obj_set_x(strip->bars[bar], bars_x + bar * 5);
-        }
+        // The mark against the margin, where the reading would end.
+        ui_status_strip_place_bars(strip, strip->wired ? TFT_WIDTH - UI_CONTENT_X - UI_WIRED_ICON_W
+                                                       : TFT_WIDTH - UI_CONTENT_X - rssi_size.x - 23);
     }
 }
 
@@ -9783,6 +9849,7 @@ static ui_minimal_status_t ui_minimal_status_now(const player_snapshot_t *snapsh
         .clock = clock_text,
         .temperature = temperature,
         .wifi_bars = ui_status_wifi_bars(snapshot->wifi_rssi_valid, snapshot->wifi_rssi_dbm),
+        .wired = snapshot->wired,
     };
 }
 

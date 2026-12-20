@@ -67,6 +67,8 @@ typedef struct {
     // Empty while there is no weather to show.
     const char *temperature;
     uint8_t wifi_bars;
+    // On the cable: a socket in the bars' place.
+    bool wired;
 } ui_minimal_status_t;
 
 typedef struct {
@@ -77,6 +79,7 @@ typedef struct {
     lv_obj_t *temperature;
     lv_obj_t *clock;
     uint8_t wifi_bars;
+    bool wired;
 } ui_min_status_t;
 
 void ui_min_status_create(ui_min_status_t *status, lv_obj_t *panel);

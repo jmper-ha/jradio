@@ -17,6 +17,7 @@
 #include "bt_link.h"
 #include "board_input.h"
 #include "device_clock.h"
+#include "ethernet.h"
 #include "weather.h"
 #include "improv_serial.h"
 #include "ota_check.h"
@@ -360,6 +361,9 @@ void app_main(void)
         device_clock_init(settings_read ? boot_settings.ntp_server : NULL,
                           settings_read ? boot_settings.timezone : NULL);
     }
+    // After the Wi-Fi, whose start brings up the netif layer and event loop.
+    const esp_err_t wired = ethernet_start();
+    if (wired != ESP_ERR_NOT_SUPPORTED) start_optional("Ethernet", wired);
     /* After the Wi-Fi, which it hands networks to, and after LittleFS is up,
      * which it reads the device's name from. Not before the alarm check's
      * early Wi-Fi either: a board that woke to ring and sleeps again has no

@@ -13,6 +13,7 @@
 #include "sd_protocol_defs.h"
 #include "sdmmc_cmd.h"
 
+#include "board.h"
 #include "board_config.h"
 
 static const char *TAG = "sd";
@@ -217,29 +218,14 @@ esp_err_t sd_storage_init(void)
         return listing;
     }
     (void)file_storage_register_volume(SD_STORAGE_ROOT_PATH, sd_storage_is_mounted);
-    const spi_bus_config_t bus = {
-        .mosi_io_num = board_config_get()->spi3_mosi,
-        .miso_io_num = board_config_get()->spi3_miso,
-        .sclk_io_num = board_config_get()->spi3_sclk,
-        .quadwp_io_num = -1,
-        .quadhd_io_num = -1,
-        // A FAT sector is 512 bytes and the driver reads a few at a time; this
-        // is the ceiling on one DMA transfer, not a buffer that gets allocated.
-        .max_transfer_sz = 4096,
-    };
-    const esp_err_t bus_result = spi_bus_initialize(SD_SPI_HOST, &bus, SPI_DMA_CH_AUTO);
+    // Shared with the W5500 when the board has one.
+    const esp_err_t bus_result = board_spi3_bus_init();
     if (bus_result != ESP_OK) {
         ESP_LOGE(TAG, "SPI bus init failed: %s", esp_err_to_name(bus_result));
         vSemaphoreDelete(s_lock);
         s_lock = NULL;
         return bus_result;
     }
-    /* A card holds MISO high through its own pull-up only while it is selected.
-     * Between transfers the line floats, and a floating input reads back as
-     * random bytes during identification. The internal pull-up is weak (~45 k)
-     * and no substitute for a resistor on the board, but it costs nothing and
-     * makes the difference on wiring that has none. */
-    (void)gpio_set_pull_mode(board_config_get()->spi3_miso, GPIO_PULLUP_ONLY);
     s_bus_ready = true;
 
     /* One probe, then let it go. Nothing needs the card this early, but a line

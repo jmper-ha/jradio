@@ -229,6 +229,26 @@
  * trying to mount. */
 
 /* ======================================================================
+ * Ethernet - a W5500 module on the card's SPI3  (not fitted)
+ * ====================================================================== */
+
+/* A W5500 shares SPI3 with the card - SDC_SCK/MISO/MOSI above are the bus's
+ * pins, and are needed for it even on a board with no card - and has a CS
+ * of its own. The cable gets an address by DHCP beside the Wi-Fi, and the
+ * web interface answers on both. The interrupt is optional (without it the
+ * driver polls the chip every 10 ms), and so is the reset: the module's
+ * own pull-up holds RST high, and the driver resets the chip over SPI.
+ * Power it from a 3V3 that holds under load: the chip takes up to 150 mA
+ * with the link up, and on a board fed from a weak USB port the bench's
+ * 3V3 sagged into brownouts and the chip read as missing. */
+/* #define ETH_W5500_CS_GPIO 14 */
+/* #define ETH_W5500_INT_GPIO 15 */
+/* #define ETH_W5500_RST_GPIO 13 */
+/* Or the W5500's RST on the module's EN, like the display's - no GPIO, and
+ * the chip restarts with the S3 on power-up and on the button:
+ * #define ETH_W5500_RST_TO_EN 1 */
+
+/* ======================================================================
  * FM radio - an RDA5807 tuner on I2C  (not fitted)
  * ====================================================================== */
 

@@ -9,6 +9,7 @@
 #include "player_control_types.h"
 #include "ui_layout.h"
 #include "ui_minimal_parts.h"
+#include "ui_wired_icon.h"
 
 #define UI_MIN_FM_MARKS_MAX 6
 /* How long a new reading of the tuner's marks has to last before it is shown
@@ -245,6 +246,10 @@ static void ui_min_wifi_draw(lv_event_t *event)
     lv_draw_rect_dsc_t bar;
     lv_draw_rect_dsc_init(&bar);
     bar.bg_opa = LV_OPA_COVER;
+    if (status->wired) {
+        ui_wired_icon_draw(layer, &box, lv_color_hex(UI_MIN_COLOR_CAPTION));
+        return;
+    }
     for (int index = 0; index < UI_MIN_WIFI_BARS; ++index) {
         bar.bg_color = lv_color_hex(index < (int)status->wifi_bars ? UI_MIN_COLOR_CAPTION
                                                                      : UI_MIN_COLOR_BAR_OFF);
@@ -414,8 +419,12 @@ void ui_min_status_create(ui_min_status_t *status, lv_obj_t *panel)
 void ui_min_status_update(ui_min_status_t *status, const ui_minimal_status_t *input)
 {
     if (status->left == NULL || input == NULL) return;
-    if (input->wifi_bars != status->wifi_bars) {
+    if (input->wifi_bars != status->wifi_bars || input->wired != status->wired) {
         status->wifi_bars = input->wifi_bars;
+        status->wired = input->wired;
+        // The mark at its own size: the bars' box is shorter than it on some panels.
+        lv_obj_set_size(status->wifi, status->wired ? UI_WIRED_ICON_W : UI_MIN_WIFI_BARS * 5 - 2,
+                        status->wired ? UI_WIRED_ICON_H : UI_MIN_STATUS_H * 3 / 5);
         lv_obj_invalidate(status->wifi);
     }
     const char *temperature = input->temperature != NULL ? input->temperature : "";

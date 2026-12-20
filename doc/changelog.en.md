@@ -22,6 +22,12 @@ New:
 - Minimal on a touch screen: a tap on the source's name opens a row of the
   other sources, a tap on the temperature the weather, a tap on the heart
   Like / Dislike beside it.
+- Ethernet: a W5500 module on SPI3 beside the microSD card - a network
+  cable in place of the Wi-Fi, with an address of its own by DHCP. While the
+  cable is in, the Wi-Fi is off and a network mark stands in place of its
+  bars; pull the cable and the Wi-Fi comes back by itself, with no break in
+  what was playing. Set in the configurator's "Ethernet (W5500)"
+  section - [more](hardware.en.md#ethernet-the-w5500-module).
 
 Fixed:
 - The FM tuner goes back to its station by itself when knocked off it:

@@ -13,6 +13,7 @@
 | Buttons | four tactile: sleep, quick panel, previous, next | no |
 | USB stick | a USB-A socket on the D−/D+ pins | no |
 | microSD | a slot over SPI | no |
+| Ethernet | a W5500 module on SPI3 beside the card - a cable beside the Wi-Fi | no |
 | IR receiver | a three-pin 38 kHz one: TSOP38238, VS1838B, HX1838 | no |
 | Bluetooth | a second ESP32 module (WROOM-32) running [jradio-bt](https://github.com/jmper-ha/jradio-bt) | no |
 | FM tuner | an RDA5807FP (digital sound over I2S) or a module on an RDA5807M (analogue output, or over I2S through a PCM1808 ADC) | no |
@@ -606,6 +607,42 @@ The module's `CTP_RST` goes to 3.3 V. It is the touch chip's active-low reset,
 and the firmware does not drive it. Some modules pull it up on the board and
 work with it left open; on others it floats, the touch chip does not answer,
 and the log says `no FT6336U on SDA … / SCL …`.
+
+## Ethernet: the W5500 module
+
+A network cable beside the Wi-Fi, through a W5500 module (the blue "W5500
+Lite" boards, WIZ850io clones). The cable gets an address of its own by
+DHCP. While the cable has an address the Wi-Fi is off, and the status strip
+shows a network mark in place of the Wi-Fi bars; pull the cable and the
+Wi-Fi comes back and connects by itself, and whatever was playing goes on
+from where it was. The module
+sits on SPI3 with the microSD card - the same SCK, MOSI and MISO - with a CS
+of its own. Without a card the bus is the same, and its pins are named the
+same way.
+
+```c
+#define ETH_W5500_CS_GPIO 14
+#define ETH_W5500_INT_GPIO 15         // INT, optional
+#define ETH_W5500_RST_GPIO 13         // RST, optional
+#define SDC_SCK_GPIO 41               // SPI3: the card's three pins
+#define SDC_MISO_GPIO 40
+#define SDC_MOSI_GPIO 42
+```
+
+In the configurator it is the "Ethernet (W5500)" section. Without INT the
+firmware polls the chip every 10 ms. RST is pulled up on the modules, and
+without it the chip is reset by a command over the bus. It can also go to
+the S3 module's RST (EN), like the display's - "The module's RST" in the
+configurator, `ETH_W5500_RST_TO_EN 1` in `board_options.h`: the chip then
+restarts with the S3 on power-up and on the button, with no GPIO spent.
+
+Power it from a 3.3 V that holds under load: with the link up the chip
+takes up to 150 mA. Better not from the board's 3V3 pin when the board
+itself runs off a weak USB port: on the bench, with 4.4 V at the input, the
+3V3 sagged, the board went into reboots and the chip read as missing
+(`W5500 version mismatched, expected 0x04, got 0x00` in the log). When the
+chip does not answer the firmware starts without the cable, and the card on
+the same bus works as usual.
 
 ## The Guition JC3248W535 board
 

@@ -22,6 +22,13 @@
  * UI raises the backlight when the alarm goes off, or at the first press. */
 esp_err_t board_init(bool flip_vertical, bool flip_horizontal, bool invert_colors, bool dark);
 esp_err_t board_backlight_set(uint8_t percent);
+
+/* The SPI3 bus on the pins the board description gives it, for every device
+ * that shares it - the SD card and the W5500 sit on it with a CS each. The
+ * first caller brings it up and the rest find it ready; it is never freed,
+ * since one device failing to answer is no reason to take it from the
+ * others. ESP_ERR_NOT_SUPPORTED when the description has no SPI3. */
+esp_err_t board_spi3_bus_init(void);
 /* The switch feeding everything outside the module - the panel, the DAC, the
  * card, the Bluetooth module, the USB port - on boards that wire
  * PERIPHERAL_POWER_GPIO; a no-op elsewhere. board_init() turns it on, and

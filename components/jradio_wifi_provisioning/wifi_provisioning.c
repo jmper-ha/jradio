@@ -72,6 +72,14 @@ static bool s_wifi_started;
  * disconnect like any other, and without this the reconnect machinery would
  * answer it by bringing Wi-Fi straight back up. */
 static bool s_stopped;
+/* The cable has an address (ethernet.c), and Wi-Fi is off for as long as it
+ * keeps it: the radio's RAM and air are worth more than a second way out.
+ * Written by the reconnect task only; read by the event handlers, which have
+ * to ignore the disconnect that stopping the radio raises. What the cable asked
+ * for last waits in s_wired_request until the task gets to it. */
+static volatile bool s_wired;
+static bool s_wired_request;
+static char s_wired_ipv4[16];
 static bool s_pending_commit;
 /* The network the current attempt belongs to, by name. */
 static char s_current_ssid[WIFI_SETTINGS_SSID_MAX_LEN + 1U];
@@ -116,6 +124,7 @@ typedef struct {
     enum {
         WIFI_COMMAND_DISCONNECTED = 0,
         WIFI_COMMAND_GOT_IP,
+        WIFI_COMMAND_WIRED,
     } type;
     uint8_t reason;
 } wifi_disconnect_command_t;
@@ -242,6 +251,13 @@ static void status_set_connection(wifi_provisioning_mode_t mode, const char *ssi
     s_status.mode = mode;
     snprintf(s_status.active_ssid, sizeof(s_status.active_ssid), "%s", ssid == NULL ? "" : ssid);
     snprintf(s_status.ipv4, sizeof(s_status.ipv4), "%s", ipv4 == NULL ? "" : ipv4);
+    taskEXIT_CRITICAL(&s_status_lock);
+}
+
+static void status_set_wired(bool wired)
+{
+    taskENTER_CRITICAL(&s_status_lock);
+    s_status.wired = wired;
     taskEXIT_CRITICAL(&s_status_lock);
 }
 
@@ -588,7 +604,9 @@ static bool restore_pending_settings(int32_t error)
  * under the lock. */
 static bool wifi_rejoin_due(void)
 {
-    if (s_stopped || wifi_provisioning_status().mode != WIFI_PROVISIONING_AP_SETUP) return false;
+    if (s_stopped || s_wired || wifi_provisioning_status().mode != WIFI_PROVISIONING_AP_SETUP) {
+        return false;
+    }
     const TickType_t now = xTaskGetTickCount();
     if (now - s_rejoin_checked_tick < pdMS_TO_TICKS(WIFI_REJOIN_INTERVAL_MS)) return false;
     s_rejoin_checked_tick = now;
@@ -641,6 +659,44 @@ static bool wifi_rejoin_due(void)
     return found;
 }
 
+/* The cable's latest word, acted on in the reconnect task so the radio is
+ * stopped and started by the one task that otherwise drives it. */
+static void wifi_apply_wired(void)
+{
+    char ipv4[sizeof(s_wired_ipv4)];
+    taskENTER_CRITICAL(&s_status_lock);
+    const bool request = s_wired_request;
+    memcpy(ipv4, s_wired_ipv4, sizeof(ipv4));
+    taskEXIT_CRITICAL(&s_status_lock);
+    if (s_stopped) return;
+    if (request) {
+        const bool was = s_wired;
+        s_wired = true;
+        // Online, at the cable's address: what everything that asks wants.
+        status_set_connection(WIFI_PROVISIONING_STA_CONNECTED, "", ipv4);
+        status_set_wired(true);
+        if (was) return;
+        /* A network being saved cannot earn its address with the radio off;
+         * it goes back, as it would after failing. */
+        if (restore_pending_settings(ESP_ERR_INVALID_STATE)) {
+            ESP_LOGW(TAG, "pending Wi-Fi settings dropped: the cable took over");
+        }
+        const esp_err_t err = wifi_stop_if_running();
+        ESP_LOGI(TAG, "cable up at %s; Wi-Fi off%s", ipv4, err == ESP_OK ? "" : " failed");
+        return;
+    }
+    if (!s_wired) return;
+    s_wired = false;
+    status_set_wired(false);
+    status_set_connection(WIFI_PROVISIONING_STA_CONNECTING, "", "");
+    taskENTER_CRITICAL(&s_settings_lock);
+    s_current_ssid[0] = '\0';
+    s_retry_count = 0;
+    taskEXIT_CRITICAL(&s_settings_lock);
+    const esp_err_t err = wifi_restart_from_top();
+    ESP_LOGI(TAG, "cable gone; Wi-Fi back%s", err == ESP_OK ? "" : " failed");
+}
+
 static void wifi_reconnect_task(void *arg)
 {
     (void)arg;
@@ -661,6 +717,10 @@ static void wifi_reconnect_task(void *arg)
             }
             command.type = WIFI_COMMAND_DISCONNECTED;
             command.reason = pending_reason;
+        }
+        if (command.type == WIFI_COMMAND_WIRED) {
+            wifi_apply_wired();
+            continue;
         }
         if (command.type == WIFI_COMMAND_GOT_IP) {
             wifi_settings_t committed = {0};
@@ -699,7 +759,7 @@ static void wifi_reconnect_task(void *arg)
             continue;
         }
         const wifi_provisioning_status_t status = wifi_provisioning_status();
-        if (s_stopped || !wifi_provisioning_should_reconnect(status.mode)) {
+        if (s_stopped || s_wired || !wifi_provisioning_should_reconnect(status.mode)) {
             continue;
         }
 
@@ -793,7 +853,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
              MAC2STR(disconnected->bssid), (unsigned)disconnected->reason,
              (int)disconnected->rssi);
     const wifi_provisioning_status_t status = wifi_provisioning_status();
-    if (s_stopped || !wifi_provisioning_should_reconnect(status.mode) ||
+    if (s_stopped || s_wired || !wifi_provisioning_should_reconnect(status.mode) ||
         s_reconnect_queue == NULL) {
         return;
     }
@@ -829,7 +889,7 @@ static void ip_event_handler(void *arg, esp_event_base_t event_base, int32_t eve
                              void *event_data)
 {
     (void)arg;
-    if (event_base != IP_EVENT || event_id != IP_EVENT_STA_GOT_IP || !s_started) {
+    if (event_base != IP_EVENT || event_id != IP_EVENT_STA_GOT_IP || !s_started || s_wired) {
         return;
     }
     const ip_event_got_ip_t *got_ip = event_data;
@@ -965,7 +1025,9 @@ bool wifi_provisioning_get_rssi(int8_t *rssi)
      * and the driver answers every such question with "Haven't to connect to a
      * suitable AP now!". This is asked once a second, which filled the log with
      * one warning a second for as long as the device had no network. */
-    if (wifi_provisioning_status().mode != WIFI_PROVISIONING_STA_CONNECTED) {
+    const wifi_provisioning_status_t status = wifi_provisioning_status();
+    // On the cable the radio is off and has no signal to report.
+    if (status.mode != WIFI_PROVISIONING_STA_CONNECTED || status.wired) {
         return false;
     }
     wifi_ap_record_t ap_info = {0};
@@ -1034,6 +1096,23 @@ esp_err_t wifi_provisioning_save_network(const char *ssid, const char *password)
         secure_zero(&updated, sizeof(updated));
         status_set_save(false, ESP_ERR_NO_MEM);
         return ESP_ERR_NO_MEM;
+    }
+    /* On the cable the radio stays off, so there is no join to prove the
+     * password by: the network is written as it is, and tried when the cable
+     * goes. */
+    if (s_wired) {
+        const esp_err_t err = wifi_settings_save_atomic(&updated);
+        taskENTER_CRITICAL(&s_settings_lock);
+        if (err == ESP_OK) {
+            s_committed_settings = updated;
+        } else {
+            s_settings = s_committed_settings;
+        }
+        s_pending_commit = false;
+        taskEXIT_CRITICAL(&s_settings_lock);
+        status_set_save(false, err == ESP_OK ? 0 : (int32_t)err);
+        secure_zero(&updated, sizeof(updated));
+        return err;
     }
     status_set_save(true, 0);
 
@@ -1138,6 +1217,20 @@ esp_err_t wifi_provisioning_stop(void)
     const esp_err_t err = wifi_stop_if_running();
     if (err == ESP_OK) ESP_LOGI(TAG, "Wi-Fi stopped");
     return err;
+}
+
+void wifi_provisioning_set_wired(const char *ipv4)
+{
+    char copy[sizeof(s_wired_ipv4)] = {0};
+    if (ipv4 != NULL) memcpy(copy, ipv4, strnlen(ipv4, sizeof(copy) - 1U));
+    taskENTER_CRITICAL(&s_status_lock);
+    s_wired_request = copy[0] != '\0';
+    memcpy(s_wired_ipv4, copy, sizeof(copy));
+    taskEXIT_CRITICAL(&s_status_lock);
+    const wifi_disconnect_command_t command = {.type = WIFI_COMMAND_WIRED};
+    if (s_reconnect_queue == NULL || xQueueSend(s_reconnect_queue, &command, 0) != pdPASS) {
+        ESP_LOGE(TAG, "the cable's change was not queued");
+    }
 }
 
 esp_err_t wifi_provisioning_prioritize_network(const char *ssid)

@@ -2021,12 +2021,20 @@ static bool radio_reopen_wait(const radio_reopen_t *job, uint32_t delay_ms)
     }
 }
 
+static bool radio_netif_up(const char *key)
+{
+    esp_netif_t *netif = esp_netif_get_handle_from_ifkey(key);
+    esp_netif_ip_info_t ip;
+    return netif != NULL && esp_netif_is_netif_up(netif) &&
+           esp_netif_get_ip_info(netif, &ip) == ESP_OK && ip.ip.addr != 0U;
+}
+
+/* The Wi-Fi or the cable, whichever has an address: on the cable Wi-Fi is
+ * off, and a track cut by the switch to it waited for the Wi-Fi for ever
+ * (bench, 2026-12-20). */
 static bool radio_network_up(void)
 {
-    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-    esp_netif_ip_info_t ip;
-    return sta != NULL && esp_netif_is_netif_up(sta) &&
-           esp_netif_get_ip_info(sta, &ip) == ESP_OK && ip.ip.addr != 0U;
+    return radio_netif_up("WIFI_STA_DEF") || radio_netif_up("ETH_DEF");
 }
 
 /* A track is not given up on while there is no network to fetch it over. Its

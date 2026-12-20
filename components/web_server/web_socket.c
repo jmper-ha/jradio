@@ -202,6 +202,8 @@ static void write_player(web_json_writer_t *writer,
      * the radio and the rotor can be started at all - belongs to the player. */
     web_json_literal(writer, ",\"wifi_connected\":");
     web_json_literal(writer, player->wifi_connected ? "true" : "false");
+    // Only while it is so, like the signal.
+    if (player->wired) web_json_literal(writer, ",\"wired\":true");
     /* Only for a source that has a library to be in, the way the signal is
      * only sent when there is one. A field always present would make the web
      * UI draw an empty heart on a radio station, offering a button that would
@@ -300,6 +302,8 @@ static void write_wifi(web_json_writer_t *writer,
     web_json_string(writer, wifi->host);
     web_json_literal(writer, ",\"save_pending\":");
     web_json_literal(writer, wifi->save_pending ? "true" : "false");
+    web_json_literal(writer, ",\"wired\":");
+    web_json_literal(writer, wifi->wired ? "true" : "false");
     web_json_literal(writer, ",\"last_error\":");
     web_json_format(writer, "%ld", (long)wifi->last_error);
     /* Objects rather than bare names: the order is the priority the device
@@ -435,7 +439,7 @@ static bool wifi_state_equal(const web_socket_wifi_state_t *left,
     }
     if (left == NULL || right == NULL || left->mode != right->mode ||
         left->last_error != right->last_error ||
-        left->save_pending != right->save_pending ||
+        left->save_pending != right->save_pending || left->wired != right->wired ||
         left->saved_count != right->saved_count ||
         strcmp(left->active_ssid, right->active_ssid) != 0 ||
         strcmp(left->ipv4, right->ipv4) != 0 || strcmp(left->host, right->host) != 0) {
@@ -583,6 +587,7 @@ static void capture_wifi_state(web_socket_wifi_state_t *output)
     output->mode = status.mode;
     output->last_error = status.last_error;
     output->save_pending = status.save_pending;
+    output->wired = status.wired;
     snprintf(output->active_ssid, sizeof(output->active_ssid), "%s",
              status.active_ssid);
     snprintf(output->ipv4, sizeof(output->ipv4), "%s", status.ipv4);

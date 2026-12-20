@@ -84,7 +84,7 @@ uint32_t web_view_snapshot_changes(const player_snapshot_t *previous,
         previous->bitrate_kbps != current->bitrate_kbps ||
         previous->sample_rate_hz != current->sample_rate_hz ||
         previous->wifi_rssi_valid != current->wifi_rssi_valid ||
-        previous->wifi_rssi_dbm != current->wifi_rssi_dbm ||
+        previous->wifi_rssi_dbm != current->wifi_rssi_dbm || previous->wired != current->wired ||
         previous->track_likeable != current->track_likeable ||
         previous->track_liked != current->track_liked ||
         previous->track_disliked != current->track_disliked ||

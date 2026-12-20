@@ -197,3 +197,8 @@ CONFIG_MBEDTLS_HARDWARE_AES=y
 # over the network from an older one has no rollback until its next cable
 # flash.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# The W5500 driver. Whether a board has one is board.csv's to say at boot
+# (eth_cs), so every build carries it: 19 KB of flash and 34 bytes of RAM
+# (2026-12-19), the rest only once a chip is named.
+CONFIG_ETH_SPI_ETHERNET_W5500=y

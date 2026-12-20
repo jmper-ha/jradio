@@ -44,7 +44,7 @@ or from a browser - a phone or a computer on the same network.
 | Display | over SPI: ILI9341 or ST7789 320×240, ILI9488 or ST7796S 480×320 - landscape or portrait; ST7789 320×170 (the 1.9" module); NV3007 428×142 (the bar module) |
 | Audio | PCM5102 DAC over I2S, line out, 16-bit stereo, an ES9038Q2M decoder board, or an SSM3582 amplifier for speakers; optional digital S/PDIF out (coaxial or optical) and control of an amplifier's MUTE |
 | Media | a USB stick (USB Host) and microSD; FAT16/FAT32 |
-| Network | 2.4 GHz Wi-Fi, up to five saved networks |
+| Network | 2.4 GHz Wi-Fi, up to five saved networks; optionally a cable through a W5500 module |
 | Controls | an encoder with a button, four buttons, an IR remote (any, learned) |
 | FM tuner | optional: an RDA5807FP with its sound over I2S, or an RDA5807M - analog out or through a PCM1808 ADC |
 | Bluetooth | through the [jradio-bt](https://github.com/jmper-ha/jradio-bt) module on a second ESP32 |

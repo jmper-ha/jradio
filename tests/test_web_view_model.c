@@ -68,6 +68,10 @@ static void test_snapshot_changes_are_grouped_by_section(void)
     right.sample_rate_hz = 48000U;
     assert(web_view_snapshot_changes(&left, &right) == WEB_VIEW_SECTION_PLAYER);
     right = left;
+    // The cable taking over: the page swaps the signal for "Кабель".
+    right.wired = true;
+    assert(web_view_snapshot_changes(&left, &right) == WEB_VIEW_SECTION_PLAYER);
+    right = left;
     /* Nothing else moves when a track's tags land - they are read after it is
      * already playing - so without this the page would go on showing the file
      * name until the track ended. */

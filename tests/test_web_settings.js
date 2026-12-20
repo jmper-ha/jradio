@@ -538,6 +538,15 @@ sendEvent(first, snapshot(99, {
   save_pending: false, last_error: 0, saved: []},
 ));
 assert.equal(elements['#wifi-active'].textContent, 'other');
+// On the cable: Wi-Fi is off and the page says so rather than naming a network.
+sendEvent(second, {
+  type: 'wifi.update', revision: 4,
+  wifi: {mode: 'sta_connected', active_ssid: '', ip: '192.168.1.163', wired: true,
+    save_pending: false, last_error: 0, saved: [{ssid: 'home', blocked: false}]},
+});
+assert.equal(elements['#wifi-active'].textContent, 'Кабель (Ethernet)');
+assert.equal(elements['#wifi-status'].textContent, 'Подключено кабелем, Wi-Fi выключен');
+assert.equal(elements['#wifi-ip'].textContent, '192.168.1.163');
 
 // Yandex Music: REST, so everything below settles on microtasks rather than
 // on socket frames. The synchronous assertions above all ran before the very

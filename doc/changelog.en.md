@@ -6,7 +6,7 @@ What each version added and fixed, briefly. The firmware files are in the
 [releases](https://github.com/jmper-ha/jradio/releases); the step-by-step
 detail is in the commit history.
 
-## v1.18.0 — not released yet
+## v1.18.0 — 20 December 2026
 
 New:
 - The Minimal style - a second look for every screen: a black ground, grey

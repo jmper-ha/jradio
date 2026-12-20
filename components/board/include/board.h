@@ -110,6 +110,10 @@ esp_err_t board_audio_capture_read(void *pcm, size_t length, size_t *read, uint3
  * elsewhere. The stream keeps going either way - only the analogue output
  * is silenced, which is what a Bluetooth speaker taking the sound wants. */
 void board_audio_set_dac_muted(bool muted);
+/* A phone's pause in the Bluetooth sink: the module's bus, or the S3's pipe
+ * from it, stays up across it, so only this tells the amplifier's MUTE line
+ * there is nothing to play (forum, 2026-12-20). */
+void board_audio_set_source_paused(bool paused);
 /* The sound on the S/PDIF output instead of the DAC, on a board that wires
  * one (board_has_spdif()); switched over while playing. The DAC keeps it
  * while the input is in use and while a Bluetooth speaker has the sound. */

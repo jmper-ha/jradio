@@ -1110,6 +1110,7 @@ static esp_err_t board_audio_create_channel(uint32_t sample_rate)
  * s_audio_enabled that decide it - see board_amplifier_should_play(). */
 static bool s_amp_playing;
 static bool s_bus_released;
+static bool s_source_paused;
 
 /* Writes the pin, or does nothing at all on a board with no such pin. Every
  * caller is one of the three inputs changing, so this is where the rule is
@@ -1141,7 +1142,8 @@ static bool board_dac_silenced(void)
 static void board_amp_apply(void)
 {
     board_amp_drive(
-        board_amplifier_should_play(s_audio_enabled, s_bus_released, board_dac_silenced()));
+        board_amplifier_should_play(s_audio_enabled, s_bus_released, board_dac_silenced(),
+                                    s_source_paused));
 }
 
 static void board_dac_mute_apply(void)
@@ -2058,6 +2060,15 @@ void board_audio_set_spdif(bool enabled)
 bool board_audio_spdif_active(void)
 {
     return s_spdif_on;
+}
+
+void board_audio_set_source_paused(bool paused)
+{
+    if (s_audio_mutex == NULL) return;
+    xSemaphoreTake(s_audio_mutex, portMAX_DELAY);
+    s_source_paused = paused;
+    board_amp_apply();
+    xSemaphoreGive(s_audio_mutex);
 }
 
 void board_audio_set_dac_muted(bool muted)

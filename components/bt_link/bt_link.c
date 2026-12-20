@@ -135,6 +135,17 @@ static void bt_link_tell_bus(jbt_mode_t mode)
     (void)bt_link_send(JBT_MSG_BUS, 0U, payload, sizeof(payload));
 }
 
+/* The amplifier muted while a phone in the sink is paused. PAUSED only, not
+ * STOPPED: a phone that never says it is playing would otherwise play into a
+ * muted amplifier, and that is silent where this is merely a hiss. */
+static void bt_link_apply_pause(void)
+{
+    xSemaphoreTake(s_state_lock, portMAX_DELAY);
+    const bool paused = s_wanted_mode == JBT_MODE_SINK && s_state.status.play == JBT_PLAY_PAUSED;
+    xSemaphoreGive(s_state_lock);
+    board_audio_set_source_paused(paused);
+}
+
 static esp_err_t bt_link_ask_mode(jbt_mode_t mode)
 {
     bt_link_tell_bus(mode);
@@ -317,6 +328,7 @@ static void bt_link_on_frame(const jbt_frame_t *frame)
         s_cover_asked_us = 0;
     }
     if (changed & BT_LINK_CHANGED_PLAY) {
+        bt_link_apply_pause();
         /* Stopped - the phone's player closed - takes the picture down;
          * playing again fetches it back (see the model). */
         if (s_state.status.play == JBT_PLAY_STOPPED) {
@@ -785,6 +797,7 @@ bool bt_link_output_needs_new_module(void)
 esp_err_t bt_link_set_mode(jbt_mode_t mode, uint32_t timeout_ms)
 {
     s_wanted_mode = (uint8_t)mode;
+    bt_link_apply_pause();
     if (!s_alive) return ESP_ERR_INVALID_STATE;
     /* A stale ack from an earlier, abandoned wait must not satisfy this one. */
     (void)xSemaphoreTake(s_mode_ack, 0);
@@ -803,6 +816,7 @@ esp_err_t bt_link_set_mode(jbt_mode_t mode, uint32_t timeout_ms)
     if (!acked) {
         ESP_LOGW(TAG, "no MODE_ACK for mode %d in %u ms", (int)mode, (unsigned)timeout_ms);
         s_wanted_mode = JBT_MODE_OFF;
+        bt_link_apply_pause();
         return ESP_ERR_TIMEOUT;
     }
     bt_link_state_t state;
@@ -811,6 +825,7 @@ esp_err_t bt_link_set_mode(jbt_mode_t mode, uint32_t timeout_ms)
         ESP_LOGW(TAG, "mode %d refused: now %u, result %u", (int)mode, state.acked_mode,
                  state.acked_result);
         s_wanted_mode = JBT_MODE_OFF;
+        bt_link_apply_pause();
         return ESP_FAIL;
     }
     return ESP_OK;

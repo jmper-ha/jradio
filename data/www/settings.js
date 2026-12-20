@@ -269,6 +269,7 @@
       ip: safeString(wifi.ip),
       host: safeString(wifi.host),
       save_pending: wifi.save_pending === true,
+      wired: wifi.wired === true,
       last_error: Number.isSafeInteger(wifi.last_error) ? wifi.last_error : 0,
       // The order is the order the device tries them in, so it is never sorted
       // here: the first row is the one that gets the first attempt.
@@ -781,7 +782,7 @@
     const wifi = normalizeWifi(value);
     lastWifi = wifi;
     const editDone = editSatisfied(wifi);
-    wifiActive.textContent = wifi.active_ssid || '—';
+    wifiActive.textContent = wifi.wired ? t('wifi.wired_active') : wifi.active_ssid || '—';
     wifiIp.textContent = wifi.ip || '—';
     // Answered over mDNS only once the station is on the network.
     wifiHost.textContent = wifi.ip && wifi.host ? `${wifi.host}.local` : '—';
@@ -801,7 +802,8 @@
         wifiStatus.textContent = failureText(wifi.last_error);
         wifiStatus.classList.add('is-error');
       } else {
-        wifiStatus.textContent = wifi.mode === 'sta_connected' ? t('wifi.connected') : t('wifi.setup_ready');
+        wifiStatus.textContent = wifi.wired ? t('wifi.wired')
+          : wifi.mode === 'sta_connected' ? t('wifi.connected') : t('wifi.setup_ready');
         wifiStatus.classList.remove('is-error', 'is-success');
       }
       submitButton.disabled = !connected || saveInFlight;
@@ -820,6 +822,12 @@
     }
     if (!expectedSsid) {
       finishSave(wifi.mode === 'sta_connected' ? t('common.saved') : t('wifi.setup_ready'));
+      return;
+    }
+    /* On the cable the radio stays off: the network is written without a
+       join to prove it, and tried when the cable goes. */
+    if (saveAccepted && wifi.wired && wifi.saved.some((network) => network.ssid === expectedSsid)) {
+      finishSave(t('wifi.saved_wired'));
       return;
     }
     if (saveAccepted && wifi.mode === 'sta_connected' &&

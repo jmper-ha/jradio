@@ -198,6 +198,7 @@ CONFIG_MBEDTLS_HARDWARE_AES=y
 # flash.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
-# The W5500 driver, for boards that declare one (ETH_W5500_CS_GPIO). Without
-# a W5500 in board_options.h nothing calls it and the linker drops it.
+# The W5500 driver. Whether a board has one is board.csv's to say at boot
+# (eth_cs), so every build carries it: 19 KB of flash and 34 bytes of RAM
+# (2026-12-19), the rest only once a chip is named.
 CONFIG_ETH_SPI_ETHERNET_W5500=y

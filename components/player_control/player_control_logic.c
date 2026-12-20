@@ -92,7 +92,7 @@ bool player_snapshot_equal(const player_snapshot_t *left,
            left->bitrate_kbps == right->bitrate_kbps &&
            left->sample_rate_hz == right->sample_rate_hz &&
            left->wifi_rssi_valid == right->wifi_rssi_valid &&
-           left->wifi_rssi_dbm == right->wifi_rssi_dbm &&
+           left->wifi_rssi_dbm == right->wifi_rssi_dbm && left->wired == right->wired &&
            left->track_likeable == right->track_likeable &&
            left->track_liked == right->track_liked &&
            left->track_disliked == right->track_disliked &&

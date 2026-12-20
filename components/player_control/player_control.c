@@ -2794,8 +2794,10 @@ void player_control_get_snapshot(player_snapshot_t *snapshot)
         atomic_load_explicit(&s_rssi_valid, memory_order_acquire);
     snapshot->wifi_rssi_dbm =
         (int8_t)atomic_load_explicit(&s_rssi_dbm, memory_order_relaxed);
-    const wifi_provisioning_mode_t wifi_mode = wifi_provisioning_status().mode;
+    const wifi_provisioning_status_t wifi = wifi_provisioning_status();
+    const wifi_provisioning_mode_t wifi_mode = wifi.mode;
     snapshot->wifi_connected = wifi_mode == WIFI_PROVISIONING_STA_CONNECTED;
+    snapshot->wired = wifi.wired;
     snapshot->wifi_setup_ap = wifi_mode == WIFI_PROVISIONING_AP_SETUP;
 
     player_note_nothing_started(snapshot);

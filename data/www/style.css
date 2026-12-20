@@ -2298,6 +2298,7 @@ a.secondary-button { text-decoration: none; color: inherit; }
 .hw-dev-power { --dev: #ffd166; }
 .hw-dev-usb { --dev: #2ec4b6; }
 .hw-dev-sd { --dev: #9bd53a; }
+.hw-dev-eth { --dev: #a0c4ff; }
 .hw-dev-bluetooth { --dev: #3d9bff; }
 .hw-dev-ir { --dev: #ff5d8f; }
 .hw-dev-spi2 { --dev: #ff9f43; }

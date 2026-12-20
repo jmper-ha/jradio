@@ -110,13 +110,22 @@ typedef struct {
     int8_t usb_dp;
     int8_t usb_dm;
     int8_t sd_cs;
+    /* A W5500 Ethernet chip on the card's SPI3, with a CS of its own. The
+     * interrupt and the reset lines are optional: without the interrupt the
+     * driver polls the chip, without the reset it resets it over SPI. The
+     * reset may be tied to the module's own, BOARD_PIN_RESET, like the
+     * display's: the chip then restarts with the S3 on power-up and on the
+     * button. */
+    int8_t eth_cs;
+    int8_t eth_int;
+    int8_t eth_rst;
 
     uint8_t yandex_music;
     uint8_t dlna;
 
     /* Which bus each device names. Each has one possible value today and is
      * kept only so a file naming another is refused rather than obeyed:
-     * tft_spi 2, sd_spi 3, dac_i2s 0, bt_uart 1, bt_i2s 0, fm_i2c 0, adc_i2s 0,
+     * tft_spi 2, sd_spi 3, eth_spi 3, dac_i2s 0, bt_uart 1, bt_i2s 0, fm_i2c 0, adc_i2s 0,
      * rtc_i2c 0 - the clock shares I2C0 with the tuner, and touch_i2c 0 - so
      * does the touch panel.
      * The tuner's sound is the one a device may go without: fm_i2s is 0 when
@@ -125,6 +134,7 @@ typedef struct {
      * instead: `adc` is AUDIO_ADC_PCM1808 when one is wired to I2S0's input
      * line, and then the data comes from it, not from the tuner. Never both. */
     uint8_t sd_spi;
+    uint8_t eth_spi;
     uint8_t dac_i2s;
     uint8_t bt_uart;
     uint8_t bt_i2s;
@@ -298,6 +308,7 @@ board_config_source_t board_config_source(void);
  * the page offer it. */
 bool board_has_usb(void);
 bool board_has_sd_card(void);
+bool board_has_ethernet(void);
 bool board_has_ir(void);
 bool board_has_spdif(void);
 // A DAC or the SSM3582 on I2S0; without one the sound is S/PDIF's alone.

@@ -101,6 +101,9 @@ def choice(macros, name, prefix, names):
 def board_csv(macros):
     defined = lambda name: name in macros  # noqa: E731
     sd = defined("SDC_CS_GPIO")
+    eth = defined("ETH_W5500_CS_GPIO")
+    # The card's bus pins are the W5500's too.
+    spi3 = sd or eth
     usb = defined("USB_DP_GPIO") and defined("USB_DM_GPIO")
     bt = value(macros, "BLUETOOTH") == value(macros, "BLUETOOTH_JRADIO_BT") and defined("BLUETOOTH")
     fm = defined("FM_TUNER") and value(macros, "FM_TUNER") == value(macros, "FM_TUNER_RDA5807")
@@ -132,9 +135,9 @@ def board_csv(macros):
         ("display", choice(macros, "DISPLAY", "DISPLAY_", DISPLAYS)),
         ("spi2_sclk", "12"),
         ("spi2_mosi", "11"),
-        ("spi3_sclk", pin(macros, "SDC_SCK_GPIO") if sd else "none"),
-        ("spi3_mosi", pin(macros, "SDC_MOSI_GPIO") if sd else "none"),
-        ("spi3_miso", pin(macros, "SDC_MISO_GPIO") if sd else "none"),
+        ("spi3_sclk", pin(macros, "SDC_SCK_GPIO") if spi3 else "none"),
+        ("spi3_mosi", pin(macros, "SDC_MOSI_GPIO") if spi3 else "none"),
+        ("spi3_miso", pin(macros, "SDC_MISO_GPIO") if spi3 else "none"),
         ("i2s0_bclk", pin(macros, "I2S_BCLK_GPIO")),
         ("i2s0_lrck", pin(macros, "I2S_LRCK_GPIO")),
         ("i2s0_dout", pin(macros, "I2S_DOUT_GPIO")),
@@ -178,6 +181,11 @@ def board_csv(macros):
         ("usb_dm", pin(macros, "USB_DM_GPIO") if usb else "none"),
         ("sd_spi", "3"),
         ("sd_cs", pin(macros, "SDC_CS_GPIO") if sd else "none"),
+        ("eth_spi", "3"),
+        ("eth_cs", pin(macros, "ETH_W5500_CS_GPIO") if eth else "none"),
+        ("eth_int", pin(macros, "ETH_W5500_INT_GPIO") if eth else "none"),
+        ("eth_rst", pin(macros, "ETH_W5500_RST_GPIO") if eth and defined("ETH_W5500_RST_GPIO")
+         else "rst" if eth and value(macros, "ETH_W5500_RST_TO_EN") else "none"),
         ("bluetooth", "jradio_bt" if bt else "none"),
         ("bt_uart", "1"),
         ("bt_i2s", "0"),

@@ -36,6 +36,7 @@ typedef enum {
     DEV_POWER,
     DEV_USB,
     DEV_SD,
+    DEV_ETH,
     DEV_BLUETOOTH,
     DEV_FM,
     DEV_ADC,
@@ -144,6 +145,10 @@ static const field_t k_fields[] = {
     {"usb_dm", KIND_FIXED_PIN, DEV_USB, AT(usb_dm), false, NULL, {{NULL, 0}}},
     {"sd_spi", KIND_CHOICE, DEV_SD, AT(sd_spi), false, NULL, {{"3", 3}, {NULL, 0}}},
     {"sd_cs", KIND_OPT_PIN, DEV_SD, AT(sd_cs), false, NULL, {{NULL, 0}}},
+    {"eth_spi", KIND_CHOICE, DEV_ETH, AT(eth_spi), false, NULL, {{"3", 3}, {NULL, 0}}},
+    {"eth_cs", KIND_OPT_PIN, DEV_ETH, AT(eth_cs), false, NULL, {{NULL, 0}}},
+    {"eth_int", KIND_OPT_PIN, DEV_ETH, AT(eth_int), false, NULL, {{NULL, 0}}},
+    {"eth_rst", KIND_OPT_PIN, DEV_ETH, AT(eth_rst), true, NULL, {{NULL, 0}}},
     {"bluetooth", KIND_CHOICE, DEV_BLUETOOTH, AT(bluetooth), false, NULL,
      {{"none", BLUETOOTH_NONE}, {"jradio_bt", BLUETOOTH_JRADIO_BT}, {NULL, 0}}},
     {"bt_uart", KIND_CHOICE, DEV_BLUETOOTH, AT(bt_uart), false, NULL, {{"1", 1}, {NULL, 0}}},
@@ -239,6 +244,7 @@ void board_config_clear(board_config_t *config)
     config->adc = AUDIO_ADC_NONE;
     config->adc_i2s = 0U;
     config->sd_spi = 3U;
+    config->eth_spi = 3U;
     config->dac_i2s = 0U;
     config->dac_i2c = 0U;
     config->dac_address = 0x10U;
@@ -393,6 +399,7 @@ static bool device_enabled(const board_config_t *config, device_t device)
     case DEV_POWER: return config->peripheral_power != BOARD_PIN_NONE;
     case DEV_USB: return config->usb_dp != BOARD_PIN_NONE;
     case DEV_SD: return config->sd_cs != BOARD_PIN_NONE;
+    case DEV_ETH: return config->eth_cs != BOARD_PIN_NONE;
     case DEV_BLUETOOTH: return config->bluetooth != BLUETOOTH_NONE;
     case DEV_FM: return config->fm_tuner != FM_TUNER_NONE;
     case DEV_ADC: return config->adc != AUDIO_ADC_NONE;
@@ -414,7 +421,9 @@ static bool bus_used(const board_config_t *config, device_t bus)
     const bool bt = device_enabled(config, DEV_BLUETOOTH);
     switch (bus) {
     case DEV_SPI2: return true;  // the display's, and the display is always there
-    case DEV_SPI3: return device_enabled(config, DEV_SD) && config->sd_spi == 3U;
+    case DEV_SPI3:
+        return (device_enabled(config, DEV_SD) && config->sd_spi == 3U) ||
+               (device_enabled(config, DEV_ETH) && config->eth_spi == 3U);
     case DEV_I2S0:
         return (config->dac != DAC_NONE && config->dac_i2s == 0U) ||
                (bt && config->bt_i2s == 0U) ||
@@ -513,6 +522,7 @@ static const char *device_name(device_t device)
     switch (device) {
     case DEV_TFT: return "tft";
     case DEV_SD: return "sd";
+    case DEV_ETH: return "eth";
     case DEV_DAC: return "dac";
     case DEV_BLUETOOTH: return "bluetooth";
     case DEV_FM: return "fm";
@@ -608,6 +618,9 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
     (void)k_spi2;  // SPI2's pins are fixed and always there
     if (device_enabled(config, DEV_SD) && config->sd_spi == 3U) {
         check_bus(config, report, DEV_SD, k_spi3, 3U);
+    }
+    if (device_enabled(config, DEV_ETH) && config->eth_spi == 3U) {
+        check_bus(config, report, DEV_ETH, k_spi3, 3U);
     }
     if (config->dac != DAC_NONE && config->dac_i2s == 0U) {
         check_bus(config, report, DEV_DAC, k_i2s0, 3U);

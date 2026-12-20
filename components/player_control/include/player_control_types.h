@@ -212,6 +212,10 @@ typedef struct {
      * two states want opposite things on screen. What needs the network - the
      * radio, the rotor - reads this. */
     bool wifi_connected;
+    /* That network is the cable: Wi-Fi is off, and the strip shows a socket
+     * where the bars were. wifi_connected stays true with it, since what it
+     * guards needs a network, not Wi-Fi. */
+    bool wired;
     /* The device has given up and is running its own setup access point. Not
      * the same as "not connected": between the two sits a retry that usually
      * succeeds within seconds, and treating that as a lost network would throw

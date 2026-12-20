@@ -195,6 +195,7 @@
       // What needs a network: with none, the two sources that stream from the
       // internet are shown but cannot be started, as on the device itself.
       wifi_connected: player.wifi_connected === true,
+      wired: player.wired === true,
     };
     if (Number.isInteger(player.wifi_rssi_dbm)) {
       normalized.wifi_rssi_dbm = player.wifi_rssi_dbm;
@@ -1124,7 +1125,8 @@
     if (bitrate > 0) metadata.push(`${bitrate} ${t('unit.kbps')}`);
     const sampleRate = safeInteger(player.sample_rate_hz);
     if (sampleRate > 0) metadata.push(`${sampleRate} ${t('unit.hz')}`);
-    if (Number.isInteger(player.wifi_rssi_dbm)) metadata.push(`Wi-Fi ${player.wifi_rssi_dbm} ${t('unit.dbm')}`);
+    if (player.wired) metadata.push(t('player.wired'));
+    else if (Number.isInteger(player.wifi_rssi_dbm)) metadata.push(`Wi-Fi ${player.wifi_rssi_dbm} ${t('unit.dbm')}`);
     streamMeta.textContent = metadata.length > 0
       ? metadata.join(' · ')
       : t('player.no_stream_info');

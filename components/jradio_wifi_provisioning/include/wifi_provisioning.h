@@ -21,6 +21,10 @@ typedef struct {
     char host[33];
     int32_t last_error;
     bool save_pending;
+    /* Online over the cable, Wi-Fi switched off: mode is then
+     * STA_CONNECTED, ipv4 the cable's and active_ssid empty, so whatever asks
+     * "is there a network" needs no second question. */
+    bool wired;
 } wifi_provisioning_status_t;
 
 typedef struct {
@@ -98,6 +102,11 @@ esp_err_t wifi_provisioning_prioritize_network(const char *ssid);
  * leaving the access point cleanly is politer than vanishing and letting it
  * time the device out. Nothing brings Wi-Fi back - waking is a reboot. */
 esp_err_t wifi_provisioning_stop(void);
+/* The cable has an address (ipv4), or has lost it (NULL or ""). With one,
+ * Wi-Fi is switched off - the setup AP too - and the status reports the cable;
+ * without, Wi-Fi starts again from the top of the saved list. Queued for the
+ * reconnect task, so safe from an event handler. */
+void wifi_provisioning_set_wired(const char *ipv4);
 esp_err_t wifi_provisioning_disconnect_active(void);
 /* Announces a device name changed in Settings, without waiting for a join. */
 void wifi_provisioning_rename(void);

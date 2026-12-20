@@ -133,6 +133,11 @@ bool board_has_sd_card(void)
     return board_config_get()->sd_cs >= 0;
 }
 
+bool board_has_ethernet(void)
+{
+    return board_config_get()->eth_cs >= 0;
+}
+
 bool board_has_ir(void)
 {
     return board_config_get()->ir_receiver >= 0;

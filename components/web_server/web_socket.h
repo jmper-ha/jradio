@@ -66,6 +66,8 @@ typedef struct {
     char host[33];
     int32_t last_error;
     bool save_pending;
+    // On the cable, Wi-Fi off: ipv4 is the cable's.
+    bool wired;
     uint8_t saved_count;
     char saved_ssids[WIFI_SETTINGS_MAX_NETWORKS]
                     [WIFI_SETTINGS_SSID_MAX_LEN + 1U];

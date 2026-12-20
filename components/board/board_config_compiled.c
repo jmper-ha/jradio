@@ -109,9 +109,23 @@ void board_config_compiled(board_config_t *config)
 #endif
 #ifdef SDC_CS_GPIO
     config->sd_cs = PIN(SDC_CS_GPIO);
+#endif
+    // The bus's pins: the card's and the W5500's alike.
+#if defined(SDC_CS_GPIO) || defined(ETH_W5500_CS_GPIO)
     config->spi3_sclk = PIN(SDC_SCK_GPIO);
     config->spi3_mosi = PIN(SDC_MOSI_GPIO);
     config->spi3_miso = PIN(SDC_MISO_GPIO);
+#endif
+#ifdef ETH_W5500_CS_GPIO
+    config->eth_cs = PIN(ETH_W5500_CS_GPIO);
+#ifdef ETH_W5500_INT_GPIO
+    config->eth_int = PIN(ETH_W5500_INT_GPIO);
+#endif
+#ifdef ETH_W5500_RST_GPIO
+    config->eth_rst = PIN(ETH_W5500_RST_GPIO);
+#elif defined(ETH_W5500_RST_TO_EN) && ETH_W5500_RST_TO_EN
+    config->eth_rst = BOARD_PIN_RESET;
+#endif
 #endif
 #if defined(BLUETOOTH) && BLUETOOTH == BLUETOOTH_JRADIO_BT
     config->bluetooth = BLUETOOTH_JRADIO_BT;

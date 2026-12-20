@@ -370,16 +370,22 @@ function test_the_es3c28p_is_chosen_whole() {
   assert.deepStrictEqual(hw.choicesFor(board, 'touch'), ['ft6336u']);
   assert.ok(hw.deviceOffered(board, 'touch') && !hw.deviceSwitchable(board, 'touch'));
   assert.ok(!hw.deviceSwitchable(board, 'sd'));
+  // The amplifier is soldered too: no switch, and a file without it gets it back on pin 1.
+  assert.ok(!hw.deviceSwitchable(board, 'amp'));
+  const quiet = {...board, amp_enable: hw.NONE};
+  assert.ok(hw.deviceSwitchable(quiet, 'amp'));
+  const back = hw.setDeviceEnabled(quiet, 'amp', true);
+  assert.deepStrictEqual([back.amp_enable, back.amp_on_level], [1, 0]);
+  assert.deepStrictEqual(hw.validate(back).errors, []);
   const standing = hw.changeValue(board, 'display', 'ili9341_240_320');
   assert.strictEqual(standing.display, 'ili9341_240_320');
   assert.strictEqual(hw.changeValue(standing, 'board_kind', 'es3c28p').display, 'ili9341_240_320');
-  // Everything soldered is held; there is no expert mode to free it.
+  // Everything soldered is held.
   for (const key of ['dac', 'i2s0_dout', 'i2s0_mclk', 'amp_enable', 'sd_cs', 'i2c0_sda', 'tft_dc', 'module']) {
     assert.ok(hw.lockedByBoard(board, key), key);
     assert.strictEqual(hw.changeValue(board, key, 2), board, key);
   }
-  assert.ok(!hw.boardExpert({...board, board_expert: 1}));
-  assert.strictEqual(hw.changeValue(board, 'board_expert', 1).board_expert, board.board_expert);
+  assert.ok(!hw.boardExpert(board));
   // The expansion socket's four pins are all there is to wire, and the I2C socket.
   assert.deepStrictEqual(hw.pinsFor(board), [2, 3, 14, 21]);
   for (const device of ['usb', 'eth', 'bluetooth', 'fm', 'adc']) assert.ok(!hw.deviceOffered(board, device), device);
@@ -390,6 +396,34 @@ function test_the_es3c28p_is_chosen_whole() {
   assert.strictEqual(keys.button_next, 14);
   assert.deepStrictEqual(hw.validate(keys).errors, []);
   assert.ok(hw.connectorsOf(board).some((connector) => connector.pins.some((pin) => pin.gpio === 21)));
+  /* Expert: the USB-C for a drive, a W5500 on the card's SPI, the card off
+     and its slot's six lines free; the codec's I2S still holds the rest. */
+  const expert = hw.changeValue(board, 'board_expert', 1);
+  assert.ok(hw.boardExpert(expert));
+  assert.ok(hw.deviceOffered(expert, 'usb') && hw.deviceOffered(expert, 'eth'));
+  for (const device of ['bluetooth', 'fm', 'adc']) assert.ok(!hw.deviceOffered(expert, device), device);
+  assert.ok(hw.lockedByBoard(expert, 'i2s0_dout') && hw.lockedByBoard(expert, 'amp_enable'));
+  assert.deepStrictEqual(hw.pinsFor(expert), [2, 3, 14, 21, 38, 39, 40, 41, 47, 48]);
+  const drive = hw.setDeviceEnabled(expert, 'usb', true);
+  assert.deepStrictEqual(hw.validate(drive).errors, []);
+  assert.deepStrictEqual(hw.boardNotes(drive), [{code: 'usb_es3c28p'}]);
+  assert.ok(hw.boardExpert({...drive, board_expert: 0}));
+  // A W5500 shares the card's SPI with a CS of its own.
+  const wired = hw.changeValue(hw.setDeviceEnabled(expert, 'eth', true), 'eth_cs', 41);
+  assert.deepStrictEqual(hw.validate(wired).errors, []);
+  assert.deepStrictEqual(hw.boardNotes(wired), [{code: 'slot_es3c28p'}]);
+  // The card off: its lines are the expert's, and back on it is on its slot again.
+  assert.ok(hw.deviceSwitchable(expert, 'sd') && !hw.deviceSwitchable(board, 'sd'));
+  const bare = hw.setDeviceEnabled(expert, 'sd', false);
+  assert.ok(!hw.lockedByBoard(bare, 'spi3_sclk'));
+  assert.ok(hw.boardExpert({...bare, board_expert: 0}));
+  assert.deepStrictEqual(hw.validate(hw.changeValue(bare, 'button_next', 47)).errors, []);
+  assert.deepStrictEqual(hw.boardDiffers(bare), []);
+  assert.strictEqual(hw.setDeviceEnabled({...bare, sd_cs: hw.NONE}, 'sd', true).sd_cs, 47);
+  // Leaving the expert mode puts the board back as it comes.
+  const plain = hw.changeValue(hw.setDeviceEnabled(bare, 'usb', true), 'board_expert', 0);
+  assert.ok(!hw.boardExpert(plain) && hw.deviceEnabled(plain, 'sd') && !hw.deviceEnabled(plain, 'usb'));
+  assert.deepStrictEqual(hw.validate(plain).errors, []);
   // The codec is no choice on another board.
   assert.ok(!hw.choicesFor(hw.defaults(), 'dac').includes('es8311'));
   assert.ok(hw.choicesFor(board, 'dac').includes('es8311'));

@@ -704,6 +704,22 @@
       "bad_lines": 0
     },
     {
+      "name": "the ES3C28P with a PCM5102 of its own on the expansion socket: the codec and the board's amplifier left alone",
+      "csv": "display,ili9341_320_240\nspi3_sclk,38\nspi3_mosi,40\nspi3_miso,39\ni2s0_bclk,21\ni2s0_lrck,14\ni2s0_dout,3\ni2s0_mclk,none\ni2c0_sda,16\ni2c0_scl,15\ntft_dc,46\ntft_backlight,45\nencoder_right,none\nencoder_left,none\nencoder_button,none\nbutton_sleep,none\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\ndac,pcm5102\namp_enable,none\nusb_dp,none\nsd_cs,47\ntouch,ft6336u\ntouch_int,17\n",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "the ES3N28P: the ES3C28P without its touch panel, an encoder on the expansion socket",
+      "csv": "display,ili9341_320_240\nspi3_sclk,38\nspi3_mosi,40\nspi3_miso,39\ni2s0_bclk,5\ni2s0_lrck,7\ni2s0_dout,8\ni2s0_mclk,4\ni2c0_sda,16\ni2c0_scl,15\ntft_dc,46\ntft_backlight,45\nencoder_right,21\nencoder_left,14\nencoder_button,3\nbutton_sleep,none\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\ndac,es8311\ndac_address,0x18\namp_enable,1\namp_on_level,0\nusb_dp,none\nsd_cs,47\ntouch,none\ntouch_int,none\n",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
       "name": "an ES8311 with no master clock to run off",
       "csv": "display,ili9341_320_240\nspi3_sclk,38\nspi3_mosi,40\nspi3_miso,39\ni2s0_bclk,5\ni2s0_lrck,7\ni2s0_dout,8\ni2s0_mclk,4\ni2c0_sda,16\ni2c0_scl,15\ntft_dc,46\ntft_backlight,45\nencoder_right,none\nencoder_left,none\nencoder_button,none\nbutton_sleep,none\nbutton_quick_menu,none\nbutton_prev,none\nbutton_next,none\ndac,es8311\ndac_address,0x18\namp_enable,1\namp_on_level,0\nusb_dp,none\nsd_cs,47\ntouch,ft6336u\ntouch_int,17\ni2s0_mclk,none\n",
       "errors": [

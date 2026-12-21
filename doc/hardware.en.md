@@ -724,12 +724,13 @@ NS4168 pins (ESOP-8, top view): 1 CTRL, 2 LRCLK, 3 BCLK, 4 SDATA, 5 VoN,
 
 One click at power-on remains - it was there before the change.
 
-## The LCDwiki ES3C28P board
+## The LCDwiki ES3C28P and ES3N28P boards
 
 A 2.8" ESP32-S3 N16R8 board: an ILI9341V IPS 320x240 display, an FT6336G
 touch chip, an ES8311 codec with an FM8002E speaker amplifier, and a microSD
-slot. It has no firmware of its own - it is the usual ILI9341 build, and
-what is soldered comes from the board description.
+slot. The ES3N28P is the same board without the touch chip. They have no
+firmware of their own - it is the usual ILI9341 build, and what is soldered
+comes from the board description.
 
 ### In the flasher
 
@@ -740,8 +741,13 @@ backlight on 45; the touch chip and the codec on I2C 16/15, the touch INT on
 17; the codec on I2S 5/7/8 with its master clock (MCLK) on 4; the amplifier
 enabled low on 1; the SD card's slot in SPI mode - CLK 38, CMD 40, DAT0 39,
 DAT3 47. What is soldered is grey and does not change. The board is told
-apart by its codec: no other board offers the ES8311, so a description with
-one opens as the ES3C28P.
+apart by the display's soldered pins (CS 10, D/C 46, backlight 45), and the
+ES3C28P from the ES3N28P by the touch chip, so a saved description opens
+again as the same board.
+
+For the ES3N28P choose "LCDwiki ES3N28P": the same, without the touch chip.
+Nothing drives it until an encoder is wired - the flasher asks for its
+pins, for instance 21, 14 and 3 on the expansion socket.
 
 The board has no encoder or buttons - the touch panel drives the menus. In
 the plain mode only the expansion socket's four pins are free: 21, 14, 3 and
@@ -750,6 +756,15 @@ pins) - for an encoder, buttons, an infrared receiver. A DS3231/DS1307 clock
 can go on the I2C socket (SDA 16, SCL 15, GND, 3.3 V) beside the touch chip
 and the codec. There is no FM tuner or Bluetooth module on this board: the
 I2S bus goes to the codec alone and is not brought out.
+
+A DAC or amplifier of one's own can take the codec's place: a PCM5102
+or ES9038Q2M on three of the expansion socket's pins (BCLK, LRCK,
+DIN), an SSM3582 on the I2C socket as well, at any address but 0x18 - the
+codec's, which stays on the bus. Choose it under "DAC" and assign the pins.
+The board's codec and speaker amplifier are then unused, and the amplifier's
+switch is freed - for one's own amplifier, if it has an enable input. With
+only four pins in the plain mode, a DAC of one's own beside an encoder
+(the ES3N28P) fits only in the expert mode, on the card slot's lines.
 
 "Expert mode" opens up what takes soldering or the USB-C:
 

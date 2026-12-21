@@ -90,11 +90,16 @@
      display, which no other board has, so the choice is no key of the file:
      a file written for it reopens as it, and the firmware has nothing new to
      read (.scratch/flasher-board-presets, 2026-12-07). */
-  const BOARDS = ['devkitc', 'jc3248w535', 'es3c28p'];
-  /* The ES3C28P by its codec the same way: an ES8311 is offered on no other
-     board, so a file with one is this board's (2026-12-20). */
+  const BOARDS = ['devkitc', 'jc3248w535', 'es3c28p', 'es3n28p'];
+  /* The two LCDwiki 2.8-inch boards by their glass's wiring: CS on 10, D/C on
+     46 and the backlight on 45 are soldered, and no other board the page
+     knows has them; the touch chip tells the one from the other. It was the
+     codec until people wanted a DAC of their own on the free pins, and a file
+     with one reopened as a DevKitC (2026-12-21). */
+  const isEs3 = (values) => !isQspi(values.display) && String(values.tft_cs) === '10' &&
+    String(values.tft_dc) === '46' && String(values.tft_backlight) === '45';
   const boardOf = (values) => (isQspi(values.display) ? 'jc3248w535'
-    : values.dac === 'es8311' ? 'es3c28p' : 'devkitc');
+    : isEs3(values) ? (values.touch === 'ft6336u' ? 'es3c28p' : 'es3n28p') : 'devkitc');
   /* The JC3248W535 as it comes. What is soldered behind the glass and never
      moves - the glass, its touch half, the module - is BOARD_LOCKED; the
      card, the speaker's amplifier and the battery divider on GPIO 5 are the
@@ -165,8 +170,12 @@
     button_sleep: NONE, button_quick_menu: NONE, button_prev: NONE, button_next: NONE,
     usb_dp: NONE,
   };
-  // The parts that are chosen on it: which way up, and what goes on the free pins.
-  const ES3C28P_FREE_KEYS = ['display', 'encoder_right', 'encoder_left', 'encoder_button',
+  /* The ES3N28P is the same board without the touch panel (the maker's one
+     manual and schematic for both). */
+  const BOARD_ES3N28P = {...BOARD_ES3C28P, touch: NONE, touch_int: NONE};
+  const es3Preset = (values) => (boardOf(values) === 'es3n28p' ? BOARD_ES3N28P : BOARD_ES3C28P);
+  // The parts that are chosen on it: which way up, the DAC, and what goes on the free pins.
+  const ES3C28P_FREE_KEYS = ['display', 'dac', 'encoder_right', 'encoder_left', 'encoder_button',
                              'button_sleep', 'button_quick_menu', 'button_prev', 'button_next', 'usb_dp'];
   const ES3C28P_LOCKED = Object.keys(BOARD_ES3C28P).filter((key) => !ES3C28P_FREE_KEYS.includes(key));
   const BOARD_ES3C28P_FREE = [2, 3, 14, 21];
@@ -174,6 +183,15 @@
      uses, and DAT1/DAT2, which it leaves alone. */
   const BOARD_ES3C28P_EXPERT = [38, 39, 40, 41, 47, 48];
   const ES3C28P_SD_KEYS = ['sd_cs', 'spi3_sclk', 'spi3_mosi', 'spi3_miso'];
+  /* The codec's rows, and those of the speaker amplifier it feeds: the
+     board's while the ES8311 is the DAC. A DAC of one's own goes on the free
+     pins, and the board's amplifier, which only the codec drives, is left
+     off - its switch then a free one, for the new DAC's own (2026-12-21). */
+  const ES3_CODEC_KEYS = ['dac_mute', 'dac_mono', 'dac_i2c', 'dac_address', 'i2s0_bclk', 'i2s0_lrck',
+                          'i2s0_dout', 'i2s0_mclk', 'amp_enable', 'amp_on_level'];
+  const ES3_CODEC_I2S = ['i2s0_bclk', 'i2s0_lrck', 'i2s0_dout', 'i2s0_mclk'];
+  // On the I2C socket's bus, where an amplifier set up over I2C must not answer too.
+  const ES3_CODEC_ADDRESS = '0x18';
   // The board's I2S is the codec's: nothing else can hang off it.
   const ES3C28P_ABSENT = ['bluetooth', 'uart1', 'fm', 'adc'];
   // What the expert mode alone offers.
@@ -543,8 +561,9 @@
   function deviceOffered(values, device) {
     const display = String(values.display);
     if (device === 'spi2') return !isQspi(display);
-    if (boardOf(values) === 'es3c28p') {
+    if (isEs3(values)) {
       if (ES3C28P_ABSENT.includes(device)) return false;
+      if (device === 'touch') return boardOf(values) === 'es3c28p';
       return !ES3C28P_EXPERT_PARTS.includes(device) || boardExpert(values);
     }
     if (boardOf(values) === 'jc3248w535' && !boardExpert(values)) {
@@ -566,9 +585,12 @@
     const field = FIELD_BY_KEY[key];
     const all = field.picks || field.options;
     const own = boardOf(values) === 'jc3248w535';
-    if (boardOf(values) === 'es3c28p') {
+    if (isEs3(values)) {
       if (key === 'display') return all.filter((value) => value.startsWith('ili9341_'));
-      if (key === 'touch') return ['ft6336u'];
+      if (key === 'touch') return [es3Preset(values).touch];
+      if (key === 'dac_address') return all.filter((value) => value !== ES3_CODEC_ADDRESS);
+      // Not the NS4168 on these boards (Ден, 2026-12-21).
+      if (key === 'dac') return all.filter((value) => value !== 'ns4168');
       return all;
     }
     // The codec stays the board's: chosen elsewhere it would make the file the ES3C28P's.
@@ -587,7 +609,7 @@
   /* On by its switch, or by a file that already rewired the board's own
      parts: its card taken off, a pin of theirs moved, GPIO 5 given away. */
   function boardExpert(values, wired = partSignals(values)) {
-    if (boardOf(values) === 'es3c28p') {
+    if (isEs3(values)) {
       return Number(values.board_expert) === 1 || !deviceEnabled(values, 'sd') ||
              ES3C28P_EXPERT_PARTS.some((device) => deviceEnabled(values, device));
     }
@@ -604,7 +626,7 @@
     if (boardOf(values) === 'devkitc') return values;
     const next = {...values, board_expert: on ? 1 : 0};
     if (on) return next;
-    if (boardOf(values) === 'es3c28p') {
+    if (isEs3(values)) {
       for (const key of ES3C28P_SD_KEYS) next[key] = BOARD_ES3C28P[key];
       let plain = next;
       for (const device of ES3C28P_EXPERT_PARTS) plain = setDeviceEnabled(plain, device, false);
@@ -620,9 +642,10 @@
 
   // A row the board decides: shown, never changed.
   function lockedByBoard(values, key) {
-    if (boardOf(values) === 'es3c28p') {
+    if (isEs3(values)) {
       // The card's lines are the slot's while the card is on; off, the expert's.
       if (ES3C28P_SD_KEYS.includes(key)) return deviceEnabled(values, 'sd');
+      if (ES3_CODEC_KEYS.includes(key)) return values.dac === 'es8311';
       return ES3C28P_LOCKED.includes(key);
     }
     if (boardOf(values) !== 'jc3248w535') return false;
@@ -644,9 +667,9 @@
        Improv, and gets no 5 V there: VBUS feeds the board through D1 and is
        not fed from it (schematic, 2026-12-09). */
     if (boardOf(values) === 'jc3248w535' && deviceEnabled(values, 'usb')) notes.push({code: 'usb_535'});
-    if (boardOf(values) === 'es3c28p' && deviceEnabled(values, 'usb')) notes.push({code: 'usb_es3c28p'});
+    if (isEs3(values) && deviceEnabled(values, 'usb')) notes.push({code: 'usb_es3c28p'});
     // The card's lines are on no socket: a part on them is wires soldered to the slot.
-    if (boardOf(values) === 'es3c28p' &&
+    if (isEs3(values) &&
         signals(values).some((signal) => signal.device !== 'sd' && signal.device !== 'spi3' &&
                                          BOARD_ES3C28P_EXPERT.includes(signal.gpio))) {
       notes.push({code: 'slot_es3c28p'});
@@ -657,7 +680,7 @@
   // A known board's standard connectors, or null for a DevKitC.
   function connectorsOf(values) {
     const board = boardOf(values);
-    return board === 'jc3248w535' ? CONNECTORS_535 : board === 'es3c28p' ? CONNECTORS_ES3C28P : null;
+    return board === 'jc3248w535' ? CONNECTORS_535 : isEs3(values) ? CONNECTORS_ES3C28P : null;
   }
 
   /* The pins a known board can wire: its free connector pins, and in the
@@ -665,7 +688,7 @@
      its header. */
   function pinsFor(values) {
     if (boardOf(values) === 'devkitc') return null;
-    if (boardOf(values) === 'es3c28p') {
+    if (isEs3(values)) {
       return boardExpert(values) ? [...BOARD_ES3C28P_FREE, ...BOARD_ES3C28P_EXPERT] : [...BOARD_ES3C28P_FREE];
     }
     return boardExpert(values) ? [...BOARD_535_FREE, ...BOARD_535_EXPERT] : [...BOARD_535_FREE];
@@ -675,10 +698,12 @@
      for a part that is still on it, a pin moved; the board's own fixed rows
      can only differ in a file written by hand. */
   function boardDiffers(values) {
-    if (boardOf(values) === 'es3c28p') {
+    if (isEs3(values)) {
+      const preset = es3Preset(values);
       return ES3C28P_LOCKED.filter((key) => {
         if (ES3C28P_SD_KEYS.includes(key) && !deviceEnabled(values, 'sd')) return false;
-        return String(values[key]) !== String(BOARD_ES3C28P[key]);
+        if (ES3_CODEC_KEYS.includes(key) && values.dac !== 'es8311') return false;
+        return String(values[key]) !== String(preset[key]);
       });
     }
     if (boardOf(values) !== 'jc3248w535') return [];
@@ -700,8 +725,8 @@
   function chooseBoard(values, board) {
     const next = defaults();
     next.board_name = values.board_name;
-    if (board === 'es3c28p') {
-      Object.assign(next, BOARD_ES3C28P);
+    if (board === 'es3c28p' || board === 'es3n28p') {
+      Object.assign(next, board === 'es3n28p' ? BOARD_ES3N28P : BOARD_ES3C28P);
       if (String(values.display).startsWith('ili9341_')) next.display = values.display;
       return next;
     }
@@ -718,10 +743,11 @@
     // The JC3248W535's touch half is the glass's; there is no board without it.
     if (device === 'touch') return boardOf(values) === 'devkitc';
     // The ES3C28P's card is soldered; only the expert takes it off.
-    if (device === 'sd' && boardOf(values) === 'es3c28p') return boardExpert(values);
+    if (device === 'sd' && isEs3(values)) return boardExpert(values);
     /* So is its amplifier, on a pin no one can choose: off, it could not
-       come back. A file that has it off still gets the switch, to put it back. */
-    if (device === 'amp' && boardOf(values) === 'es3c28p') return !deviceEnabled(values, 'amp');
+       come back. A file that has it off still gets the switch, to put it back.
+       With a DAC of one's own the switch is that DAC's amplifier's. */
+    if (device === 'amp' && isEs3(values) && values.dac === 'es8311') return !deviceEnabled(values, 'amp');
     // The JC3248W535's card is soldered; only the expert takes it off.
     if (device === 'sd' && boardOf(values) === 'jc3248w535') return boardExpert(values);
     return device !== 'encoder' || deviceEnabled(values, 'touch') || !deviceEnabled(values, 'encoder');
@@ -760,11 +786,11 @@
       for (const [key, gpio] of Object.entries(BOARD_535_BT)) if (!expert || isNone(next[key])) next[key] = gpio;
     }
     // The ES3C28P's card comes back to its slot.
-    if (device === 'sd' && boardOf(values) === 'es3c28p') {
+    if (device === 'sd' && isEs3(values)) {
       for (const key of ES3C28P_SD_KEYS) next[key] = BOARD_ES3C28P[key];
     }
     // The ES3C28P's amplifier comes back to its own pin and level.
-    if (device === 'amp' && boardOf(values) === 'es3c28p') {
+    if (device === 'amp' && isEs3(values) && values.dac === 'es8311') {
       next.amp_enable = BOARD_ES3C28P.amp_enable;
       next.amp_on_level = BOARD_ES3C28P.amp_on_level;
     }
@@ -793,6 +819,20 @@
     if (key === 'dac' && value === 'ns4168') next.dac_mono = 1;
     /* On the JC3248W535 the NS4168 is its own, on its own pins; another DAC
        leaves those to it and is wired to free ones. */
+    /* On the ES3C28P the codec, its clock and the speaker's amplifier are the
+       board's; another DAC is wired to the free pins, and the codec's coming
+       back puts them all back where they are soldered. */
+    if (key === 'dac' && isEs3(values)) {
+      if (value === 'es8311') {
+        for (const codec of ES3_CODEC_KEYS) next[codec] = es3Preset(values)[codec];
+      } else if (values.dac === 'es8311') {
+        for (const line of ES3_CODEC_I2S) next[line] = NONE;
+        next.amp_enable = NONE;
+        next.amp_on_level = FIELD_BY_KEY.amp_on_level.dflt;
+        next.dac_address = FIELD_BY_KEY.dac_address.dflt;
+        next.dac_mono = 0;
+      }
+    }
     if (key === 'dac' && boardOf(values) === 'jc3248w535') {
       if (value === 'ns4168') {
         for (const amp of BOARD_AMP) next[amp] = BOARD_535[amp];
@@ -1368,7 +1408,7 @@
 
   return {
     NONE, RESET, UNSET, FORMAT, FIELDS, FIELD_BY_KEY, DEVICES, BUSES, HEADER, MODULES, DISPLAYS,
-    RTC_GPIO_MAX, USB_PINS, BOARDS, BOARD_535, BOARD_ES3C28P,
+    RTC_GPIO_MAX, USB_PINS, BOARDS, BOARD_535, BOARD_ES3C28P, BOARD_ES3N28P,
     boardOf, choicesFor, lockedByBoard, boardDiffers, chooseBoard, boardExpert, setBoardExpert, pinsFor, boardNotes, connectorsOf,
     defaults, headerPins, headerGpios, pinNote, fieldPinRefusal, deviceEnabled, deviceOffered, deviceSwitchable, setDeviceEnabled, changeValue, valueOf,
     busOf, busUsed, signals, pinMap, validate, toCsv, parseCsv, toHeader, parseHeader, isNone, pinValue,

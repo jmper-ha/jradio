@@ -368,6 +368,7 @@
     'hw.opt.devkitc': ['ESP32-S3 (DevKitC-1)', 'ESP32-S3 (DevKitC-1)'],
     'hw.opt.jc3248w535': ['Guition JC3248W535', 'Guition JC3248W535'],
     'hw.opt.es3c28p': ['LCDwiki ES3C28P (2.8", ES8311)', 'LCDwiki ES3C28P (2.8", ES8311)'],
+    'hw.opt.es3n28p': ['LCDwiki ES3N28P (2.8", ES8311, без тача)', 'LCDwiki ES3N28P (2.8", ES8311, no touch)'],
     'hw.board_locked': ['Распаяно на плате, не меняется', 'Soldered on the board, does not change'],
     'hw.board_changed': ['Отличается от платы', 'Differs from the board'],
     'hw.f.tft_qspi_sclk': ['QSPI SCLK дисплея', 'Display QSPI SCLK'],

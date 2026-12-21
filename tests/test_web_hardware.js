@@ -351,7 +351,7 @@ function test_switching_a_device_off_and_on() {
 
 function test_the_es3c28p_is_chosen_whole() {
   const board = hw.changeValue({...hw.defaults(), board_name: 'Desk'}, 'board_kind', 'es3c28p');
-  // As it comes, told apart by its codec: nothing to fix before flashing.
+  // As it comes, told apart by its glass's pins and its touch chip: nothing to fix before flashing.
   assert.strictEqual(hw.boardOf(board), 'es3c28p');
   assert.strictEqual(board.board_name, 'Desk');
   assert.deepStrictEqual(hw.validate(board).errors, []);
@@ -380,8 +380,8 @@ function test_the_es3c28p_is_chosen_whole() {
   const standing = hw.changeValue(board, 'display', 'ili9341_240_320');
   assert.strictEqual(standing.display, 'ili9341_240_320');
   assert.strictEqual(hw.changeValue(standing, 'board_kind', 'es3c28p').display, 'ili9341_240_320');
-  // Everything soldered is held.
-  for (const key of ['dac', 'i2s0_dout', 'i2s0_mclk', 'amp_enable', 'sd_cs', 'i2c0_sda', 'tft_dc', 'module']) {
+  // Everything soldered is held; the codec's rows while the codec is the DAC.
+  for (const key of ['i2s0_dout', 'i2s0_mclk', 'amp_enable', 'sd_cs', 'i2c0_sda', 'tft_dc', 'module']) {
     assert.ok(hw.lockedByBoard(board, key), key);
     assert.strictEqual(hw.changeValue(board, key, 2), board, key);
   }
@@ -565,6 +565,68 @@ function test_the_jc3248w535_is_chosen_whole() {
   // Back to one's own: the README board, name kept.
   const own = hw.changeValue(jc, 'board_kind', 'devkitc');
   assert.deepStrictEqual(own, {...hw.defaults(), board_name: 'Kitchen'});
+}
+
+function test_the_es3c28p_takes_a_dac_of_its_own() {
+  const board = hw.changeValue(hw.defaults(), 'board_kind', 'es3c28p');
+  assert.ok(!hw.lockedByBoard(board, 'dac'));
+  assert.ok(!hw.choicesFor(board, 'dac').includes('ns4168'));
+  // A PCM5102 on the expansion socket: the codec's lines and the board's amplifier let go.
+  const own = hw.changeValue(board, 'dac', 'pcm5102');
+  assert.strictEqual(hw.boardOf(own), 'es3c28p');
+  for (const key of ['i2s0_bclk', 'i2s0_lrck', 'i2s0_dout', 'i2s0_mclk', 'amp_enable']) {
+    assert.strictEqual(own[key], hw.NONE, key);
+    assert.ok(!hw.lockedByBoard(own, key), key);
+  }
+  assert.ok(hw.validate(own).errors.length > 0);
+  let wired = hw.changeValue(own, 'i2s0_bclk', 21);
+  wired = hw.changeValue(wired, 'i2s0_lrck', 14);
+  wired = hw.changeValue(wired, 'i2s0_dout', 3);
+  assert.deepStrictEqual(hw.validate(wired).errors, []);
+  assert.deepStrictEqual(hw.boardDiffers(wired), []);
+  // The file reopens as this board, by the glass's pins.
+  assert.strictEqual(hw.boardOf(hw.parseCsv(hw.toCsv(wired)).values), 'es3c28p');
+  assert.strictEqual(hw.boardOf(hw.parseHeader(hw.toHeader(wired)).values), 'es3c28p');
+  // Its amplifier's enable on the last free pin, as on any board.
+  assert.ok(hw.deviceSwitchable(wired, 'amp'));
+  const amp = hw.changeValue(hw.setDeviceEnabled(wired, 'amp', true), 'amp_enable', 2);
+  assert.strictEqual(amp.amp_enable, 2);
+  assert.deepStrictEqual(hw.validate(amp).errors, []);
+  // An SSM3582 on the I2C socket, at any address but the codec's.
+  const ssm = hw.changeValue(wired, 'dac', 'ssm3582');
+  assert.ok(!hw.choicesFor(ssm, 'dac_address').includes('0x18'));
+  assert.ok(hw.choicesFor(ssm, 'dac_address').includes('0x10'));
+  assert.deepStrictEqual(hw.validate(ssm).errors, []);
+  // The codec back: everything where it is soldered.
+  const back = hw.changeValue(amp, 'dac', 'es8311');
+  for (const key of ['i2s0_bclk', 'i2s0_lrck', 'i2s0_dout', 'i2s0_mclk', 'amp_enable', 'amp_on_level', 'dac_address']) {
+    assert.strictEqual(String(back[key]), String(hw.BOARD_ES3C28P[key]), key);
+  }
+  assert.deepStrictEqual(hw.validate(back).errors, []);
+  assert.deepStrictEqual(hw.boardDiffers(back), []);
+}
+
+function test_the_es3n28p_is_the_es3c28p_without_touch() {
+  const board = hw.changeValue(hw.defaults(), 'board_kind', 'es3n28p');
+  assert.strictEqual(hw.boardOf(board), 'es3n28p');
+  assert.strictEqual(board.touch, hw.NONE);
+  assert.ok(!hw.deviceOffered(board, 'touch'));
+  // With no touch panel the encoder is the way to drive it, and the page asks for it.
+  assert.deepStrictEqual(hw.validate(board).errors, [{code: 'pin_missing', key: 'encoder_right'}]);
+  assert.deepStrictEqual(hw.boardDiffers(board), []);
+  assert.strictEqual(hw.boardOf(hw.parseCsv(hw.toCsv(board)).values), 'es3n28p');
+  assert.strictEqual(hw.boardOf(hw.parseHeader(hw.toHeader(board)).values), 'es3n28p');
+  // The rest is the ES3C28P's: the codec, its sockets, its expert mode.
+  assert.strictEqual(board.dac, 'es8311');
+  assert.deepStrictEqual(hw.pinsFor(board), [2, 3, 14, 21]);
+  assert.ok(hw.connectorsOf(board).some((connector) => connector.name === 'I2C'));
+  assert.ok(hw.deviceOffered(hw.changeValue(board, 'board_expert', 1), 'usb'));
+  // On the expansion socket, with a pin left over.
+  let knob = hw.changeValue(board, 'encoder_right', 21);
+  knob = hw.changeValue(knob, 'encoder_left', 14);
+  knob = hw.changeValue(knob, 'encoder_button', 3);
+  assert.deepStrictEqual(hw.validate(knob).errors, []);
+  assert.strictEqual(hw.boardOf(knob), 'es3n28p');
 }
 
 function test_the_es9038q2m_is_another_dac_choice() {
@@ -1145,6 +1207,8 @@ test_the_fm_tuner_asks_for_its_pins();
 test_the_tuner_is_chosen_by_chip_and_sound();
 test_the_jc3248w535_is_chosen_whole();
 test_the_es3c28p_is_chosen_whole();
+test_the_es3c28p_takes_a_dac_of_its_own();
+test_the_es3n28p_is_the_es3c28p_without_touch();
 test_the_es9038q2m_is_another_dac_choice();
 test_the_warnings_that_do_not_stop_a_file();
 test_the_header_is_the_devkit();

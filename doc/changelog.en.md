@@ -6,6 +6,24 @@ What each version added and fixed, briefly. The firmware files are in the
 [releases](https://github.com/jmper-ha/jradio/releases); the step-by-step
 detail is in the commit history.
 
+## v1.18.1 — 21 December 2026
+
+Fixed:
+- A radio without the Bluetooth module did not sleep: the sleep button or
+  the remote rebooted it instead, and it seemed to wake straight away.
+  Came with v1.18.0.
+- The Minimal style on the 320x170 display: the alarm's bell and the sleep
+  timer ran over the station number in the status row. The source is
+  labelled short there now - "RADIO", "YANDEX".
+
+New:
+- The LCDwiki ES3N28P board - the ES3C28P without touch, its own entry in
+  the flasher; driven by an encoder on the expansion socket.
+- On the ES3C28P and ES3N28P a DAC of one's own can take the board's codec's
+  place - a PCM5102 or ES9038Q2M on the expansion socket, an SSM3582 on the
+  I2C socket as well -
+  [more](hardware.en.md#the-lcdwiki-es3c28p-and-es3n28p-boards).
+
 ## v1.18.0 — 20 December 2026
 
 New:
@@ -34,7 +52,7 @@ New:
   No build of its own: in the flasher it is a choice under "Board", like the
   JC3248W535, and the firmware is the ILI9341 one. The expert mode adds a USB
   drive on the USB-C, a W5500 and the card slot's
-  lines - [more](hardware.en.md#the-lcdwiki-es3c28p-board).
+  lines - [more](hardware.en.md#the-lcdwiki-es3c28p-and-es3n28p-boards).
 - The ES8311 codec as a DAC: set up over I2C at boot, given its master clock
   (MCLK) by the S3.
 - Minimal: the status row shows a bell while an alarm is set, or the time

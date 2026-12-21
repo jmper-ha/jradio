@@ -140,6 +140,11 @@ static void bt_link_tell_bus(jbt_mode_t mode)
  * muted amplifier, and that is silent where this is merely a hiss. */
 static void bt_link_apply_pause(void)
 {
+    /* No lock on a board without the module: bt_link_start() never ran, and
+     * the sleep's bt_link_set_mode(OFF) comes here all the same. Taking the
+     * NULL lock asserted, so every such board rebooted instead of sleeping
+     * (v1.18.0). Nothing can be paused there. */
+    if (s_state_lock == NULL) return;
     xSemaphoreTake(s_state_lock, portMAX_DELAY);
     const bool paused = s_wanted_mode == JBT_MODE_SINK && s_state.status.play == JBT_PLAY_PAUSED;
     xSemaphoreGive(s_state_lock);

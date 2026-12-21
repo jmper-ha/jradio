@@ -245,6 +245,10 @@
 #define UI_MIN_TRACK_ONE_LINE 0
 #define UI_MIN_PARAMS_LINES 1
 #define UI_MIN_NARROW 0
+/* The long name and the number fill the status row to x = 180, and the
+ * alarm's bell before the temperature starts the right end at 174: the bell
+ * sat on the number (a forum user, v1.18.0). The short name ends 70 px sooner. */
+#define UI_MIN_SOURCE_SHORT 1
 #define UI_MIN_SPECTRUM_COLS 32
 #define UI_MIN_SPECTRUM_ROWS 6
 #define UI_MIN_SPECTRUM_CELL_H 2

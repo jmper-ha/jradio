@@ -4322,7 +4322,7 @@ static void ui_update_min_stations(int window_top, size_t cursor_row)
     ui_min_source_label(title, sizeof(title),
                         s_files_unavailable ? s_files_unavailable_source
                                             : ui_player_state_source(&s_player_ui),
-                        NULL, UI_MIN_NARROW, s_device_settings.language);
+                        NULL, UI_MIN_SOURCE_SHORT, s_device_settings.language);
     const size_t used = strlen(title);
     if (noticed || s_files_unavailable) {
         // The source alone: a count or a folder of nothing says nothing.
@@ -5834,7 +5834,7 @@ static void ui_update_min_yandex(int window_top, size_t cursor_row)
     if (!ui_min_list_active(&s_min_yandex)) return;
     const int count = (int)s_yandex_list.count;
     char title[64];
-    ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_NARROW,
+    ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_SOURCE_SHORT,
                         s_device_settings.language);
     const size_t used = strlen(title);
     snprintf(title + used, sizeof(title) - used, "  ·  %u", (unsigned)count);
@@ -6002,7 +6002,7 @@ static void ui_update_yandex(void)
      * cleared, and the code, its caption and the address stand over it. */
     if (ui_min_list_active(&s_min_yandex)) {
         char title[64];
-        ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_NARROW,
+        ui_min_source_label(title, sizeof(title), AUDIO_SOURCE_YANDEX, NULL, UI_MIN_SOURCE_SHORT,
                             s_device_settings.language);
         ui_min_list_set_title(&s_min_yandex, title);
         ui_min_list_set_message(&s_min_yandex, message ? view.status

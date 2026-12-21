@@ -1002,6 +1002,11 @@ _Static_assert(UI_SRC_PAUSE_X >= 0 && UI_SRC_PAUSE_X + UI_SRC_PAUSE_SIZE <= TFT_
  * overlapping them, and a shape that cannot hold its frame does not build. */
 // The status row carries the clock in the small face, the tallest in it.
 #define UI_MIN_STATUS_Y UI_MIN_PAD_TOP
+/* The source's name in the status row, shortened ("РАДИО") where the row is
+ * too narrow for the long one beside the number and the marks on the right. */
+#ifndef UI_MIN_SOURCE_SHORT
+#define UI_MIN_SOURCE_SHORT UI_MIN_NARROW
+#endif
 #define UI_MIN_STATUS_H UI_MIN_SMALL_LINE_H
 #define UI_MIN_W (TFT_WIDTH - 2 * UI_MIN_PAD_X)
 #define UI_MIN_BELOW_STATUS_Y (UI_MIN_STATUS_Y + UI_MIN_STATUS_H + UI_MIN_GAP)

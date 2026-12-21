@@ -716,7 +716,7 @@ void ui_minimal_update(const ui_minimal_input_t *input)
     char joined[AUDIO_TAGS_TEXT_MAX_LEN + PLAYER_TITLE_MAX_LEN + sizeof(" — ")];
 #endif
 
-    ui_min_source_label(text, sizeof(text), input->source, input->dlna_server, UI_MIN_NARROW,
+    ui_min_source_label(text, sizeof(text), input->source, input->dlna_server, UI_MIN_SOURCE_SHORT,
                         input->language);
     ui_min_set_text(s_min.status.title, text);
     ui_min_index_text(text, sizeof(text), input->index, input->count);

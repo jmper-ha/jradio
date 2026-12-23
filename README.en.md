@@ -65,7 +65,7 @@ The full pinout and the choice of parts are in [Hardware](doc/hardware.en.md).
 | **Web interface** | The player, settings, the station editor with a search of the Radio Browser catalogue and pictures found for you, files, Wi-Fi, the remote, a backup - [more](doc/web.en.md) |
 | **Remote control** | Any IR remote: keys are learned in the browser, digits dial a station number, source keys carry on where each source was left, a learned key wakes the device from sleep - [more](doc/usage.en.md#the-remote-control) |
 | **Clock and weather** | Time from the internet or a DS3231 / DS1307 clock, the temperature and a sky icon next to the clock (Open-Meteo, wttr.in or OpenWeatherMap) |
-| **Screensaver** | Dimming, a black screen, or a drifting clock with the date, the weather and the track title |
+| **Screensaver** | Dimming, a black screen, or a clock with the date, the weather and the track title - drifting or still |
 | **Auto brightness** | With a BH1750 light sensor the screen follows the light in the room: 5% in the dark up to 100% in bright light - [more](doc/hardware.en.md#light-sensor-bh1750) |
 | **Look** | Two screen styles: Classic - with covers and a level meter - and Minimal: a black ground, grey text and one amber accent, large type and a segmented spectrum - [more](doc/usage.en.md#the-minimal-style) |
 | **Themes** | Standard, high-contrast for displays whose text looks washed out, or your own - six colours picked on the web; Minimal has its own: standard and custom, with the spectrum's colour |

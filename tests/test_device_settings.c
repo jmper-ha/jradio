@@ -712,6 +712,13 @@ static void test_the_screensaver_settings_persist_and_are_checked(void)
     assert(!device_settings_set_screensaver(&settings, DEVICE_SCREENSAVER_WEATHER));
     assert(settings.screensaver == DEVICE_SCREENSAVER_BLANK);
     assert(device_settings_set_screensaver(&settings, DEVICE_SCREENSAVER_CLOCK));
+    // The still clock comes next to the drifting one.
+    assert(device_settings_next_screensaver(&settings) == DEVICE_SCREENSAVER_CLOCK_STILL);
+    assert(device_settings_set_screensaver(&settings, DEVICE_SCREENSAVER_CLOCK_STILL));
+    assert(settings_csv_get(test_path, "screensaver", value, sizeof(value)));
+    assert(strcmp(value, "clock_still") == 0);
+    assert(device_settings_init_at(&reloaded, test_path));
+    assert(reloaded.screensaver == DEVICE_SCREENSAVER_CLOCK_STILL);
     assert(device_settings_next_screensaver(&settings) == DEVICE_SCREENSAVER_OFF);
     assert(device_settings_set_weather_provider(&settings, DEVICE_WEATHER_WTTR));
     assert(device_settings_next_screensaver(&settings) == DEVICE_SCREENSAVER_WEATHER);

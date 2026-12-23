@@ -2575,6 +2575,7 @@ static void ui_screensaver_poll(uint32_t now_ms)
     const bool changed = !s_have_shown_view || next.active != s_shown_view.active ||
                          next.backlight != s_shown_view.backlight ||
                          next.cover != s_shown_view.cover || next.clock != s_shown_view.clock ||
+                         next.still != s_shown_view.still ||
                          next.weather != s_shown_view.weather || next.x != s_shown_view.x ||
                          next.y != s_shown_view.y;
     s_shown_view = next;
@@ -2591,6 +2592,8 @@ static void ui_screensaver_poll(uint32_t now_ms)
                  (unsigned)view->backlight);
     }
     static bool s_clock_up;
+    // Up standing still: placed in the middle, with no drift to run.
+    static bool s_clock_still;
     static bool s_cover_up;
     static uint32_t s_cover_up_ms;
     if (changed) {
@@ -2605,7 +2608,8 @@ static void ui_screensaver_poll(uint32_t now_ms)
             lv_display_enable_invalidation(s_display, true);
             lv_obj_add_flag(s_saver_cover, LV_OBJ_FLAG_HIDDEN);
         } else if (s_cover_up &&
-                   (view->clock != s_clock_up || view->weather != s_wx_up)) {
+                   (view->clock != s_clock_up || view->weather != s_wx_up ||
+                    (view->clock && view->still != s_clock_still))) {
             /* The mode changed under a cover already up - from the web page,
              * while the panel rests. What the old mode wrote went to the panel
              * past LVGL, which still takes the cover for painted, so it is
@@ -2615,18 +2619,26 @@ static void ui_screensaver_poll(uint32_t now_ms)
             s_cover_up_ms = now_ms;
             lv_display_enable_invalidation(s_display, true);
             lv_obj_invalidate(s_saver_cover);
+            /* Drifting to still or back: taken down here and put up again
+             * below in its new place, on the cover painted over the old. */
+            if (view->clock && s_clock_up && view->still != s_clock_still) {
+                s_clock_up = false;
+                ui_saver_drift_stop();
+            }
         }
         if (view->clock && !s_clock_up) {
             s_clock_up = true;
+            s_clock_still = view->still;
             s_saver_text_ms = now_ms;
             s_saver_draw_after_ms = now_ms + UI_SAVER_FIRST_DRAW_MS;
             s_saver_drawn = false;
             /* At the near end of the scroll axis, and across it wherever the
-             * pure part put the block this time. */
-            s_saver_x = ui_saver_scroll_axis_x() ? 0 : view->x;
-            s_saver_y = ui_saver_scroll_axis_x() ? view->y : 0;
+             * pure part put the block this time; standing still, just where
+             * it put it. */
+            s_saver_x = view->still || !ui_saver_scroll_axis_x() ? view->x : 0;
+            s_saver_y = view->still || ui_saver_scroll_axis_x() ? view->y : 0;
             ui_screensaver_refresh_text(true);
-            ui_saver_drift_start();
+            if (!view->still) ui_saver_drift_start();
         } else if (!view->clock && s_clock_up) {
             s_clock_up = false;
             ui_saver_drift_stop();
@@ -5001,6 +5013,8 @@ static void ui_settings_row_text(const ui_settings_row_t *row, char *text, size_
                               ? DEVICE_TEXT_SCREENSAVER_BLANK
                           : s_device_settings.screensaver == DEVICE_SCREENSAVER_CLOCK
                               ? DEVICE_TEXT_SCREENSAVER_CLOCK
+                          : s_device_settings.screensaver == DEVICE_SCREENSAVER_CLOCK_STILL
+                              ? DEVICE_TEXT_SCREENSAVER_CLOCK_STILL
                           : s_device_settings.screensaver == DEVICE_SCREENSAVER_WEATHER
                               ? DEVICE_TEXT_SCREENSAVER_WEATHER
                               : DEVICE_TEXT_SCREENSAVER_OFF);
@@ -6282,7 +6296,7 @@ static void ui_settings_change_selected(void)
         if (changed) weather_apply(&s_device_settings);
         break;
     case UI_SETTINGS_ROW_SCREENSAVER_FIELD:
-        /* Five in a ring, the way a click cycles every other choice - four
+        /* Six in a ring, the way a click cycles every other choice - five
          * while the weather is off. Its wait and its idle level are on the
          * page. */
         changed = device_settings_set_screensaver(

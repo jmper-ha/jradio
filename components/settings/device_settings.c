@@ -122,6 +122,7 @@ static const char *screensaver_text(device_screensaver_t mode)
     case DEVICE_SCREENSAVER_DIM: return "dim";
     case DEVICE_SCREENSAVER_BLANK: return "blank";
     case DEVICE_SCREENSAVER_CLOCK: return "clock";
+    case DEVICE_SCREENSAVER_CLOCK_STILL: return "clock_still";
     case DEVICE_SCREENSAVER_WEATHER: return "weather";
     case DEVICE_SCREENSAVER_OFF: break;
     }

@@ -12,7 +12,7 @@ void ui_screensaver_init(ui_screensaver_t *saver, uint32_t now_ms)
 static bool mode_hides_screen(device_screensaver_t mode)
 {
     return mode == DEVICE_SCREENSAVER_BLANK || mode == DEVICE_SCREENSAVER_CLOCK ||
-           mode == DEVICE_SCREENSAVER_WEATHER;
+           mode == DEVICE_SCREENSAVER_CLOCK_STILL || mode == DEVICE_SCREENSAVER_WEATHER;
 }
 
 bool ui_screensaver_wake(ui_screensaver_t *saver, device_screensaver_t mode, uint32_t now_ms)
@@ -76,10 +76,14 @@ bool ui_screensaver_step(ui_screensaver_t *saver, const device_settings_t *setti
     };
     if (saver->active) {
         next.cover = mode_hides_screen(mode);
-        next.clock = mode == DEVICE_SCREENSAVER_CLOCK;
+        next.clock = mode == DEVICE_SCREENSAVER_CLOCK || mode == DEVICE_SCREENSAVER_CLOCK_STILL;
+        next.still = mode == DEVICE_SCREENSAVER_CLOCK_STILL;
         next.weather = mode == DEVICE_SCREENSAVER_WEATHER;
         next.backlight = mode == DEVICE_SCREENSAVER_BLANK ? 0U : settings->screensaver_brightness;
-        if (next.clock) {
+        if (next.still) {
+            next.x = area_w > block_w ? (area_w - block_w) / 2 : 0;
+            next.y = area_h > block_h ? (area_h - block_h) / 2 : 0;
+        } else if (next.clock) {
             next.x = saver->x;
             next.y = saver->y;
         }
@@ -87,7 +91,8 @@ bool ui_screensaver_step(ui_screensaver_t *saver, const device_settings_t *setti
 
     const bool changed = !saver->have_view || next.active != view->active ||
                          next.backlight != view->backlight || next.cover != view->cover ||
-                         next.clock != view->clock || next.weather != view->weather ||
+                         next.clock != view->clock || next.still != view->still ||
+                         next.weather != view->weather ||
                          next.x != view->x || next.y != view->y;
     *view = next;
     saver->have_view = true;

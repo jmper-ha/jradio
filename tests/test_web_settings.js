@@ -1690,15 +1690,16 @@ function lastYandexTimer() {
 
   /* The weather screen is not on offer while the weather is off, and comes
      back with a service. */
-  const saverOptions = ['off', 'dim', 'blank', 'clock', 'weather'].map((value) => {
+  const saverOptions = ['off', 'dim', 'blank', 'clock', 'clock_still', 'weather'].map((value) => {
     const option = new Element();
     option.value = value;
     return option;
   });
   elements['#device-screensaver'].options = saverOptions;
   await refreshSettings();
-  assert.equal(saverOptions[4].disabled, true);
+  assert.equal(saverOptions[5].disabled, true);
   assert.equal(saverOptions[3].disabled, false);
+  assert.equal(saverOptions[4].disabled, false);
 
   /* Choosing the service that wants a key brings the key row out, and the
      device says there is no key yet. The field carries nothing: the device
@@ -1714,7 +1715,7 @@ function lastYandexTimer() {
   assert.equal(elements['#device-weather-key'].placeholder, 'не задан');
   assert.equal(elements['#device-weather-now-row'].hidden, false);
   assert.equal(elements['#device-weather-now'].textContent, 'нет ключа');
-  assert.equal(saverOptions[4].disabled, false);
+  assert.equal(saverOptions[5].disabled, false);
 
   /* The key goes out as its own field and comes back as a state, never as
      itself; the field is emptied once the device has it. */
@@ -1773,7 +1774,7 @@ function lastYandexTimer() {
   settingsReply = {...settingsReply, weather: 'off', weather_state: 'off', weather_report: null};
   await refreshSettings();
   assert.equal(elements['#device-weather-now-row'].hidden, true);
-  assert.equal(saverOptions[4].disabled, true);
+  assert.equal(saverOptions[5].disabled, true);
 
   /* Backup and restore. Nothing is chosen yet, so there is nothing to send -
      a Restore button that is live before a file is picked is a click that

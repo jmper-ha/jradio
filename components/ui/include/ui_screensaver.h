@@ -60,6 +60,9 @@ typedef struct {
      * is drawn on it. */
     bool cover;
     bool clock;
+    /* The clock in the middle, x and y, instead of drifting from there
+     * (DEVICE_SCREENSAVER_CLOCK_STILL). */
+    bool still;
     // The weather screen drawn on the cover (ui_weather_saver.h).
     bool weather;
     int x;

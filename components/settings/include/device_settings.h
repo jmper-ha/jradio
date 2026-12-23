@@ -76,6 +76,11 @@ typedef enum {
     DEVICE_SCREENSAVER_DIM,
     DEVICE_SCREENSAVER_BLANK,
     DEVICE_SCREENSAVER_CLOCK,
+    /* The same clock standing still in the middle of the panel, asked for on
+     * the forum (2026-12-23): a TFT does not burn in, and a clock that is
+     * always in one place is read at a glance. Next to the drifting one, so
+     * a click on the device's row reaches it from there. */
+    DEVICE_SCREENSAVER_CLOCK_STILL,
     /* The panel dark but for the clock and the full weather: the readings
      * and three days, in colour (see ui_weather_saver.h). */
     DEVICE_SCREENSAVER_WEATHER,

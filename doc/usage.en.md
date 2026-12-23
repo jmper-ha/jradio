@@ -606,10 +606,11 @@ detail, the alarm, the sleep timer, the backup.
   meter's green and red) stay as they are whatever the theme.
 - **Screensaver** - what the screen does when untouched: none, dimming (to
   the "idle brightness"), a black screen, the **clock** - the time drifting
-  over a black screen with the date, the weather and the track title - or the
-  **weather** (see below; with the weather off it cannot be chosen, and a
-  chosen one turns into the clock). The delay (15 s - 10 min), the idle brightness and
-  "Comes on" are set on the web: "Always" - the set time after the last
+  over a black screen with the date, the weather and the track title - the
+  **static clock** - the same clock standing still in the middle of the
+  screen - or the **weather** (see below; with the weather off it cannot be
+  chosen, and a chosen one turns into the clock). The delay (15 s - 10 min),
+  the idle brightness and "Comes on" are set on the web: "Always" - the set time after the last
   touch, or "When nothing plays" - only once the music is stopped or paused;
   music starting wakes the screen by itself. Any action wakes the screen; in
   the dark modes the first press only wakes. A press on the web wakes the

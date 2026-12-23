@@ -313,6 +313,31 @@ static void test_the_wait_can_count_only_while_nothing_plays(void)
 
 /* The weather screen hides the panel as the clock does - the waking press
  * goes no further - at the idle level, with its own flag for ui.c. */
+static void test_the_still_clock_stands_in_the_middle(void)
+{
+    ui_screensaver_t saver;
+    ui_screensaver_init(&saver, 0);
+    device_settings_t settings = settings_with(DEVICE_SCREENSAVER_CLOCK_STILL);
+    ui_screensaver_view_t view;
+    (void)ui_screensaver_step(&saver, &settings, 0, AREA_W, AREA_H, BLOCK_W, BLOCK_H, &view);
+    assert(ui_screensaver_step(&saver, &settings, 30000, AREA_W, AREA_H, BLOCK_W, BLOCK_H, &view));
+    // The clock's screen in every way but the place and the drift.
+    assert(view.active && view.cover && view.clock && view.still);
+    assert(view.backlight == 20);
+    assert(view.x == (AREA_W - BLOCK_W) / 2 && view.y == (AREA_H - BLOCK_H) / 2);
+    // And the same place every time it comes up.
+    for (uint32_t round = 1; round <= 4; ++round) {
+        assert(ui_screensaver_wake(&saver, settings.screensaver, round * 100000));
+        (void)ui_screensaver_step(&saver, &settings, round * 100000 + 30000, AREA_W, AREA_H,
+                                  BLOCK_W, BLOCK_H, &view);
+        assert(view.x == (AREA_W - BLOCK_W) / 2 && view.y == (AREA_H - BLOCK_H) / 2);
+    }
+    // The drifting clock is not still.
+    settings.screensaver = DEVICE_SCREENSAVER_CLOCK;
+    assert(ui_screensaver_step(&saver, &settings, 430000, AREA_W, AREA_H, BLOCK_W, BLOCK_H, &view));
+    assert(view.clock && !view.still);
+}
+
 static void test_the_weather_mode_covers_the_panel(void)
 {
     ui_screensaver_t saver;
@@ -337,6 +362,7 @@ int main(void)
     test_dim_takes_the_backlight_down_after_the_wait_and_a_press_passes();
     test_blank_turns_the_panel_off_and_the_waking_press_goes_no_further();
     test_the_clock_floats_and_bounces();
+    test_the_still_clock_stands_in_the_middle();
     test_a_block_wider_than_the_panel_starts_at_the_corner();
     test_switching_the_mode_off_from_the_page_wakes_the_panel();
     test_the_wraparound_of_the_millisecond_clock_is_survived();

@@ -879,6 +879,7 @@
     'settings.screensaver_dim': ['Затемнение', 'Dim'],
     'settings.screensaver_blank': ['Чёрный экран', 'Blank'],
     'settings.screensaver_clock': ['Часы', 'Clock'],
+    'settings.screensaver_clock_still': ['Часы статика', 'Static clock'],
     'settings.screensaver_weather': ['Погода', 'Weather'],
     'settings.screensaver_after': ['Через, с', 'After, s'],
     'settings.screensaver_when': ['Включать', 'Comes on'],

@@ -1388,6 +1388,8 @@
       if (entry.row && entry.whenOn && typeof payload[entry.whenOn] === 'boolean') {
         entry.row.hidden = payload[entry.whenOn] !== true;
       }
+      // The sensor sets the resting level too.
+      if (entry.node === deviceIdleBrightness && brightnessSensed) entry.row.hidden = true;
     }
     // The way back to the standard colours belongs with the colours.
     if (typeof payload.theme === 'string') themeResetRow.hidden = payload.theme !== 'custom';

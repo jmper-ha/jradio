@@ -1330,12 +1330,16 @@ function lastYandexTimer() {
   assert.equal(elements['#device-brightness'].disabled, true);
   assert.equal(elements['#device-brightness'].min, '5');
   assert.equal(elements['#device-brightness-value'].textContent, '5');
+  // The idle level is the sensor's as well.
+  assert.equal(elements['#device-idle-brightness-row'].hidden, true);
   settingsReply = {...settingsReply, auto_brightness: false, brightness: 50};
   elements['#device-auto-brightness'].checked = false;
   elements['#device-auto-brightness'].emit('change');
   await settle();
   assert.equal(elements['#device-brightness'].disabled, false);
   assert.notEqual(elements['#device-brightness'].min, '5');
+  assert.equal(elements['#device-idle-brightness-row'].hidden,
+               settingsReply.screensaver === 'off');
   settingsReply = {...settingsReply, available: {...settingsReply.available, light: false}};
   // A build with nowhere else to go has no carousel, whatever the card says.
   settingsReply = {...settingsReply, available: {...settingsReply.available, home_screen: false}};

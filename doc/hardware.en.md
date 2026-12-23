@@ -588,7 +588,8 @@ dark to 100% in bright light (1000 lx and up). It is switched on by "Auto
 brightness" in the web settings, under the brightness slider; the switch is
 there only when the sensor is in the hardware description. While auto
 brightness is on, the brightness is not changed by the encoder or on the web
-page - it is only shown there.
+page - it is only shown there - and the screensaver is lit at the screen's
+level, with no idle brightness of its own.
 
 The sensor sits on the tuner's and the clock's I2C0, on the same two pins:
 

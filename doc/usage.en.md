@@ -508,7 +508,7 @@ detail, the alarm, the sleep timer, the backup.
   light sensor the web page also has **auto brightness**: the brightness
   follows the room, from 5% in the dark to 100% in bright light. While it is
   on, the row shows the current level marked "auto", and neither the encoder
-  nor the web slider changes it. Switched off, the manual level comes back.
+  nor the web slider changes it; the screensaver is lit at the same level. Switched off, the manual level comes back.
   Wiring the sensor is in the [hardware guide](hardware.en.md#light-sensor-bh1750).
 - **Volume step** - how many percent one click of the encoder or one press of
   a remote volume key moves the volume: 1 to 20, 5 by default. On the device it
@@ -610,7 +610,8 @@ detail, the alarm, the sleep timer, the backup.
   **static clock** - the same clock standing still in the middle of the
   screen - or the **weather** (see below; with the weather off it cannot be
   chosen, and a chosen one turns into the clock). The delay (15 s - 10 min),
-  the idle brightness and "Comes on" are set on the web: "Always" - the set time after the last
+  the idle brightness (not there with auto brightness: the screensaver is lit
+  like the screen) and "Comes on" are set on the web: "Always" - the set time after the last
   touch, or "When nothing plays" - only once the music is stopped or paused;
   music starting wakes the screen by itself. Any action wakes the screen; in
   the dark modes the first press only wakes. A press on the web wakes the

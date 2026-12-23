@@ -1044,7 +1044,9 @@ static void ui_backlight_apply(uint8_t percent)
  * that lights the panel at "the brightness", the screensaver's waking and the
  * peek included, follows it without a path of its own. The manual level stays
  * in NVS and comes back with the reload that switching it off brings. The
- * knob does not move it meanwhile (Ден, 2026-12-23). */
+ * knob does not move it meanwhile (Ден, 2026-12-23). The screensaver's idle
+ * level goes the same way, and the page drops its row: the sensor already
+ * has the panel low in a dark room, which is what the idle level was for. */
 static ui_auto_backlight_t s_auto_backlight;
 static uint32_t s_auto_backlight_read_ms;
 static atomic_uint s_auto_backlight_now = ATOMIC_VAR_INIT(0U);
@@ -1069,8 +1071,9 @@ static void ui_auto_backlight_hold(void)
         atomic_store_explicit(&s_auto_backlight_now, 0U, memory_order_release);
         return;
     }
-    s_device_settings.brightness =
-        ui_auto_backlight_level(&s_auto_backlight, s_device_settings.brightness);
+    if (!s_auto_backlight.primed) return;
+    s_device_settings.brightness = ui_auto_backlight_level(&s_auto_backlight, 0U);
+    s_device_settings.screensaver_brightness = s_device_settings.brightness;
 }
 
 /* The last answer the now-playing derivation gave, whichever source gave it.
@@ -2548,8 +2551,11 @@ static void ui_auto_backlight_poll(uint32_t now_ms)
     if (!ui_auto_backlight_update(&s_auto_backlight, lux)) return;
     const uint8_t level = ui_auto_backlight_level(&s_auto_backlight, s_device_settings.brightness);
     atomic_store_explicit(&s_auto_backlight_now, level, memory_order_release);
-    if (s_device_settings.brightness == level) return;
+    if (s_device_settings.brightness == level && s_device_settings.screensaver_brightness == level) {
+        return;
+    }
     s_device_settings.brightness = level;
+    s_device_settings.screensaver_brightness = level;
     device_settings_publish(&s_device_settings);
     ui_update_settings();
 }

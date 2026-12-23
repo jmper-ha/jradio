@@ -1220,6 +1220,9 @@ static void test_tone_and_loudness_persist(void)
     // The slow start is the one that begins on, and is kept off once turned.
     assert(settings.soft_start);
     assert(device_settings_set_soft_start(&settings, false));
+    // The light sensor leads only once the page asks it to.
+    assert(!settings.auto_brightness);
+    assert(device_settings_set_auto_brightness(&settings, true));
     assert(device_settings_set_tone_bass(&settings, -4));
     assert(device_settings_set_tone_treble(&settings, 7));
     assert(device_settings_set_loudness(&settings, DEVICE_LOUDNESS_MEDIUM));
@@ -1245,6 +1248,7 @@ static void test_tone_and_loudness_persist(void)
     assert(device_settings_set_power_restore(&settings, DEVICE_POWER_RESTORE_SMART));
     assert(reloaded.spdif_output);
     assert(!reloaded.soft_start);
+    assert(reloaded.auto_brightness);
     char value[16];
     assert(settings_csv_get(test_path, "loudness", value, sizeof(value)));
     assert(strcmp(value, "medium") == 0);

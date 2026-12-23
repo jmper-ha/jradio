@@ -118,6 +118,10 @@
      row: document.querySelector('#device-weather-key-row')},
     {field: 'brightness', kind: 'number', node: deviceBrightness,
      output: document.querySelector('#device-brightness-value')},
+    /* Only on a board with a light sensor. While it is on, the slider above
+       shows the level the sensor chose and cannot be moved. */
+    {field: 'auto_brightness', kind: 'switch', node: document.querySelector('#device-auto-brightness'),
+     row: document.querySelector('#device-auto-brightness-row'), gate: 'light'},
     {field: 'screensaver', kind: 'choice', node: document.querySelector('#device-screensaver')},
     /* A number picked off a list rather than a slider: the wait is one of six
        steps the device names, and a slider would offer every second between.
@@ -248,6 +252,11 @@
   let yandexTimer = null;
   let yandexBusy = false;
   let deviceBusy = false;
+  /* The light sensor sets the brightness: the slider is a reading then, and
+     it reaches down to the sensor's lowest, below the hand's. */
+  let brightnessSensed = false;
+  let brightnessMin = deviceBrightness.min || '10';
+  const SENSED_BRIGHTNESS_MIN = '5';
   // The field whose handle is being held right now, if any. A push from the
   // device must not move a control the visitor has hold of.
   let deviceHeld = '';
@@ -995,6 +1004,7 @@
 
   function setDeviceDisabled(disabled) {
     for (const entry of deviceFields) entry.node.disabled = disabled;
+    deviceBrightness.disabled = disabled || brightnessSensed;
     sleepSelect.disabled = disabled;
     for (const chip of alarmDayChips) chip.disabled = disabled;
     for (const chip of alarmOffDayChips) chip.disabled = disabled;
@@ -1291,9 +1301,14 @@
       // The panel is unreadable below about ten and zero looks like a dead
       // device, so the slider stops where the encoder does - and the device is
       // what says where that is.
-      deviceBrightness.min = String(payload.brightness_min);
+      brightnessMin = String(payload.brightness_min);
       deviceBrightness.max = String(payload.brightness_max);
     }
+    if (typeof payload.auto_brightness === 'boolean') {
+      brightnessSensed = payload.auto_brightness && available.light === true;
+    }
+    deviceBrightness.min = brightnessSensed ? SENSED_BRIGHTNESS_MIN : brightnessMin;
+    deviceBrightness.disabled = deviceBusy || brightnessSensed;
     /* The weather screen needs a weather service; with none it cannot be
        chosen, and the device has already moved a weather screen to the
        clock. Before the values, so the choice below lands on a live option. */

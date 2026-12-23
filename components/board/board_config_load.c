@@ -173,6 +173,11 @@ unsigned board_rtc_chip(void)
     return board_config_get()->rtc;
 }
 
+unsigned board_light_sensor(void)
+{
+    return board_config_get()->light_sensor;
+}
+
 bool board_has_touch(void)
 {
     return board_config_get()->touch != TOUCH_CHIP_NONE;

@@ -444,6 +444,19 @@ static void test_apply_writes_through_to_the_file(void)
     assert(reloaded.spdif_output);
     assert(!reloaded.soft_start);
     assert(reloaded.feed_reverse);
+    /* With the light sensor leading, the brightness is its own and a slider
+     * moved anyway is refused; the manual level waits underneath. */
+    web_settings_change_t light_change;
+    assert(parse_one("{\"field\":\"auto_brightness\",\"value\":true}", &light_change));
+    assert(light_change.field == WEB_SETTINGS_FIELD_AUTO_BRIGHTNESS);
+    assert(web_settings_apply(&reloaded, &light_change));
+    assert(parse_one("{\"field\":\"brightness\",\"value\":60}", &light_change));
+    assert(!web_settings_apply(&reloaded, &light_change));
+    device_settings_t sensed;
+    assert(device_settings_init_at(&sensed, test_path));
+    assert(sensed.auto_brightness && sensed.brightness == 35);
+    assert(parse_one("{\"field\":\"auto_brightness\",\"value\":false}", &light_change));
+    assert(web_settings_apply(&reloaded, &light_change));
     assert(reloaded.power_restore == DEVICE_POWER_RESTORE_SMART);
     char nothing[8];
     assert(!settings_csv_get(test_path, "openweathermap_key", nothing, sizeof(nothing)));
@@ -514,7 +527,7 @@ static void test_document_names_what_the_build_has(void)
     // A build without Yandex Music or a media server says so, so the page
     // drops those rows rather than offering switches behind which there is
     // nothing.
-    assert(strstr(document, "\"yandex_music\":false,\"dlna\":false,\"bt_output\":false,\"remote\":false,\"fm\":false,\"spdif\":false,\"sleep\":false,\"sleep_at_power_on\":false}") != NULL);
+    assert(strstr(document, "\"yandex_music\":false,\"dlna\":false,\"bt_output\":false,\"remote\":false,\"fm\":false,\"spdif\":false,\"light\":false,\"sleep\":false,\"sleep_at_power_on\":false}") != NULL);
     /* The remote's part of the frame: no receiver, nothing armed, and a
        revision the page compares to know when to fetch the table. */
     assert(strstr(document, "\"remote_learning\":null,\"remote_revision\":0") != NULL);
@@ -674,6 +687,12 @@ static void test_view_comparison_notices_every_field(void)
     assert(!web_settings_view_equal(&base, &other));
     other = base;
     other.soft_start = !base.soft_start;
+    assert(!web_settings_view_equal(&base, &other));
+    other = base;
+    other.auto_brightness = !base.auto_brightness;
+    assert(!web_settings_view_equal(&base, &other));
+    other = base;
+    other.light_available = !base.light_available;
     assert(!web_settings_view_equal(&base, &other));
     other = base;
     other.spdif_available = !base.spdif_available;

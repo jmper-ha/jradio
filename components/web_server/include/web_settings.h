@@ -119,6 +119,8 @@ typedef enum {
     WEB_SETTINGS_FIELD_SPDIF_OUTPUT,
     // A new station rising from silence.
     WEB_SETTINGS_FIELD_SOFT_START,
+    // The backlight following the light sensor.
+    WEB_SETTINGS_FIELD_AUTO_BRIGHTNESS,
     WEB_SETTINGS_FIELD_SCREENSAVER_WHEN,
     // What the sleep timer and the switch-off alarm end in.
     WEB_SETTINGS_FIELD_TIMER_OFF,
@@ -232,6 +234,7 @@ typedef struct web_settings_view {
     bool level_normalize;
     bool spdif_output;
     bool soft_start;
+    bool auto_brightness;
     bool home_screen_available;
     bool yandex_available;
     bool dlna_available;
@@ -249,6 +252,9 @@ typedef struct web_settings_view {
     bool fm_available;
     // An S/PDIF output on the board; filled by the same caller.
     bool spdif_available;
+    /* A light sensor in the wiring; filled by the same caller, which also
+     * puts the level the sensor chose into `brightness` while it leads. */
+    bool light_available;
     /* A button or a receiver that can wake the board from deep sleep: what
      * the power-cut switch needs before it can be offered. Filled by the
      * same caller. */

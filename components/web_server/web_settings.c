@@ -117,6 +117,7 @@ static const field_descriptor_t k_fields[] = {
     {"level_normalize", WEB_SETTINGS_FIELD_LEVEL_NORMALIZE, {NULL}, false, false},
     {"spdif_output", WEB_SETTINGS_FIELD_SPDIF_OUTPUT, {NULL}, false, false},
     {"soft_start", WEB_SETTINGS_FIELD_SOFT_START, {NULL}, false, false},
+    {"auto_brightness", WEB_SETTINGS_FIELD_AUTO_BRIGHTNESS, {NULL}, false, false},
     {"screensaver_when", WEB_SETTINGS_FIELD_SCREENSAVER_WHEN, {"always", "idle"}, false, false},
     {"timer_off", WEB_SETTINGS_FIELD_TIMER_OFF, {"sleep", "pause"}, false, false},
 };
@@ -300,6 +301,8 @@ bool web_settings_apply(device_settings_t *settings,
     case WEB_SETTINGS_FIELD_INVERT_COLORS:
         return device_settings_set_invert_colors(settings, change->value != 0);
     case WEB_SETTINGS_FIELD_BRIGHTNESS:
+        // The sensor's while it leads: the slider only shows its level then.
+        if (settings->auto_brightness) return false;
         return device_settings_set_brightness(settings, (unsigned char)change->value);
     case WEB_SETTINGS_FIELD_VOLUME:
         return device_settings_set_volume(settings, (unsigned char)change->value);
@@ -410,6 +413,8 @@ bool web_settings_apply(device_settings_t *settings,
         return device_settings_set_spdif_output(settings, change->value != 0);
     case WEB_SETTINGS_FIELD_SOFT_START:
         return device_settings_set_soft_start(settings, change->value != 0);
+    case WEB_SETTINGS_FIELD_AUTO_BRIGHTNESS:
+        return device_settings_set_auto_brightness(settings, change->value != 0);
     case WEB_SETTINGS_FIELD_SCREENSAVER_WHEN:
         // The choice's index: 0 "always", 1 "idle", as device_screensaver_when_t counts.
         return device_settings_set_screensaver_when(settings,
@@ -474,6 +479,7 @@ void web_settings_make_view(web_settings_view_t *view,
         .level_normalize = settings->level_normalize,
         .spdif_output = settings->spdif_output,
         .soft_start = settings->soft_start,
+        .auto_brightness = settings->auto_brightness,
         .home_screen_available = home_screen_available,
         .yandex_available = yandex_available,
         .dlna_available = dlna_available,
@@ -483,6 +489,7 @@ void web_settings_make_view(web_settings_view_t *view,
         .remote_available = false,
         .fm_available = false,
         .spdif_available = false,
+        .light_available = false,
         .sleep_available = false,
         .remote_learning = -1,
         .remote_revision = 0U,
@@ -539,6 +546,7 @@ bool web_settings_view_equal(const web_settings_view_t *left,
            left->level_normalize == right->level_normalize &&
            left->spdif_output == right->spdif_output &&
            left->soft_start == right->soft_start &&
+           left->auto_brightness == right->auto_brightness &&
            left->home_screen_available == right->home_screen_available &&
            left->yandex_available == right->yandex_available &&
            left->dlna_available == right->dlna_available &&
@@ -546,6 +554,7 @@ bool web_settings_view_equal(const web_settings_view_t *left,
            left->remote_available == right->remote_available &&
            left->fm_available == right->fm_available &&
            left->spdif_available == right->spdif_available &&
+           left->light_available == right->light_available &&
            left->sleep_available == right->sleep_available &&
            left->sleep_at_power_on_available == right->sleep_at_power_on_available &&
            left->remote_learning == right->remote_learning &&
@@ -672,6 +681,8 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_literal(writer, view->spdif_output ? "true" : "false");
     web_json_literal(writer, ",\"soft_start\":");
     web_json_literal(writer, view->soft_start ? "true" : "false");
+    web_json_literal(writer, ",\"auto_brightness\":");
+    web_json_literal(writer, view->auto_brightness ? "true" : "false");
     /* What this build has, not what it is set to: a switch for a source the
      * firmware was compiled without would change a value nothing reads. */
     web_json_literal(writer, ",\"available\":{\"home_screen\":");
@@ -688,6 +699,8 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_literal(writer, view->fm_available ? "true" : "false");
     web_json_literal(writer, ",\"spdif\":");
     web_json_literal(writer, view->spdif_available ? "true" : "false");
+    web_json_literal(writer, ",\"light\":");
+    web_json_literal(writer, view->light_available ? "true" : "false");
     web_json_literal(writer, ",\"sleep\":");
     web_json_literal(writer, view->sleep_available ? "true" : "false");
     web_json_literal(writer, ",\"sleep_at_power_on\":");

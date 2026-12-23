@@ -134,7 +134,7 @@
   const BOARD_535_BT = {uart1_tx: 17, uart1_rx: 18};
   /* The plain board has no I2C out: its bus is the touch panel's, inside.
      What would hang off it waits for the expert mode - P4 rewired onto 4/8. */
-  const BOARD_535_I2C_PARTS = ['fm', 'rtc', 'adc'];
+  const BOARD_535_I2C_PARTS = ['fm', 'rtc', 'light', 'adc'];
   const BOARD_535_EXPERT = [5, 10, 11, 12, 13, 2, 41, 42];
   const BATTERY_535_GPIO = 5;
   /* The JC3248W535's connectors as the board comes (schematic, "Extended
@@ -411,6 +411,12 @@
     {key: 'rtc', kind: 'choice', device: 'rtc', options: [NONE, 'ds3231', 'ds1307'], dflt: NONE, enables: true, define: 'RTC_CHIP'},
     {key: 'rtc_i2c', kind: 'choice', device: 'rtc', options: ['0'], dflt: '0', bus: 'i2c'},
 
+    /* An ambient light sensor on the same I2C0, for the automatic backlight
+       the web settings switch on. Its ADDR pin picks the address. */
+    {key: 'light_sensor', kind: 'choice', device: 'light', options: [NONE, 'bh1750'], dflt: NONE, enables: true, define: 'LIGHT_SENSOR'},
+    {key: 'light_i2c', kind: 'choice', device: 'light', options: ['0'], dflt: '0', bus: 'i2c'},
+    {key: 'light_address', kind: 'choice', device: 'light', options: ['0x23', '0x5c'], dflt: '0x23'},
+
     /* A touch panel on the same I2C0. Its interrupt line is optional: without
        it the chip is asked over the bus. The card's switch says none, so the
        chip's list (`picks`) has no dash in it. */
@@ -434,7 +440,7 @@
      UART - so the wires sit next to what they serve. */
   const DEVICES = [
     'board', 'tft', 'spi2', 'touch', 'encoder', 'buttons', 'ir', 'dac', 'i2s0', 'amp', 'power',
-    'usb', 'sd', 'eth', 'spi3', 'bluetooth', 'uart1', 'fm', 'rtc', 'i2c0',
+    'usb', 'sd', 'eth', 'spi3', 'bluetooth', 'uart1', 'fm', 'rtc', 'light', 'i2c0',
   ];
   const BUSES = ['spi2', 'spi3', 'i2s0', 'uart1', 'i2c0'];
 
@@ -448,6 +454,7 @@
     fm: {i2c: ['sda', 'scl'], i2s: ['bclk', 'lrck', 'din']},
     adc: {i2s: ['bclk', 'lrck', 'din', 'mclk']},
     rtc: {i2c: ['sda', 'scl']},
+    light: {i2c: ['sda', 'scl']},
     touch: {i2c: ['sda', 'scl']},
   };
 
@@ -473,6 +480,7 @@
     fm: {fm_tuner: 'rda5807'},
     adc: {adc: 'pcm1808'},
     rtc: {rtc: 'ds3231'},
+    light: {light_sensor: 'bh1750'},
     touch: {touch: 'ft6336u'},
     encoder: {encoder_right: UNSET, encoder_left: UNSET, encoder_button: UNSET},
   };
@@ -1123,7 +1131,7 @@
         ? ['/* Set up over I2C0, and run off the master clock. */',
            ...gpio('I2S_MCLK_GPIO', 'i2s0_mclk'),
            `#define ES8311_I2C_ADDRESS ${values.dac_address}`,
-           ...(deviceEnabled(values, 'fm') || deviceEnabled(values, 'rtc')
+           ...(deviceEnabled(values, 'fm') || deviceEnabled(values, 'rtc') || deviceEnabled(values, 'light')
              ? []
              : [...gpio('FM_I2C_SDA_GPIO', 'i2c0_sda'), ...gpio('FM_I2C_SCL_GPIO', 'i2c0_scl')])]
         : []),
@@ -1131,7 +1139,7 @@
         ? ['/* Set up over I2C0 - the tuner\'s two pin defines, named here when nothing else on the bus names them. */',
            `#define SSM3582_I2C_ADDRESS ${values.dac_address}`,
            `#define SSM3582_GAIN_DB ${values.dac_gain}`,
-           ...(deviceEnabled(values, 'fm') || deviceEnabled(values, 'rtc')
+           ...(deviceEnabled(values, 'fm') || deviceEnabled(values, 'rtc') || deviceEnabled(values, 'light')
              ? []
              : [...gpio('FM_I2C_SDA_GPIO', 'i2c0_sda'), ...gpio('FM_I2C_SCL_GPIO', 'i2c0_scl')])]
         : []),
@@ -1204,12 +1212,21 @@
              : [...gpio('FM_I2C_SDA_GPIO', 'i2c0_sda'), ...gpio('FM_I2C_SCL_GPIO', 'i2c0_scl')])]
         : ['/* No real-time clock: RTC_CHIP would go here. */']),
       '',
+      ...(deviceEnabled(values, 'light')
+        ? ['/* A light sensor on I2C0, for the automatic backlight. The bus\'s pins are the tuner\'s two defines, named here when nothing above named them. */',
+           `#define LIGHT_SENSOR LIGHT_SENSOR_${String(values.light_sensor).toUpperCase()}`,
+           `#define LIGHT_SENSOR_I2C_ADDRESS ${values.light_address}`,
+           ...(deviceEnabled(values, 'fm') || deviceEnabled(values, 'rtc')
+             ? []
+             : [...gpio('FM_I2C_SDA_GPIO', 'i2c0_sda'), ...gpio('FM_I2C_SCL_GPIO', 'i2c0_scl')])]
+        : ['/* No light sensor: LIGHT_SENSOR would go here. */']),
+      '',
       ...(deviceEnabled(values, 'touch')
         ? ['/* A touch panel on I2C0. The bus\'s pins are the tuner\'s two defines, named here when nothing above named them. */',
            `#define TOUCH_CHIP TOUCH_CHIP_${String(values.touch).toUpperCase()}`,
            `#define TOUCH_I2C_PERIPHERAL ${values.touch_i2c}`,
            ...gpio('TOUCH_INT_GPIO', 'touch_int'),
-           ...(deviceEnabled(values, 'fm') || deviceEnabled(values, 'rtc')
+           ...(deviceEnabled(values, 'fm') || deviceEnabled(values, 'rtc') || deviceEnabled(values, 'light')
              ? []
              : [...gpio('FM_I2C_SDA_GPIO', 'i2c0_sda'), ...gpio('FM_I2C_SCL_GPIO', 'i2c0_scl')])]
         : ['/* No touch panel: TOUCH_CHIP would go here. */']),
@@ -1355,6 +1372,19 @@
     }
     const rtcBus = take('RTC_I2C_PERIPHERAL');
     if (rtcBus !== undefined && rtcBus !== '0') unknown.push({key: 'RTC_I2C_PERIPHERAL', value: rtcBus});
+    const light = take('LIGHT_SENSOR');
+    if (light === undefined) values.light_sensor = NONE;
+    else {
+      const id = light.replace(/^LIGHT_SENSOR_/, '').toLowerCase();
+      if (FIELD_BY_KEY.light_sensor.options.includes(id)) values.light_sensor = id;
+      else unknown.push({key: 'LIGHT_SENSOR', value: light});
+    }
+    const lightAddress = take('LIGHT_SENSOR_I2C_ADDRESS');
+    if (lightAddress !== undefined) {
+      const text = lightAddress.toLowerCase();
+      if (FIELD_BY_KEY.light_address.options.includes(text)) values.light_address = text;
+      else unknown.push({key: 'LIGHT_SENSOR_I2C_ADDRESS', value: lightAddress});
+    }
     const touch = take('TOUCH_CHIP');
     if (touch === undefined) values.touch = NONE;
     else {

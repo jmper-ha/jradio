@@ -316,6 +316,17 @@
 // #define RTC_I2C_PERIPHERAL 0
 
 /* ======================================================================
+ * Light sensor (optional)
+ * ====================================================================== */
+
+/* A BH1750 for the automatic backlight, switched on in the web settings. It
+ * shares I2C0 with the tuner and the clock - FM_I2C_SDA_GPIO and
+ * FM_I2C_SCL_GPIO above. Its ADDR pin low or open puts it at 0x23, high at
+ * 0x5C. A 3.3 V part: feed it that. */
+// #define LIGHT_SENSOR LIGHT_SENSOR_BH1750
+// #define LIGHT_SENSOR_I2C_ADDRESS 0x23
+
+/* ======================================================================
  * Touch panel (optional)
  * ====================================================================== */
 

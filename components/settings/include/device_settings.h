@@ -354,6 +354,11 @@ typedef struct {
      * UI's 10..90 window: this layer only refuses what the hardware cannot do,
      * so a value written by hand still reaches the panel. */
     unsigned char brightness;
+    /* The backlight following the light sensor (ui_auto_backlight.h) instead
+     * of `brightness`, which is kept underneath for when it is off. Switched
+     * on the web settings page alone; off by default, and meaningless on a
+     * board without the sensor. */
+    bool auto_brightness;
     /* DEVICE_VOLUME_STEP_MIN..MAX. */
     unsigned char volume_step;
     /* Tone controls, dB, DEVICE_TONE_DB_MIN..MAX; and loudness, a strength out
@@ -506,6 +511,7 @@ bool device_settings_set_loudness_treble(device_settings_t *settings, bool enabl
 bool device_settings_set_level_normalize(device_settings_t *settings, bool enabled);
 bool device_settings_set_spdif_output(device_settings_t *settings, bool enabled);
 bool device_settings_set_soft_start(device_settings_t *settings, bool enabled);
+bool device_settings_set_auto_brightness(device_settings_t *settings, bool enabled);
 /* An id this build knows, out of device_timezone.h; anything else is refused
  * rather than stored, since a zone the firmware cannot translate is a clock
  * that silently stays on the old one. */

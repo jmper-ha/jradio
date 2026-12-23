@@ -49,6 +49,7 @@ static void web_server_secure_zero(void *memory, size_t size)
 #include <unistd.h>
 #include "board.h"
 #include "board_config.h"
+#include "board_parts.h"
 #include "board_features.h"
 #include "bt_link.h"
 #include "remote_control.h"
@@ -1519,6 +1520,11 @@ void web_server_fill_remote(struct web_settings_view *view)
     view->fm_available = board_has_fm_tuner() && fm_tuner_present();
     // Without a DAC it is the only output, and nothing to switch.
     view->spdif_available = board_has_spdif() && board_has_dac();
+    view->light_available = board_light_sensor() != LIGHT_SENSOR_NONE;
+    /* What the panel is lit at rather than the manual level kept underneath:
+     * the slider shows it and is not to be moved. */
+    const uint8_t sensed = ui_auto_backlight_now();
+    if (view->auto_brightness && sensed != 0U) view->brightness = sensed;
     view->sleep_available = board_deep_sleep_supported();
     view->sleep_at_power_on_available = board_deep_sleep_sure_wake();
     remote_function_t learning = REMOTE_FUNCTION_COUNT;

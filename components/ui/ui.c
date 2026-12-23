@@ -18,11 +18,14 @@
 #include "board.h"
 #include "board_config.h"
 #include "board_display_profile.h"
+#include "board_light.h"
+#include "board_parts.h"
 #include "device_settings.h"
 #include "file_storage.h"
 #include "player_control.h"
 #include "wifi_provisioning.h"
 #include "ui_about.h"
+#include "ui_auto_backlight.h"
 #include "ui_autoplay.h"
 #include "ui_touch_gesture.h"
 #include "board_touch.h"
@@ -1033,6 +1036,41 @@ static void ui_backlight_apply(uint8_t percent)
     if (percent == s_backlight_applied) return;
     s_backlight_applied = percent;
     (void)board_backlight_set(percent);
+}
+
+/* The light sensor leading the backlight (ui_auto_backlight.h). While it
+ * leads, s_device_settings.brightness holds the sensor's level - in this
+ * task's copy and in the published one, never on the card - so everything
+ * that lights the panel at "the brightness", the screensaver's waking and the
+ * peek included, follows it without a path of its own. The manual level stays
+ * in NVS and comes back with the reload that switching it off brings. The
+ * knob does not move it meanwhile (Ден, 2026-12-23). */
+static ui_auto_backlight_t s_auto_backlight;
+static uint32_t s_auto_backlight_read_ms;
+static atomic_uint s_auto_backlight_now = ATOMIC_VAR_INIT(0U);
+
+static bool ui_auto_backlight_leads(void)
+{
+    return s_device_settings.auto_brightness && board_light_sensor() != LIGHT_SENSOR_NONE;
+}
+
+uint8_t ui_auto_backlight_now(void)
+{
+    return (uint8_t)atomic_load_explicit(&s_auto_backlight_now, memory_order_acquire);
+}
+
+/* After the card has been read again, which put the manual level back: the
+ * sensor's is laid over it, or - switched off - forgotten, so that switching
+ * it on later starts from a fresh reading. */
+static void ui_auto_backlight_hold(void)
+{
+    if (!ui_auto_backlight_leads()) {
+        ui_auto_backlight_reset(&s_auto_backlight);
+        atomic_store_explicit(&s_auto_backlight_now, 0U, memory_order_release);
+        return;
+    }
+    s_device_settings.brightness =
+        ui_auto_backlight_level(&s_auto_backlight, s_device_settings.brightness);
 }
 
 /* The last answer the now-playing derivation gave, whichever source gave it.
@@ -2494,6 +2532,26 @@ static void ui_wx_poll(bool wanted, uint32_t now_ms)
         s_wx_dirty |= ui_wx_refresh(false);
     }
     if (s_wx_dirty && (int32_t)(now_ms - s_wx_draw_after_ms) >= 0) ui_wx_render_and_draw();
+}
+
+static void ui_update_settings(void);
+
+/* A reading every UI_AUTO_BACKLIGHT_PERIOD_MS while the sensor leads. Before
+ * the screensaver's pass, which is what lights the panel at the new level. */
+static void ui_auto_backlight_poll(uint32_t now_ms)
+{
+    if (!ui_auto_backlight_leads()) return;
+    if ((uint32_t)(now_ms - s_auto_backlight_read_ms) < UI_AUTO_BACKLIGHT_PERIOD_MS) return;
+    s_auto_backlight_read_ms = now_ms;
+    uint32_t lux = 0U;
+    if (!board_light_read_lux(&lux)) return;
+    if (!ui_auto_backlight_update(&s_auto_backlight, lux)) return;
+    const uint8_t level = ui_auto_backlight_level(&s_auto_backlight, s_device_settings.brightness);
+    atomic_store_explicit(&s_auto_backlight_now, level, memory_order_release);
+    if (s_device_settings.brightness == level) return;
+    s_device_settings.brightness = level;
+    device_settings_publish(&s_device_settings);
+    ui_update_settings();
 }
 
 /* One pass: the pure part decides, this applies. The backlight is applied on
@@ -4924,6 +4982,13 @@ static void ui_settings_row_text(const ui_settings_row_t *row, char *text, size_
         /* Angle brackets while the knob owns the value: the cursor already
          * says which row, and this is the only thing that says the next click
          * of the encoder changes a number instead of moving on. */
+        /* The sensor's level, said to be the sensor's, and never in brackets:
+         * the knob has nothing to change while it leads. */
+        if (ui_auto_backlight_leads()) {
+            snprintf(text, text_size, "  %s: %d %s", ui_text(DEVICE_TEXT_ROW_BRIGHTNESS),
+                     (int)s_device_settings.brightness, ui_text(DEVICE_TEXT_AUTO_SHORT));
+            break;
+        }
         snprintf(text, text_size,
                  ui_settings_model_is_editing(&s_settings_model) ? "  %s: <%d>" : "  %s: %d",
                  ui_text(DEVICE_TEXT_ROW_BRIGHTNESS), (int)s_device_settings.brightness);
@@ -5475,6 +5540,7 @@ static void ui_show_settings(void)
                                                  ? ui_text(DEVICE_TEXT_STYLE_AFTER_RESTART)
                                                  : "");
         ui_apply_display_rotation();
+        ui_auto_backlight_hold();
         ui_backlight_apply(s_device_settings.brightness);
     }
     ui_apply_source_visibility();
@@ -5628,6 +5694,7 @@ static void ui_reload_settings(void)
 
     ui_apply_display_rotation();
     ui_apply_theme();
+    ui_auto_backlight_hold();
     ui_backlight_apply(s_device_settings.brightness);
     if (!volume_pending) board_audio_set_volume(s_device_settings.volume);
     ui_apply_tone();
@@ -6307,6 +6374,7 @@ static void ui_settings_change_selected(void)
  * part that must not be written twice. */
 static void ui_brightness_step(int direction)
 {
+    if (ui_auto_backlight_leads()) return;
     const int next = ui_settings_brightness_step((int)s_device_settings.brightness, direction);
     if (next == (int)s_device_settings.brightness) return;
     /* Straight to the panel, saved later. Writing settings.csv per detent is
@@ -8463,7 +8531,12 @@ static void ui_quick_value_text(ui_quick_item_t item, char *out, size_t size)
         if (size > 0U) out[0] = '\0';
         break;
     case UI_QUICK_ITEM_BRIGHTNESS:
-        snprintf(out, size, "%u%%", (unsigned)s_device_settings.brightness);
+        if (ui_auto_backlight_leads()) {
+            snprintf(out, size, "%u%% %s", (unsigned)s_device_settings.brightness,
+                     ui_text(DEVICE_TEXT_AUTO_SHORT));
+        } else {
+            snprintf(out, size, "%u%%", (unsigned)s_device_settings.brightness);
+        }
         break;
     case UI_QUICK_ITEM_BASS:
     case UI_QUICK_ITEM_TREBLE: {
@@ -12196,6 +12269,7 @@ static void ui_task(void *arg)
             (void)ui_peek_cancel(&s_peek);
             (void)ui_screensaver_wake(&s_saver, s_device_settings.screensaver, ui_tick_get_ms());
         }
+        ui_auto_backlight_poll(ui_tick_get_ms());
         ui_screensaver_poll(ui_tick_get_ms());
         ui_quick_poll(ui_tick_get_ms());
         ui_ota_poll(ui_tick_get_ms());

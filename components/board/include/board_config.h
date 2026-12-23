@@ -48,6 +48,7 @@ typedef struct {
     uint8_t bluetooth;
     uint8_t fm_tuner;  // FM_TUNER_*
     uint8_t rtc;       // RTC_CHIP_*
+    uint8_t light_sensor;  // LIGHT_SENSOR_*
     uint8_t touch;     // TOUCH_CHIP_*
     /* BOARD_MODULE_*: which N16R8 it is. The firmware is the same for both;
      * what differs is GPIO 47 and 48, which sit on the memory's supply
@@ -143,6 +144,9 @@ typedef struct {
     uint8_t adc;
     uint8_t adc_i2s;
     uint8_t rtc_i2c;
+    // The light sensor's bus and the address its ADDR pin straps.
+    uint8_t light_i2c;
+    uint8_t light_address;
     uint8_t touch_i2c;
     /* The SSM3582's control: its bus (I2C0, beside the tuner and the clock),
      * the address its ADDR0/ADDR1 strap (0x10-0x1F), and the analogue gain as
@@ -322,6 +326,8 @@ bool board_has_fm_tuner(void);
 /* RTC_CHIP_DS3231 or RTC_CHIP_DS1307 when the wiring has one, else
  * RTC_CHIP_NONE. */
 unsigned board_rtc_chip(void);
+// LIGHT_SENSOR_BH1750 when the wiring has one, else LIGHT_SENSOR_NONE.
+unsigned board_light_sensor(void);
 
 bool board_has_touch(void);
 /* The RDA5807FP's own I2S output is wired to the S3: the chip is set to send

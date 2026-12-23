@@ -396,6 +396,14 @@
                     <output id="device-brightness-value">50</output>
                   </span>
                 </div>
+                <!-- Only on a board with a light sensor: the device says so in `available`. -->
+                <div id="device-auto-brightness-row" hidden>
+                  <div class="device-row">
+                    <label for="device-auto-brightness" data-i18n="settings.auto_brightness">Автояркость</label>
+                    <input id="device-auto-brightness" type="checkbox" data-field="auto_brightness">
+                  </div>
+                  <p class="field-note" data-i18n="note.auto_brightness">Яркость подстраивается под освещение по датчику: от 5% в темноте до 100% при ярком свете. Пока автояркость включена, яркость не меняется ни здесь, ни на устройстве.</p>
+                </div>
                 <div class="device-row">
                   <label for="device-screensaver" data-i18n="settings.screensaver">Заставка</label>
                   <select id="device-screensaver" data-field="screensaver">

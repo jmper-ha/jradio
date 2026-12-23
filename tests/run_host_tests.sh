@@ -281,6 +281,7 @@ run_test ui_fm_tune tests/test_ui_fm_tune.c components/ui/ui_fm_tune.c
 run_test ui_web_address tests/test_ui_web_address.c components/ui/ui_web_address.c components/settings/device_text.c
 run_test ui_screensaver tests/test_ui_screensaver.c components/ui/ui_screensaver.c
 run_test ui_peek tests/test_ui_peek.c components/ui/ui_peek.c
+run_test ui_auto_backlight tests/test_ui_auto_backlight.c components/ui/ui_auto_backlight.c
 run_test ui_dlna_fallback tests/test_ui_dlna_fallback.c components/ui/ui_dlna_fallback.c
 run_test ui_settings_model tests/test_ui_settings_model.c components/ui/ui_settings_model.c
 run_test ui_buffer_graph tests/test_ui_buffer_graph.c components/ui/ui_buffer_graph.c

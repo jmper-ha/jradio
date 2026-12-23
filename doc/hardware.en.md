@@ -581,6 +581,37 @@ In the hardware editor it is the "Real-time clock" card. Both chips answer at
   resistor and a diode by the holder). With a plain CR cell it must come off.
   If the log says "DS3231 lost the time" after a power cut, the cell is flat.
 
+## Light sensor: BH1750
+
+For auto brightness: the screen follows the light in the room, from 5% in the
+dark to 100% in bright light (1000 lx and up). It is switched on by "Auto
+brightness" in the web settings, under the brightness slider; the switch is
+there only when the sensor is in the hardware description. While auto
+brightness is on, the brightness is not changed by the encoder or on the web
+page - it is only shown there.
+
+The sensor sits on the tuner's and the clock's I2C0, on the same two pins:
+
+```c
+#define LIGHT_SENSOR LIGHT_SENSOR_BH1750
+#define LIGHT_SENSOR_I2C_ADDRESS 0x23  // 0x5C with ADDR high
+#define FM_I2C_SDA_GPIO 8
+#define FM_I2C_SCL_GPIO 3
+```
+
+In the hardware editor it is the "Light sensor" card. The module's ADDR pin
+sets the address: low or open is 0x23, high is 0x5C. It clashes with none of
+the tuner (0x10/0x11), the clock (0x68) or the touch panel (0x38).
+
+- **3.3 V supply**, as for the clock: the module's pull-ups go to its supply.
+- **Point the sensor's window** out into the room, away from the backlight:
+  it would take the screen's own light for the room's.
+- A hand passing over the sensor does not change the brightness; covered for
+  longer, the screen dims smoothly within a couple of seconds.
+- If the sensor does not answer, the log says `BH1750 at 0x23 does not
+  answer` and the brightness stays where it was; once it answers, `BH1750
+  answers again`.
+
 ## Touch panel: FT6336U
 
 It sits on the 3.5" 480x320 module itself and comes out on its header: on the

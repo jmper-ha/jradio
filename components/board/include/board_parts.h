@@ -157,6 +157,12 @@
 #define RTC_CHIP_DS3231 1
 #define RTC_CHIP_DS1307 2
 
+#define LIGHT_SENSOR_NONE 0
+/* An ambient light sensor on I2C0, for the automatic backlight: the BH1750,
+ * at 0x23 with its ADDR pin low or open and at 0x5C with it high. See
+ * board_light.c. */
+#define LIGHT_SENSOR_BH1750 1
+
 #define TOUCH_CHIP_NONE 0
 /* FT6336U capacitive touch on I2C0 at 0x38, on the flex of an ST7796S module.
  * See board_touch.c. */

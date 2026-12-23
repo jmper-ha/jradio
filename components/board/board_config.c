@@ -41,6 +41,7 @@ typedef enum {
     DEV_FM,
     DEV_ADC,
     DEV_RTC,
+    DEV_LIGHT,
     DEV_TOUCH,
     DEV_FEATURES,
 } device_t;
@@ -166,6 +167,11 @@ static const field_t k_fields[] = {
      {{"none", RTC_CHIP_NONE}, {"ds3231", RTC_CHIP_DS3231}, {"ds1307", RTC_CHIP_DS1307},
       {NULL, 0}}},
     {"rtc_i2c", KIND_CHOICE, DEV_RTC, AT(rtc_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
+    {"light_sensor", KIND_CHOICE, DEV_LIGHT, AT(light_sensor), false, NULL,
+     {{"none", LIGHT_SENSOR_NONE}, {"bh1750", LIGHT_SENSOR_BH1750}, {NULL, 0}}},
+    {"light_i2c", KIND_CHOICE, DEV_LIGHT, AT(light_i2c), false, NULL, {{"0", 0}, {NULL, 0}}},
+    {"light_address", KIND_CHOICE, DEV_LIGHT, AT(light_address), false, NULL,
+     {{"0x23", 0x23}, {"0x5c", 0x5C}, {NULL, 0}}},
     {"touch", KIND_CHOICE, DEV_TOUCH, AT(touch), false, NULL,
      {{"none", TOUCH_CHIP_NONE}, {"ft6336u", TOUCH_CHIP_FT6336U},
       {"axs15231b", TOUCH_CHIP_AXS15231B}, {NULL, 0}}},
@@ -240,6 +246,9 @@ void board_config_clear(board_config_t *config)
     config->touch_i2c = 0U;
     config->module = BOARD_MODULE_N16R8;
     config->rtc_i2c = 0U;
+    config->light_sensor = LIGHT_SENSOR_NONE;
+    config->light_i2c = 0U;
+    config->light_address = 0x23U;
     config->fm_i2s = BOARD_BUS_NONE;
     config->adc = AUDIO_ADC_NONE;
     config->adc_i2s = 0U;
@@ -410,6 +419,7 @@ static bool device_enabled(const board_config_t *config, device_t device)
     case DEV_FM: return config->fm_tuner != FM_TUNER_NONE;
     case DEV_ADC: return config->adc != AUDIO_ADC_NONE;
     case DEV_RTC: return config->rtc != RTC_CHIP_NONE;
+    case DEV_LIGHT: return config->light_sensor != LIGHT_SENSOR_NONE;
     case DEV_TOUCH: return config->touch != TOUCH_CHIP_NONE;
     /* Off is all three lines none: a board run from its touch panel alone,
      * the JC3248W535's way. One line left is an encoder half wired. */
@@ -439,6 +449,7 @@ static bool bus_used(const board_config_t *config, device_t bus)
     case DEV_I2C0:
         return (device_enabled(config, DEV_FM) && config->fm_i2c == 0U) ||
                (device_enabled(config, DEV_RTC) && config->rtc_i2c == 0U) ||
+               (device_enabled(config, DEV_LIGHT) && config->light_i2c == 0U) ||
                (device_enabled(config, DEV_TOUCH) && config->touch_i2c == 0U) ||
                dac_on_i2c0(config);
     default: return false;
@@ -535,6 +546,7 @@ static const char *device_name(device_t device)
     case DEV_FM: return "fm";
     case DEV_ADC: return "adc";
     case DEV_RTC: return "rtc";
+    case DEV_LIGHT: return "light";
     case DEV_TOUCH: return "touch";
     default: return "";
     }
@@ -681,6 +693,9 @@ void board_config_validate(const board_config_t *config, board_config_report_t *
     }
     if (device_enabled(config, DEV_RTC) && config->rtc_i2c == 0U) {
         check_bus(config, report, DEV_RTC, k_i2c0, 2U);
+    }
+    if (device_enabled(config, DEV_LIGHT) && config->light_i2c == 0U) {
+        check_bus(config, report, DEV_LIGHT, k_i2c0, 2U);
     }
     if (device_enabled(config, DEV_TOUCH) && config->touch_i2c == 0U) {
         check_bus(config, report, DEV_TOUCH, k_i2c0, 2U);

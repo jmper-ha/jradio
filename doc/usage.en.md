@@ -504,7 +504,12 @@ detail, the alarm, the sleep timer, the backup.
   is its own.
 - **Scrolling** - how long lines move: "left-right", or "left" with a jump
   back to the start.
-- **Brightness** - 10 to 100, changed with the encoder right on the row.
+- **Brightness** - 10 to 100, changed with the encoder right on the row. With a
+  light sensor the web page also has **auto brightness**: the brightness
+  follows the room, from 5% in the dark to 100% in bright light. While it is
+  on, the row shows the current level marked "auto", and neither the encoder
+  nor the web slider changes it. Switched off, the manual level comes back.
+  Wiring the sensor is in the [hardware guide](hardware.en.md#light-sensor-bh1750).
 - **Volume step** - how many percent one click of the encoder or one press of
   a remote volume key moves the volume: 1 to 20, 5 by default. On the device it
   is changed with the encoder right on the row, on the web with a slider in the

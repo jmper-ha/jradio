@@ -507,6 +507,9 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
     if (read_value(&csv, "soft_start", value, sizeof(value))) {
         (void)parse_bool(value, &settings->soft_start);
     }
+    if (read_value(&csv, "auto_brightness", value, sizeof(value))) {
+        (void)parse_bool(value, &settings->auto_brightness);
+    }
     if (read_value(&csv, "fm_gain", value, sizeof(value))) {
         char *end = NULL;
         const long parsed = strtol(value, &end, 10);
@@ -1221,6 +1224,15 @@ bool device_settings_set_spdif_output(device_settings_t *settings, bool enabled)
     if (settings->spdif_output == enabled) return true;
     if (!save_value(settings, "spdif_output", enabled ? "1" : "0")) return false;
     settings->spdif_output = enabled;
+    return true;
+}
+
+bool device_settings_set_auto_brightness(device_settings_t *settings, bool enabled)
+{
+    if (settings == NULL) return false;
+    if (settings->auto_brightness == enabled) return true;
+    if (!save_value(settings, "auto_brightness", enabled ? "1" : "0")) return false;
+    settings->auto_brightness = enabled;
     return true;
 }
 

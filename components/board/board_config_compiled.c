@@ -165,6 +165,17 @@ void board_config_compiled(board_config_t *config)
     config->i2c0_scl = PIN(FM_I2C_SCL_GPIO);
 #endif
 #endif
+/* And so does the light sensor. */
+#if defined(LIGHT_SENSOR) && LIGHT_SENSOR == LIGHT_SENSOR_BH1750
+    config->light_sensor = (uint8_t)LIGHT_SENSOR;
+#ifdef LIGHT_SENSOR_I2C_ADDRESS
+    config->light_address = (uint8_t)LIGHT_SENSOR_I2C_ADDRESS;
+#endif
+#if defined(FM_I2C_SDA_GPIO) && defined(FM_I2C_SCL_GPIO)
+    config->i2c0_sda = PIN(FM_I2C_SDA_GPIO);
+    config->i2c0_scl = PIN(FM_I2C_SCL_GPIO);
+#endif
+#endif
 /* And so does the touch panel. */
 #if defined(TOUCH_CHIP) && (TOUCH_CHIP == TOUCH_CHIP_FT6336U || TOUCH_CHIP == TOUCH_CHIP_AXS15231B)
     config->touch = (uint8_t)TOUCH_CHIP;

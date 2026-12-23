@@ -116,6 +116,7 @@ const ids = [
   'device-min-theme-spectrum', 'device-min-theme-spectrum-row',
   'device-fm-gain', 'device-fm-gain-value', 'device-fm-gain-block',
   'device-spdif-output', 'device-spdif-block', 'device-soft-start',
+  'device-auto-brightness', 'device-auto-brightness-row',
   'device-screensaver', 'device-screensaver-after', 'device-idle-brightness',
   'device-idle-brightness-value', 'device-screensaver-after-row', 'device-screensaver-when',
   'device-screensaver-when-row',
@@ -1308,6 +1309,34 @@ function lastYandexTimer() {
     {field: 'spdif_output', value: true});
   settingsReply = {...settingsReply, spdif_output: false,
                    available: {...settingsReply.available, spdif: false}};
+  /* The auto brightness switch only with a light sensor; on, the slider
+     shows the sensor's level, reaches down to its 5 and cannot be moved. */
+  assert.equal(elements['#device-auto-brightness-row'].hidden, true);
+  settingsReply = {...settingsReply, available: {...settingsReply.available, light: true}};
+  elements['#device-home-screen'].emit('change');
+  await settle();
+  assert.equal(elements['#device-auto-brightness-row'].hidden, false);
+  assert.equal(elements['#device-brightness'].disabled, false);
+  settingsReply = {...settingsReply, auto_brightness: true, brightness: 5};
+  elements['#device-auto-brightness'].checked = true;
+  elements['#device-auto-brightness'].emit('change');
+  await settle();
+  assert.deepEqual(
+    JSON.parse(fetchCalls.filter((call) => call.url === '/api/settings' &&
+                                           call.options &&
+                                           call.options.method === 'POST')
+      .at(-1).options.body),
+    {field: 'auto_brightness', value: true});
+  assert.equal(elements['#device-brightness'].disabled, true);
+  assert.equal(elements['#device-brightness'].min, '5');
+  assert.equal(elements['#device-brightness-value'].textContent, '5');
+  settingsReply = {...settingsReply, auto_brightness: false, brightness: 50};
+  elements['#device-auto-brightness'].checked = false;
+  elements['#device-auto-brightness'].emit('change');
+  await settle();
+  assert.equal(elements['#device-brightness'].disabled, false);
+  assert.notEqual(elements['#device-brightness'].min, '5');
+  settingsReply = {...settingsReply, available: {...settingsReply.available, light: false}};
   // A build with nowhere else to go has no carousel, whatever the card says.
   settingsReply = {...settingsReply, available: {...settingsReply.available, home_screen: false}};
   elements['#device-home-screen'].emit('change');

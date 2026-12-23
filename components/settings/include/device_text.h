@@ -226,6 +226,8 @@ typedef enum {
     DEVICE_TEXT_SECONDS_SHORT,
     // After a tone control's value on the quick panel.
     DEVICE_TEXT_DB_SHORT,
+    // Beside the brightness while the light sensor sets it.
+    DEVICE_TEXT_AUTO_SHORT,
     /* Loudness on the quick panel, shortened: the full word is 124 px in the
      * 14 px face, and the name column of the 240 px panels is 98. */
     DEVICE_TEXT_QUICK_LOUDNESS,

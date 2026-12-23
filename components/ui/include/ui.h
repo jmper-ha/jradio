@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "audio_source.h"
 #include "board_input.h"
@@ -18,3 +19,6 @@ bool ui_request_source(audio_source_t source);
  * wakes the panel was not made looking at it. Asked for on the forum. Any
  * task; the screen picks it up on its next pass. */
 void ui_note_web_activity(void);
+/* The level the light sensor has the backlight at, or 0 while it does not
+ * lead (switched off, no sensor, no reading yet). Any task. */
+uint8_t ui_auto_backlight_now(void);

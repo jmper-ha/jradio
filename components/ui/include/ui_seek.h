@@ -21,10 +21,19 @@
 #define UI_SEEK_STEP_MIN_S 5U
 #define UI_SEEK_STEP_MAX_S 60U
 
+/* The remote's two seek keys open the same mode, and with no press of the
+ * knob to end it the jump is made this long after the last key: a held key
+ * moves the target a step a frame, and one jump at the end costs a DLNA
+ * stream one reconnect instead of one a step. */
+#define UI_SEEK_REMOTE_COMMIT_MS 1500U
+
 typedef struct {
     bool active;
     uint32_t total_seconds;
     uint32_t target_seconds;
+    // Moved by the remote, and when last: the mode then ends on its own.
+    bool timed;
+    uint32_t moved_ms;
 } ui_seek_t;
 
 void ui_seek_reset(ui_seek_t *seek);
@@ -37,6 +46,13 @@ bool ui_seek_begin(ui_seek_t *seek, uint32_t elapsed_seconds, uint32_t total_sec
 /* One encoder click, positive for forwards. True when the target actually
  * moved, so a turn against either end does not redraw the screen. */
 bool ui_seek_move(ui_seek_t *seek, int direction);
+
+/* One press of a remote seek key: the same step, and the jump timed from it.
+ * A later turn of the knob takes the mode over and ends the timing - the
+ * knob's scrub waits for its press. */
+bool ui_seek_nudge(ui_seek_t *seek, int direction, uint32_t now_ms);
+// Whether the remote's scrub has waited long enough to jump.
+bool ui_seek_due(const ui_seek_t *seek, uint32_t now_ms);
 
 /* A finger dragged `moved_px` along the bar, `span_px` wide, since it came
  * down with the target at `from_seconds`: the target goes as far along the

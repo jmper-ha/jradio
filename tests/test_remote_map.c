@@ -160,6 +160,13 @@ static void test_what_each_function_does_on_the_board(void)
     assert(remote_function_action(REMOTE_SPDIF) == BOARD_INPUT_ACTION_SPDIF_TOGGLE);
     remote_function_t spdif;
     assert(remote_function_from_name("spdif", &spdif) && spdif == REMOTE_SPDIF);
+    remote_function_t seek;
+    assert(remote_function_from_name("seek_forward", &seek) && seek == REMOTE_SEEK_FORWARD);
+    assert(remote_function_action(seek) == BOARD_INPUT_ACTION_SEEK_FORWARD);
+    assert(remote_function_from_name("seek_back", &seek) && seek == REMOTE_SEEK_BACK);
+    assert(remote_function_action(seek) == BOARD_INPUT_ACTION_SEEK_BACK);
+    // Held, they keep stepping, as the knob does turned.
+    assert(remote_function_repeats(REMOTE_SEEK_BACK) && remote_function_repeats(REMOTE_SEEK_FORWARD));
     assert(remote_function_action(REMOTE_BACK) == BOARD_INPUT_ACTION_SOURCE_PREVIOUS);
     assert(remote_function_action(REMOTE_QUICK) == BOARD_INPUT_ACTION_QUICK_MENU);
     assert(remote_function_action(REMOTE_DIGIT_0) == BOARD_INPUT_ACTION_DIGIT_0);

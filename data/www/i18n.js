@@ -188,6 +188,8 @@
     'remote.f.sleep': ['Таймер сна', 'Sleep timer'],
     'remote.f.peek': ['Инфо', 'Info'],
     'remote.f.spdif': ['S/PDIF', 'S/PDIF'],
+    'remote.f.seek_back': ['Перемотка назад', 'Seek back'],
+    'remote.f.seek_forward': ['Перемотка вперёд', 'Seek forward'],
     'remote.f.like': ['Нравится (ЯМузыка)', 'Like (Ya.Music)'],
     'remote.f.dislike': ['Не нравится (ЯМузыка)', 'Dislike (Ya.Music)'],
     'remote.f.digit_0': ['0', '0'], 'remote.f.digit_1': ['1', '1'], 'remote.f.digit_2': ['2', '2'],

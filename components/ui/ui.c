@@ -9110,6 +9110,28 @@ static void ui_remote_source_poll(void)
     if (ui_menu_select_source(&s_menu, source)) ui_remote_open_source(source, from_web);
 }
 
+/* A remote seek key: the knob's scrub, opened at the position playing now if
+ * it is not open yet, a step per press, and the jump made by
+ * ui_remote_seek_poll() once the keys have been left alone. Only on the
+ * player of something that can be scrubbed - USB, the card, DLNA - and not
+ * under the settings or the quick panel, where there is no bar to watch. */
+static void ui_remote_seek(int direction)
+{
+    if (s_ota_visible || s_settings_open || s_quick.open) return;
+    if (lv_screen_active() != s_source_screen) return;
+    if (!ui_seek_is_active(&s_player_seek)) {
+        if (!ui_seek_available()) return;
+        ui_begin_seek();
+        if (!ui_seek_is_active(&s_player_seek)) return;
+    }
+    if (ui_seek_nudge(&s_player_seek, direction, ui_tick_get_ms())) ui_update_footer();
+}
+
+static void ui_remote_seek_poll(uint32_t now_ms)
+{
+    if (ui_seek_due(&s_player_seek, now_ms)) ui_commit_seek();
+}
+
 /* The keys a remote has and the case does not. True when the action was one
  * of them, whatever it did: they are handled here, before any screen, because
  * Vol+ has to be volume on every screen and a digit a station from anywhere.
@@ -9138,6 +9160,10 @@ static bool ui_handle_remote_action(board_input_action_t action)
     }
     case BOARD_INPUT_ACTION_SPDIF_TOGGLE:
         ui_toggle_spdif_output();
+        return true;
+    case BOARD_INPUT_ACTION_SEEK_BACK:
+    case BOARD_INPUT_ACTION_SEEK_FORWARD:
+        ui_remote_seek(action == BOARD_INPUT_ACTION_SEEK_FORWARD ? 1 : -1);
         return true;
     case BOARD_INPUT_ACTION_LIKE:
         ui_submit_like_press(false);
@@ -9203,6 +9229,13 @@ static board_input_action_t ui_remote_keys_apply(board_input_action_t action)
     } else if (screen == s_menu_screen || screen == s_feed_screen ||
                screen == s_station_list_screen || screen == s_yandex_screen) {
         kind = UI_REMOTE_SCREEN_CHOOSER;
+    }
+    /* OK over a scrub is the knob's press - the jump now - rather than the
+     * list it opens on the player otherwise. */
+    if (kind == UI_REMOTE_SCREEN_PLAYER && action == BOARD_INPUT_ACTION_REMOTE_OK &&
+        ui_seek_is_active(&s_player_seek)) {
+        ui_commit_seek();
+        return BOARD_INPUT_ACTION_NONE;
     }
     const ui_remote_step_t step = ui_remote_keys_translate(action, kind);
     if (step.open_list) {
@@ -12290,6 +12323,7 @@ static void ui_task(void *arg)
             (void)ui_screensaver_wake(&s_saver, s_device_settings.screensaver, ui_tick_get_ms());
         }
         ui_auto_backlight_poll(ui_tick_get_ms());
+        ui_remote_seek_poll(ui_tick_get_ms());
         ui_screensaver_poll(ui_tick_get_ms());
         ui_quick_poll(ui_tick_get_ms());
         ui_ota_poll(ui_tick_get_ms());

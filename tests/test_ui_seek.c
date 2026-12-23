@@ -137,8 +137,36 @@ static void test_a_finger_carries_the_bar_with_it(void)
     assert(!ui_seek_drag(NULL, 0U, 100, 400));
 }
 
+static void test_the_remote_jumps_once_after_its_last_press(void)
+{
+    ui_seek_t seek;
+    ui_seek_reset(&seek);
+    // A minute into a ten-minute file: ten-second steps.
+    assert(ui_seek_begin(&seek, 60U, 600U));
+    assert(!ui_seek_due(&seek, 0U));
+    assert(ui_seek_nudge(&seek, 1, 1000U));
+    assert(ui_seek_nudge(&seek, 1, 1108U));
+    assert(ui_seek_target(&seek) == 80U);
+    assert(!ui_seek_due(&seek, 1108U + UI_SEEK_REMOTE_COMMIT_MS - 1U));
+    assert(ui_seek_due(&seek, 1108U + UI_SEEK_REMOTE_COMMIT_MS));
+    // Back past the start stops at it, and still times the jump.
+    assert(ui_seek_begin(&seek, 5U, 600U));
+    assert(ui_seek_nudge(&seek, -1, 5000U));
+    assert(!ui_seek_nudge(&seek, -1, 5100U));
+    assert(ui_seek_target(&seek) == 0U);
+    assert(ui_seek_due(&seek, 5100U + UI_SEEK_REMOTE_COMMIT_MS));
+    // The knob takes it over, and then the press ends it, not the clock.
+    assert(ui_seek_move(&seek, 1));
+    assert(!ui_seek_due(&seek, 99999U));
+    // Closed, nothing is due.
+    ui_seek_reset(&seek);
+    assert(!ui_seek_nudge(&seek, 1, 0U));
+    assert(!ui_seek_due(&seek, 99999U));
+}
+
 int main(void)
 {
+    test_the_remote_jumps_once_after_its_last_press();
     test_the_mode_opens_at_the_position_playing_now();
     test_a_track_of_no_known_length_cannot_be_scrubbed();
     test_a_position_past_the_estimate_starts_at_the_end();

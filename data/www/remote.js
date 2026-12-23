@@ -11,7 +11,8 @@
      keys everybody has first, the digits and the sources - which only some
      remotes have keys to spare for - last. */
   const GROUPS = [
-    ['sound', ['volume_up', 'volume_down', 'mute', 'play_pause', 'prev', 'next']],
+    ['sound', ['volume_up', 'volume_down', 'mute', 'play_pause', 'prev', 'next',
+               'seek_back', 'seek_forward']],
     ['navigate', ['up', 'down', 'ok', 'back', 'menu', 'quick', 'list']],
     ['extras', ['power', 'sleep', 'peek', 'spdif', 'like', 'dislike']],
     ['digits', ['digit_0', 'digit_1', 'digit_2', 'digit_3', 'digit_4',

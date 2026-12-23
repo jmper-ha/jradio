@@ -21,12 +21,15 @@ void ui_seek_reset(ui_seek_t *seek)
     seek->active = false;
     seek->total_seconds = 0U;
     seek->target_seconds = 0U;
+    seek->timed = false;
+    seek->moved_ms = 0U;
 }
 
 bool ui_seek_begin(ui_seek_t *seek, uint32_t elapsed_seconds, uint32_t total_seconds)
 {
     if (seek == NULL || total_seconds == 0U) return false;
     seek->active = true;
+    seek->timed = false;
     seek->total_seconds = total_seconds;
     /* A variable-bitrate file routinely outlives its estimate, so the position
      * it starts from can already be past the end of the scale. */
@@ -38,6 +41,7 @@ bool ui_seek_begin(ui_seek_t *seek, uint32_t elapsed_seconds, uint32_t total_sec
 bool ui_seek_move(ui_seek_t *seek, int direction)
 {
     if (seek == NULL || !seek->active || direction == 0) return false;
+    seek->timed = false;
     const uint32_t step = ui_seek_step_seconds(seek->total_seconds);
     const uint32_t before = seek->target_seconds;
     if (direction > 0) {
@@ -51,6 +55,21 @@ bool ui_seek_move(ui_seek_t *seek, int direction)
         seek->target_seconds = before < step ? 0U : before - step;
     }
     return seek->target_seconds != before;
+}
+
+bool ui_seek_nudge(ui_seek_t *seek, int direction, uint32_t now_ms)
+{
+    if (seek == NULL || !seek->active) return false;
+    const bool moved = ui_seek_move(seek, direction);
+    seek->timed = true;
+    seek->moved_ms = now_ms;
+    return moved;
+}
+
+bool ui_seek_due(const ui_seek_t *seek, uint32_t now_ms)
+{
+    return seek != NULL && seek->active && seek->timed &&
+           (uint32_t)(now_ms - seek->moved_ms) >= UI_SEEK_REMOTE_COMMIT_MS;
 }
 
 bool ui_seek_drag(ui_seek_t *seek, uint32_t from_seconds, int moved_px, int span_px)

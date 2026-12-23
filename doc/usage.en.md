@@ -79,6 +79,7 @@ its code.
 | Mute | Silence and back to the previous volume |
 | Play / pause, OK | As a press of the encoder |
 | Previous / Next | As Prev / Next |
+| Seek back / forward | Seeks the file from USB, the card or the media server: opens the same bar as the encoder's triple press and moves the mark a step, continuously while held; the jump comes a second and a half after the last press, at once on OK |
 | Up / Down | As turning the encoder in a list |
 | Back (previous source) | Return to the source that played before this one, where it was left; again to come back |
 | Menu | As a long press of the encoder |

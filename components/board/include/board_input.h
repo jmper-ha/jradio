@@ -103,6 +103,9 @@ typedef enum {
     BOARD_INPUT_ACTION_PEEK,
     // The S/PDIF output on or off - the settings' switch, from the sofa.
     BOARD_INPUT_ACTION_SPDIF_TOGGLE,
+    // The remote's seek keys, on the player of a file (ui_seek.h).
+    BOARD_INPUT_ACTION_SEEK_BACK,
+    BOARD_INPUT_ACTION_SEEK_FORWARD,
 } board_input_action_t;
 
 typedef struct {

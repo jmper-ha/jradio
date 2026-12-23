@@ -41,6 +41,8 @@ static const char *const k_names[REMOTE_FUNCTION_COUNT] = {
     [REMOTE_SOURCE_FM] = "source_fm",
     [REMOTE_PEEK] = "peek",
     [REMOTE_SPDIF] = "spdif",
+    [REMOTE_SEEK_BACK] = "seek_back",
+    [REMOTE_SEEK_FORWARD] = "seek_forward",
 };
 
 /* The 21-key NEC remote of the starter kits - "CAR MP3" on its face - with
@@ -114,7 +116,8 @@ bool remote_function_from_name(const char *name, remote_function_t *function)
 bool remote_function_repeats(remote_function_t function)
 {
     return function == REMOTE_VOLUME_UP || function == REMOTE_VOLUME_DOWN ||
-           function == REMOTE_UP || function == REMOTE_DOWN;
+           function == REMOTE_UP || function == REMOTE_DOWN ||
+           function == REMOTE_SEEK_BACK || function == REMOTE_SEEK_FORWARD;
 }
 
 board_input_action_t remote_function_action(remote_function_t function)
@@ -154,6 +157,8 @@ board_input_action_t remote_function_action(remote_function_t function)
     case REMOTE_SOURCE_FM: return BOARD_INPUT_ACTION_SOURCE_FM;
     case REMOTE_PEEK: return BOARD_INPUT_ACTION_PEEK;
     case REMOTE_SPDIF: return BOARD_INPUT_ACTION_SPDIF_TOGGLE;
+    case REMOTE_SEEK_BACK: return BOARD_INPUT_ACTION_SEEK_BACK;
+    case REMOTE_SEEK_FORWARD: return BOARD_INPUT_ACTION_SEEK_FORWARD;
     default: break;
     }
     const int digit = remote_function_digit(function);

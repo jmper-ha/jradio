@@ -61,6 +61,10 @@ typedef enum {
     REMOTE_PEEK,
     // The sound to the S/PDIF output and back, on a board that has one.
     REMOTE_SPDIF,
+    /* Back and forth through the playing file - USB, the card, DLNA - in
+     * the knob's scrub steps (ui_seek.h). */
+    REMOTE_SEEK_BACK,
+    REMOTE_SEEK_FORWARD,
     REMOTE_FUNCTION_COUNT,
 } remote_function_t;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* One batch of tracks as the rotor hands them out.
@@ -79,3 +80,10 @@ typedef struct {
  *
  * Returns false only when no usable track came out of it. */
 bool yandex_tracks_parse_batch(const char *json, yandex_track_batch_t *batch);
+
+/* The tracks of a catalogue search's answer (GET /search?type=track), the
+ * first `max` of them that can be read. For radio covers (radio_cover.h):
+ * the service knows Russian songs Deezer and iTunes do not. True when the
+ * answer had a track list at all, even an empty one. */
+bool yandex_search_parse_tracks(const char *json, yandex_track_t *tracks, size_t max,
+                                size_t *count);

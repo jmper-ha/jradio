@@ -75,6 +75,9 @@ yandex_link_result_t yandex_link_from_xml(const char *xml, char *url, size_t url
  * False when there is no size marker or the result would not fit, so a cover
  * is dropped rather than fetched from a wrong address. */
 bool yandex_cover_url(const char *cover_uri, char *url, size_t url_size);
+// The same at a size of the caller's choosing, "200x200".
+bool yandex_cover_url_sized(const char *cover_uri, const char *size_tag, char *url,
+                            size_t url_size);
 
 /* The same address at YANDEX_COVER_WEB_SIZE_TAG, for the web page rather than
  * for the panel. */

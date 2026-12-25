@@ -189,6 +189,13 @@ esp_err_t yandex_api_get_url(const char *url, char *response, size_t response_si
                               NULL);
 }
 
+esp_err_t yandex_api_get_url_with_token(const char *url, char *response, size_t response_size,
+                                        int *status_code)
+{
+    return yandex_api_request(url, true, false, NULL, response, response_size, status_code,
+                              NULL);
+}
+
 esp_err_t yandex_api_get_image(const char *url, uint8_t *buffer, size_t buffer_size,
                                size_t *out_length)
 {

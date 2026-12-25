@@ -29,6 +29,8 @@
 #define RADIO_COVER_ID_LEN 32U
 // A picture's whole URL, Apple's or a station's.
 #define RADIO_COVER_URL_MAX 256U
+// What ends the first of several artists on the line.
+#define RADIO_COVER_ARTIST_BREAKS "/&,"
 
 typedef struct {
     char artist[RADIO_COVER_TEXT_MAX];
@@ -61,6 +63,23 @@ size_t radio_cover_itunes_search_path(const radio_cover_query_t *query, char *ou
  * `px` square. False when none is. */
 bool radio_cover_pick_itunes(const char *json, size_t length, const radio_cover_query_t *query,
                              unsigned px, char *url, size_t size);
+
+/* Whether a catalogue's own artist and title are the line's song, by the
+ * same rules - for a catalogue read elsewhere (Yandex's, yandex_search.h). */
+bool radio_cover_matches(const radio_cover_query_t *query, const char *artist,
+                         const char *title);
+
+/* The same song asked for by its first artist alone, for a second search
+ * when the first finds nothing: Дорога.FM glues its artists together,
+ * "ПОЛОТНО, АНАТОЛИЙКАРМАНОВ, ФЕДОР", and a word that is two names finds
+ * nothing anywhere. The match is still made against the whole line. False
+ * when the line has only the one artist. */
+bool radio_cover_lead_query(const radio_cover_query_t *query, radio_cover_query_t *lead);
+
+/* For a catalogue's only answer to the search: its title the line's whole
+ * title and at least 15 letters long, whoever it is credited to. The two
+ * readers above apply this themselves. */
+bool radio_cover_matches_lone(const radio_cover_query_t *query, const char *title);
 
 /* The picture's path on cdn-images.dzcdn.net, `px` square. */
 size_t radio_cover_image_path(const char *id, unsigned px, char *out, size_t size);

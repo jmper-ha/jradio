@@ -11,12 +11,21 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "radio_cover.h"
+#include "yandex_link.h"
+#include "yandex_search.h"
+#include "yandex_track.h"
 
 static const char *TAG = "radio_cover";
 
 #define COVER_HTTP_TIMEOUT_MS 5000
 // Deezer's five answers came to 13 KB at most, Apple's to 8 KB.
 #define COVER_SEARCH_MAX (24U * 1024U)
+/* Yandex answers a page of twenty tracks, each with its albums, and has no
+ * smaller page to ask for. */
+#define COVER_YANDEX_MAX (128U * 1024U)
+#define COVER_YANDEX_TRACKS 10U
+// Yandex's sizes are fixed; the nearest above the tile's.
+#define COVER_YANDEX_SIZE "200x200"
 /* A station's own picture can be large - Radio Paradise's are 500 px and
  * 58 KB; Deezer's at COVER_PX are 4 KB. */
 #define COVER_IMAGE_MAX (96U * 1024U)
@@ -103,6 +112,42 @@ static uint8_t *fetch(const char *url, size_t capacity, size_t *length)
     return buffer;
 }
 
+/* Yandex's catalogue, on the linked account; nothing without one. */
+static bool look_up_yandex(const radio_cover_query_t *query, char *url, size_t size)
+{
+    char text[RADIO_COVER_TEXT_MAX * 2U + 2U];
+    snprintf(text, sizeof(text), "%s %s", query->artist, query->track);
+    char *answer = heap_caps_malloc(COVER_YANDEX_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    yandex_track_t *tracks = heap_caps_calloc(COVER_YANDEX_TRACKS, sizeof(*tracks),
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    bool found = false;
+    size_t count = 0U;
+    const bool asked = answer != NULL && tracks != NULL &&
+                       yandex_search_tracks(text, answer, COVER_YANDEX_MAX) == ESP_OK;
+    // An answer with no track list at all is a search that found nothing.
+    if (asked && !yandex_search_parse_tracks(answer, tracks, COVER_YANDEX_TRACKS, &count)) {
+        ESP_LOGI(TAG, "Yandex: no tracks in an answer of %u bytes", (unsigned)strlen(answer));
+    } else if (asked) {
+        for (size_t i = 0U; i < count && !found; ++i) {
+            found = radio_cover_matches(query, tracks[i].artist, tracks[i].title) &&
+                    yandex_cover_url_sized(tracks[i].cover, COVER_YANDEX_SIZE, url, size);
+        }
+        if (!found && count == 1U) {
+            found = radio_cover_matches_lone(query, tracks[0].title) &&
+                    yandex_cover_url_sized(tracks[0].cover, COVER_YANDEX_SIZE, url, size);
+        }
+        // What it offered instead, which is what tells a gap in its catalogue
+        // from a song the matching should have taken.
+        if (!found) {
+            ESP_LOGI(TAG, "Yandex: %u tracks, first %s - %s", (unsigned)count,
+                     count > 0U ? tracks[0].artist : "", count > 0U ? tracks[0].title : "");
+        }
+    }
+    free(tracks);
+    free(answer);
+    return found;
+}
+
 static uint8_t *search(const char *host, const char *path, size_t *length)
 {
     char url[640];
@@ -131,14 +176,23 @@ static bool look_up(const char *title, char *url, size_t size)
     char id[RADIO_COVER_ID_LEN + 1U];
     const char *from = "Deezer";
     size_t length = 0U;
-    if (radio_cover_search_path(&query, path, sizeof(path)) == 0U) return false;
-    uint8_t *found = search("http://api.deezer.com", path, &length);
-    if (found == NULL) return false;
-    if (radio_cover_pick((const char *)found, length, &query, id, sizeof(id))) {
-        memcpy(url, "http://cdn-images.dzcdn.net", 28U);
-        if (radio_cover_image_path(id, COVER_PX, url + 27, size - 27U) == 0U) url[0] = '\0';
+    // The line as it is, then by its first artist (radio_cover_lead_query()).
+    radio_cover_query_t lead;
+    const bool has_lead = radio_cover_lead_query(&query, &lead);
+    uint8_t *found = NULL;
+    for (int pass = 0; pass < (has_lead ? 2 : 1) && url[0] == '\0'; ++pass) {
+        if (radio_cover_search_path(pass == 0 ? &query : &lead, path, sizeof(path)) == 0U) {
+            return false;
+        }
+        found = search("http://api.deezer.com", path, &length);
+        if (found == NULL) return false;
+        if (radio_cover_pick((const char *)found, length, &query, id, sizeof(id))) {
+            memcpy(url, "http://cdn-images.dzcdn.net", 28U);
+            if (radio_cover_image_path(id, COVER_PX, url + 27, size - 27U) == 0U) url[0] = '\0';
+        }
+        free(found);
     }
-    free(found);
+    if (url[0] == '\0' && look_up_yandex(&query, url, size)) from = "Yandex";
     if (url[0] == '\0') {
         from = "iTunes";
         if (radio_cover_itunes_search_path(&query, path, sizeof(path)) == 0U) return false;

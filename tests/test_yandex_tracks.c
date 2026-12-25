@@ -243,8 +243,42 @@ static void test_more_tracks_than_fit_are_carried_not_refused(void)
     assert(strcmp(batch.tracks[0].id, "0") == 0);
 }
 
+/* The shape of GET /search?type=track as the API documents it - not yet
+ * measured from here, the PC being behind a VPN the API answers 451: ids as
+ * numbers, albums and artists nested, the best result and paging around. */
+static void test_search_results(void)
+{
+    static const char k_answer[] =
+        "{\"invocationInfo\":{\"req-id\":\"x\"},\"result\":{\"type\":\"track\",\"page\":0,"
+        "\"perPage\":20,\"text\":\"агутин\",\"tracks\":{\"total\":2,\"perPage\":20,"
+        "\"results\":["
+        "{\"id\":123456,\"realId\":\"123456\",\"title\":\"Песня о шофёре\","
+        "\"available\":true,\"artists\":[{\"id\":1,\"name\":\"Леонид Агутин\","
+        "\"cover\":{\"uri\":\"avatars.yandex.net/a/%%\"}}],"
+        "\"albums\":[{\"id\":9,\"title\":\"Альбом\",\"coverUri\":\"avatars.yandex.net/b/%%\"}],"
+        "\"coverUri\":\"avatars.yandex.net/get-music-content/1/2/%%\",\"durationMs\":200000},"
+        "{\"id\":\"777\",\"title\":\"Хоп хей лала лей\",\"available\":false,"
+        "\"artists\":[{\"name\":\"Леонид Агутин\"}]}"
+        "]}}}";
+    yandex_track_t tracks[4];
+    size_t count = 0U;
+    assert(yandex_search_parse_tracks(k_answer, tracks, 4U, &count));
+    // The unavailable one is left out.
+    assert(count == 1U);
+    assert(strcmp(tracks[0].id, "123456") == 0);
+    assert(strcmp(tracks[0].title, "Песня о шофёре") == 0);
+    assert(strcmp(tracks[0].artist, "Леонид Агутин") == 0);
+    assert(strcmp(tracks[0].cover, "avatars.yandex.net/get-music-content/1/2/%%") == 0);
+    assert(yandex_search_parse_tracks("{\"result\":{\"tracks\":{\"results\":[]}}}", tracks, 4U,
+                                      &count) && count == 0U);
+    // No track list - a refusal, or nothing found of that type.
+    assert(!yandex_search_parse_tracks("{\"error\":{\"name\":\"x\"}}", tracks, 4U, &count));
+    assert(!yandex_search_parse_tracks("{\"result\":{\"type\":\"track\"}}", tracks, 4U, &count));
+}
+
 int main(void)
 {
+    test_search_results();
     test_the_real_shape_yields_the_playable_tracks();
     test_numbers_are_read_as_json_writes_them();
     test_the_envelope_is_optional();

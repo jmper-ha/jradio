@@ -178,6 +178,12 @@ static bool cover_url_sized(const char *cover_uri, const char *size_tag,
     return true;
 }
 
+bool yandex_cover_url_sized(const char *cover_uri, const char *size_tag, char *url,
+                            size_t url_size)
+{
+    return size_tag != NULL && cover_url_sized(cover_uri, size_tag, url, url_size);
+}
+
 bool yandex_cover_url(const char *cover_uri, char *url, size_t url_size)
 {
     return cover_url_sized(cover_uri, YANDEX_COVER_SIZE_TAG, url, url_size);

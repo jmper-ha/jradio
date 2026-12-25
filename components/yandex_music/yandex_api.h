@@ -48,6 +48,12 @@ esp_err_t yandex_api_post(const char *path, char *response, size_t response_size
 esp_err_t yandex_api_get_url(const char *url, char *response, size_t response_size,
                              int *status_code);
 
+/* The same with the token: a search whose query, three bytes a Cyrillic
+ * letter and escaped, does not fit the path buffer yandex_api_get() keeps
+ * on its caller's stack. No retries - a missed cover is not worth them. */
+esp_err_t yandex_api_get_url_with_token(const char *url, char *response, size_t response_size,
+                                        int *status_code);
+
 /* One GET of a picture: no token, and `out_length` rather than a terminator,
  * because the body is bytes and not text. Used for cover art, which is served
  * over plain HTTP from a different host. */

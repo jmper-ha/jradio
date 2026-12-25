@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "yandex_json_reader.h"
@@ -55,7 +56,15 @@ static bool yandex_parse_track(json_reader_t *reader, yandex_track_t *track)
         if (!json_accept(reader, ':')) return false;
 
         if (strcmp(key, "id") == 0) {
-            if (!json_read_string(reader, track->id, sizeof(track->id))) return false;
+            /* A string in the rotor's answers; written as a number elsewhere,
+             * which reads the same once it is text. */
+            json_reader_t number = *reader;
+            uint32_t value = 0U;
+            if (!json_read_string(reader, track->id, sizeof(track->id))) {
+                if (!json_read_uint(&number, &value)) return false;
+                *reader = number;
+                snprintf(track->id, sizeof(track->id), "%u", (unsigned)value);
+            }
         } else if (strcmp(key, "title") == 0) {
             if (!json_read_string_clipped(reader, track->title, sizeof(track->title))) {
                 return false;
@@ -157,4 +166,26 @@ bool yandex_tracks_parse_batch(const char *json, yandex_track_batch_t *batch)
         break;
     }
     return batch->count > 0U;
+}
+
+bool yandex_search_parse_tracks(const char *json, yandex_track_t *tracks, size_t max,
+                                size_t *count)
+{
+    if (json == NULL || tracks == NULL || count == NULL) return false;
+    *count = 0U;
+    json_reader_t reader = {.cursor = json};
+    if (!json_enter_object_key(&reader, "result") || !json_enter_object_key(&reader, "tracks") ||
+        !json_enter_object_key(&reader, "results") || !json_accept(&reader, '[')) {
+        return false;
+    }
+    json_skip_whitespace(&reader);
+    if (json_accept(&reader, ']')) return true;
+    while (*count < max) {
+        json_reader_t entry = reader;
+        if (yandex_parse_track(&entry, &tracks[*count])) ++*count;
+        if (!json_skip_value(&reader)) break;
+        json_skip_whitespace(&reader);
+        if (!json_accept(&reader, ',')) break;
+    }
+    return true;
 }

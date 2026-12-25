@@ -162,6 +162,18 @@ static size_t fold(const unsigned char *text, unsigned char out[2], size_t *out_
     return skip;
 }
 
+/* A combining mark, U+0300..U+036F, and its length: Deezer writes "чёрного"
+ * as "че" and a diaeresis (U+0308), which is the same word as the station's
+ * "ЧЕРНОГО" and must not end it or be a letter of it. */
+static size_t combining_mark(const unsigned char *text)
+{
+    if ((text[0] == 0xCCU && text[1] >= 0x80U && text[1] <= 0xBFU) ||
+        (text[0] == 0xCDU && text[1] >= 0x80U && text[1] <= 0xAFU)) {
+        return 2U;
+    }
+    return 0U;
+}
+
 typedef struct {
     char word[WORDS_MAX][WORD_MAX];
     size_t count;
@@ -178,6 +190,10 @@ static void split_words(const char *text, words_t *words)
         unsigned char folded[2];
         size_t folded_length = 0U;
         const bool end = *at == '\0';
+        if (!end && combining_mark(at) > 0U) {
+            at += combining_mark(at);
+            continue;
+        }
         if (!end) at += fold(at, folded, &folded_length);
         if (folded_length > 0U) {
             if (length + folded_length < WORD_MAX) {
@@ -197,10 +213,35 @@ static void split_words(const char *text, words_t *words)
     }
 }
 
+/* Letters, not bytes: a Cyrillic one is two. */
+static size_t letters(const char *text)
+{
+    size_t count = 0U;
+    for (const unsigned char *c = (const unsigned char *)text; *c != '\0'; ++c) {
+        if ((*c & 0xC0U) != 0x80U) ++count;
+    }
+    return count;
+}
+
+/* One word the other with a letter more at the end, four letters at least:
+ * the station's "GEORGE GUÉTARY" is the catalogue's "Georges Guétary". */
+static bool one_letter_longer(const char *a, const char *b)
+{
+    const size_t la = letters(a);
+    const size_t lb = letters(b);
+    const char *shorter = la < lb ? a : b;
+    const char *longer = la < lb ? b : a;
+    const size_t ls = la < lb ? la : lb;
+    return ls >= 4U && (la > lb ? la - lb : lb - la) == 1U &&
+           strncmp(longer, shorter, strlen(shorter)) == 0;
+}
+
 static bool contains(const words_t *words, const char *word)
 {
     for (size_t i = 0U; i < words->count; ++i) {
-        if (strcmp(words->word[i], word) == 0) return true;
+        if (strcmp(words->word[i], word) == 0 || one_letter_longer(words->word[i], word)) {
+            return true;
+        }
     }
     return false;
 }
@@ -232,9 +273,83 @@ static bool subset(const words_t *small, const words_t *large, bool cut)
     return true;
 }
 
+/* A word's consonants in Latin letters, for a name the line writes in one
+ * alphabet and the catalogue in the other: iTunes has "Valeriy Leontiev"
+ * for the station's "ЛЕОНТЬЕВ, ВАЛЕРИЙ", and the ways of writing Russian in
+ * Latin differ mostly in the vowels and in й - so both come to "vlr lntv".
+ * Digraphs are folded the same way on both sides (kh and х to h, w to v,
+ * a c that is not ch to k). */
+static void skeleton(const char *word, char *out, size_t size)
+{
+    // Cyrillic а..я, as U+0430..U+044F; "" for a vowel or a sign.
+    static const char *const k_cyrillic[32] = {
+        "",  "b", "v", "g", "d", "", "zh", "z", "", "", "k", "l", "m", "n", "", "p",
+        "r", "s", "t", "",  "f", "h", "ts", "ch", "sh", "shch", "", "", "", "", "", ""};
+    size_t length = 0U;
+    out[0] = '\0';
+    for (const unsigned char *c = (const unsigned char *)word; *c != '\0';) {
+        const char *piece = "";
+        char one[2] = {0, 0};
+        if (c[0] == 0xD0U && c[1] >= 0xB0U && c[1] <= 0xBFU) {
+            piece = k_cyrillic[c[1] - 0xB0U];
+            c += 2;
+        } else if (c[0] == 0xD1U && c[1] >= 0x80U && c[1] <= 0x8FU) {
+            piece = k_cyrillic[c[1] - 0x80U + 16U];
+            c += 2;
+        } else if (c[0] < 0x80U) {
+            const char ch = (char)c[0];
+            ++c;
+            if (ch == 'k' && *c == 'h') {
+                ++c;
+                one[0] = 'h';
+            } else if (ch == 'c' && *c == 'h') {
+                ++c;
+                piece = "ch";
+            } else if (ch == 'w') {
+                one[0] = 'v';
+            } else if (ch == 'q' || ch == 'c') {
+                one[0] = 'k';
+            } else if (ch == 'x') {
+                piece = "ks";
+            } else if (strchr("aeiouyj", ch) == NULL) {
+                one[0] = ch;
+            }
+            if (one[0] != '\0') piece = one;
+        } else {
+            // Neither alphabet: no skeleton to compare.
+            out[0] = '\0';
+            return;
+        }
+        const size_t n = strlen(piece);
+        if (length + n + 1U > size) break;
+        memcpy(out + length, piece, n);
+        length += n;
+        out[length] = '\0';
+    }
+}
+
+static bool has_cyrillic(const char *text)
+{
+    for (const unsigned char *c = (const unsigned char *)text; *c != '\0'; ++c) {
+        if (*c == 0xD0U || *c == 0xD1U) return true;
+    }
+    return false;
+}
+
+static void skeleton_words(words_t *words)
+{
+    size_t kept = 0U;
+    for (size_t i = 0U; i < words->count; ++i) {
+        char bones[WORD_MAX];
+        skeleton(words->word[i], bones, sizeof(bones));
+        if (bones[0] != '\0') memcpy(words->word[kept++], bones, strlen(bones) + 1U);
+    }
+    words->count = kept;
+}
+
 /* Either side's words all in the other's: "Bukatara / Khaynus" is Deezer's
  * "Bukatara", and the order of a name does not matter. Or else the line's
- * first artist, up to a "/" or "&", all in the answer: "Coopex / Donovan's
+ * first artist, up to a "/", "&" or ",", all in the answer: "Coopex / Donovan's
  * Playground / Lari, Britt" is iTunes' "Coopex, Donovan's Playground, Lujavo
  * & Britt" - the title has to be the same as well, which is what keeps that
  * from taking any song by Coopex. */
@@ -245,7 +360,14 @@ static bool same_artist(const char *line, const char *answer)
     split_words(line, &a);
     split_words(answer, &b);
     if (subset(&a, &b, true) || subset(&b, &a, false)) return true;
-    const size_t first = strcspn(line, "/&");
+    if (has_cyrillic(line) != has_cyrillic(answer)) {
+        words_t sa = a;
+        words_t sb = b;
+        skeleton_words(&sa);
+        skeleton_words(&sb);
+        if (subset(&sa, &sb, false) || subset(&sb, &sa, false)) return true;
+    }
+    const size_t first = strcspn(line, RADIO_COVER_ARTIST_BREAKS);
     if (line[first] == '\0') return false;
     char lead[RADIO_COVER_TEXT_MAX];
     snprintf(lead, sizeof(lead), "%.*s", (int)first, line);
@@ -264,6 +386,10 @@ static void squeeze(const char *text, char *out, size_t size)
     while (*at != '\0') {
         unsigned char folded[2];
         size_t folded_length = 0U;
+        if (combining_mark(at) > 0U) {
+            at += combining_mark(at);
+            continue;
+        }
         at += fold(at, folded, &folded_length);
         if (folded_length > 0U && length + folded_length < size) {
             memcpy(out + length, folded, folded_length);
@@ -516,6 +642,29 @@ static bool read_answer(cursor_t *c, const catalogue_t *catalogue, answer_t *ans
     }
 }
 
+#define LONE_TITLE_LETTERS_MIN 15U
+
+/* The whole title, and a long one: for the catalogue's only answer, whose
+ * artist may be another name for the same song - the station credits
+ * "НИКОЛЬСКИЙ, КОНСТАНТИН" with "Когда поймешь умом", Yandex the band he
+ * sang it in, Воскресение. Agreed with Ден, 2026-12-25, knowing it can now
+ * and then be another performer's cover of the song. A short or common
+ * title brings many answers, which is what keeps this from it. */
+static bool same_long_title(const char *line, const char *answer)
+{
+    char a[RADIO_COVER_TEXT_MAX * 2U];
+    char b[RADIO_COVER_TEXT_MAX * 2U];
+    squeeze(line, a, sizeof(a));
+    squeeze(answer, b, sizeof(b));
+    return letters(a) >= LONE_TITLE_LETTERS_MIN && strcmp(a, b) == 0;
+}
+
+static bool is_the_lone_song(const answer_t *answer, const radio_cover_query_t *query)
+{
+    return answer->title[0] != '\0' && (same_long_title(query->track, answer->title) ||
+                                         same_long_title(query->artist, answer->title));
+}
+
 static bool is_the_song(const answer_t *answer, const radio_cover_query_t *query)
 {
     if (answer->title[0] == '\0' || answer->artist[0] == '\0') return false;
@@ -540,21 +689,58 @@ static bool pick(const char *json, size_t length, const radio_cover_query_t *que
         if (strcmp(name, catalogue->list) == 0 && c.at < c.end && *c.at == '[') {
             ++c.at;
             if (next_is(&c, ']')) return false;
+            answer_t first;
+            size_t count = 0U;
             for (;;) {
                 answer_t answer;
                 if (!read_answer(&c, catalogue, &answer)) return false;
+                if (count++ == 0U) first = answer;
                 if (valid(answer.picture) && is_the_song(&answer, query)) {
                     if (strlen(answer.picture) >= size) return false;
                     snprintf(out, size, "%s", answer.picture);
                     return true;
                 }
                 if (next_is(&c, ',')) continue;
+                break;
+            }
+            if (count != 1U || !valid(first.picture) || !is_the_lone_song(&first, query) ||
+                strlen(first.picture) >= size) {
                 return false;
             }
+            snprintf(out, size, "%s", first.picture);
+            return true;
         }
         if (!skip_value(&c, 1)) return false;
         if (!next_is(&c, ',')) return false;
     }
+}
+
+bool radio_cover_lead_query(const radio_cover_query_t *query, radio_cover_query_t *lead)
+{
+    if (query == NULL || lead == NULL) return false;
+    const size_t first = strcspn(query->artist, RADIO_COVER_ARTIST_BREAKS);
+    if (query->artist[first] == '\0') return false;
+    copy_trimmed(lead->artist, sizeof(lead->artist), query->artist, first);
+    snprintf(lead->track, sizeof(lead->track), "%s", query->track);
+    return lead->artist[0] != '\0';
+}
+
+bool radio_cover_matches_lone(const radio_cover_query_t *query, const char *title)
+{
+    if (query == NULL || title == NULL) return false;
+    answer_t answer;
+    snprintf(answer.title, sizeof(answer.title), "%s", title);
+    return is_the_lone_song(&answer, query);
+}
+
+bool radio_cover_matches(const radio_cover_query_t *query, const char *artist,
+                         const char *title)
+{
+    if (query == NULL || artist == NULL || title == NULL) return false;
+    answer_t answer;
+    snprintf(answer.artist, sizeof(answer.artist), "%s", artist);
+    snprintf(answer.title, sizeof(answer.title), "%s", title);
+    return is_the_song(&answer, query);
 }
 
 bool radio_cover_pick(const char *json, size_t length, const radio_cover_query_t *query,

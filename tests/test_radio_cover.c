@@ -87,6 +87,14 @@ static void test_only_the_song_itself_is_taken(void)
     // An artist the station cut short.
     const char *dark = "{\"data\":[" ANSWER("I Love You But I've Chosen Darkness", "We Choose Faces", ID_A) "]}";
     assert(pick("I Love You But I've Chosen Dar - We Choose Faces", dark, id));
+    // Ё written as Е and a combining diaeresis, in the title and the name.
+    const char *cat = "{\"data\":[" ANSWER("Андрей Миронов", "Песня че\u0308рного кота", ID_A) "]}";
+    assert(pick("МИРОНОВ, АНДРЕЙ - ПЕСНЯ ЧЕРНОГО КОТА", cat, id));
+    const char *pugacheva = "{\"data\":[" ANSWER("Алла Пугаче\u0308ва", "Арлекино", ID_A) "]}";
+    assert(pick("Алла Пугачева - Арлекино", pugacheva, id));
+    // A name a letter short, the title first.
+    const char *guetary = "{\"data\":[" ANSWER("Georges Gu\u00e9tary", "Place du Tertre", ID_A) "]}";
+    assert(pick("Place Du Tertre - GEORGE GU\xC3\xA9TARY", guetary, id));
     // The answer's own brackets do not stop it.
     const char *remaster = "{\"data\":[" ANSWER("Queen", "Bohemian Rhapsody (Remastered 2011)", ID_A) "]}";
     assert(pick("Queen - Bohemian Rhapsody", remaster, id));
@@ -107,6 +115,12 @@ static void test_a_near_miss_finds_nothing(void)
     // A single word is not taken for the start of another.
     const char *kino = "{\"data\":[" ANSWER("Kinoband", "Gruppa krovi", ID_A) "]}";
     assert(!pick("Kin - Gruppa krovi", kino, id));
+    // The only answer, a long title, another artist: taken; two answers: not.
+    const char *alone = "{\"data\":[" ANSWER("Воскресение", "Когда поймешь умом", ID_A) "]}";
+    assert(pick("НИКОЛЬСКИЙ, КОНСТАНТИН - КОГДА ПОЙМЕШЬ УМОМ", alone, id) && strcmp(id, ID_A) == 0);
+    const char *two = "{\"data\":[" ANSWER("Воскресение", "Когда поймешь умом", ID_A) ","
+                      ANSWER("Кто-то", "Другое", ID_B) "]}";
+    assert(!pick("НИКОЛЬСКИЙ, КОНСТАНТИН - КОГДА ПОЙМЕШЬ УМОМ", two, id));
     // A station's slogan.
     const char *europa = "{\"data\":[" ANSWER("Europa", "Music", ID_A) "]}";
     assert(!pick("Европа Плюс - Лучшая музыка", europa, id));
@@ -198,6 +212,45 @@ static void test_itunes_as_the_second_catalogue(void)
     assert(!radio_cover_pick(apple, strlen(apple), &query, id, sizeof(id)));
 }
 
+static void test_matching_another_catalogue_s_answer(void)
+{
+    radio_cover_query_t query;
+    assert(radio_cover_split("АГУТИН, ЛЕОНИД - ПЕСНЯ О ШОФЕРЕ", &query));
+    assert(radio_cover_matches(&query, "Леонид Агутин", "Песня о шофёре"));
+    assert(!radio_cover_matches(&query, "Леонид Агутин", "Хоп хей лала лей"));
+    assert(!radio_cover_matches(&query, "Анжелика Варум", "Песня о шофёре"));
+    // The name in the other alphabet.
+    assert(radio_cover_split("ЛЕОНТЬЕВ, ВАЛЕРИЙ - ТЫ МЕНЯ НЕ ЗАБЫВАЙ", &query));
+    assert(radio_cover_matches(&query, "Valeriy Leontiev", "Ты меня не забывай"));
+    assert(radio_cover_matches(&query, "Valery Leontyev", "Ты меня не забывай"));
+    assert(!radio_cover_matches(&query, "Valeriy Meladze", "Ты меня не забывай"));
+    assert(radio_cover_split("Кино - Кукушка", &query));
+    assert(radio_cover_matches(&query, "Kino", "Кукушка"));
+    assert(radio_cover_split("Михаил Шуфутинский - Третье сентября", &query));
+    assert(radio_cover_matches(&query, "Mikhail Shufutinsky", "Третье сентября"));
+    assert(radio_cover_split("Чайковский - Щелкунчик", &query));
+    assert(radio_cover_matches(&query, "Pyotr Chaikovsky", "Щелкунчик"));
+    // The only answer, its whole long title, under another name.
+    assert(radio_cover_split("НИКОЛЬСКИЙ, КОНСТАНТИН - КОГДА ПОЙМЕШЬ УМОМ", &query));
+    assert(!radio_cover_matches(&query, "Воскресение", "Когда поймешь умом"));
+    assert(radio_cover_matches_lone(&query, "Когда поймешь умом"));
+    assert(!radio_cover_matches_lone(&query, "Когда поймешь"));
+    assert(radio_cover_split("Artie Shaw - Jingle Bells", &query));
+    assert(!radio_cover_matches_lone(&query, "Jingle Bells"));
+    // Artists run together: searched by the first, matched on the line.
+    radio_cover_query_t lead;
+    assert(radio_cover_split("ПОЛОТНО, АНАТОЛИЙКАРМАНОВ, ФЕДОР - ПОЦЕЛУЙ МЕНЯ УДАЧА", &query));
+    assert(radio_cover_lead_query(&query, &lead));
+    assert(strcmp(lead.artist, "ПОЛОТНО") == 0 && strcmp(lead.track, "ПОЦЕЛУЙ МЕНЯ УДАЧА") == 0);
+    assert(radio_cover_matches(&query, "Анатолий Полотно", "Поцелуй меня, удача! (Remastered)"));
+    assert(!radio_cover_matches(&query, "Не Ради Денег", "Поцелуй меня, удача!"));
+    assert(radio_cover_split("Земфира - Хочешь?", &query));
+    assert(!radio_cover_lead_query(&query, &lead));
+    // Same alphabet both sides: the plain rules only.
+    assert(radio_cover_split("Leontiev - Song", &query));
+    assert(!radio_cover_matches(&query, "Lantav", "Song"));
+}
+
 static void test_a_station_s_own_picture(void)
 {
     assert(radio_cover_stream_image("http://img.radioparadise.com/covers/l/9815.jpg"));
@@ -219,6 +272,7 @@ int main(void)
     test_a_station_s_own_picture();
     test_deezer_s_own_answers();
     test_itunes_as_the_second_catalogue();
+    test_matching_another_catalogue_s_answer();
     puts("radio_cover tests passed");
     return 0;
 }

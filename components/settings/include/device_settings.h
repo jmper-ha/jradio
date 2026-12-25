@@ -387,6 +387,10 @@ typedef struct {
      * On by default: asked for on the forum by a listener whose house jumped
      * at every switch in the evening. */
     bool soft_start;
+    /* Internet radio showing the playing song's cover in place of the
+     * station's picture (radio_cover.h). Off by default: it asks Deezer
+     * about every song, and a listener should choose that. Web only. */
+    bool radio_covers;
     /* FM's level against the other sources, dB, DEVICE_FM_GAIN_DB_MIN..MAX. */
     signed char fm_gain;
     // DEVICE_BALANCE_MIN..MAX, 0 in the middle.
@@ -516,6 +520,7 @@ bool device_settings_set_loudness_treble(device_settings_t *settings, bool enabl
 bool device_settings_set_level_normalize(device_settings_t *settings, bool enabled);
 bool device_settings_set_spdif_output(device_settings_t *settings, bool enabled);
 bool device_settings_set_soft_start(device_settings_t *settings, bool enabled);
+bool device_settings_set_radio_covers(device_settings_t *settings, bool enabled);
 bool device_settings_set_auto_brightness(device_settings_t *settings, bool enabled);
 /* An id this build knows, out of device_timezone.h; anything else is refused
  * rather than stored, since a zone the firmware cannot translate is a clock
@@ -703,3 +708,6 @@ bool device_settings_published_bt_output(bool *enabled, char *address, size_t ad
  * error lines, the WebSocket's source names. Russian before the first publish,
  * which is what the device has always come up in. */
 device_language_t device_settings_published_language(void);
+/* Whether radio covers are on, out of that copy; off before the first
+ * publish. For the player's task, which has no copy of its own. */
+bool device_settings_published_radio_covers(void);

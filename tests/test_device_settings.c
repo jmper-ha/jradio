@@ -1230,6 +1230,9 @@ static void test_tone_and_loudness_persist(void)
     // The light sensor leads only once the page asks it to.
     assert(!settings.auto_brightness);
     assert(device_settings_set_auto_brightness(&settings, true));
+    // Covers ask a stranger about every song: off until the page turns them on.
+    assert(!settings.radio_covers);
+    assert(device_settings_set_radio_covers(&settings, true));
     assert(device_settings_set_tone_bass(&settings, -4));
     assert(device_settings_set_tone_treble(&settings, 7));
     assert(device_settings_set_loudness(&settings, DEVICE_LOUDNESS_MEDIUM));
@@ -1256,6 +1259,7 @@ static void test_tone_and_loudness_persist(void)
     assert(reloaded.spdif_output);
     assert(!reloaded.soft_start);
     assert(reloaded.auto_brightness);
+    assert(reloaded.radio_covers);
     char value[16];
     assert(settings_csv_get(test_path, "loudness", value, sizeof(value)));
     assert(strcmp(value, "medium") == 0);

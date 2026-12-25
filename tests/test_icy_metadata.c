@@ -269,8 +269,39 @@ static void test_a_long_utf8_title_stays_utf8(void)
     }
 }
 
+static void test_the_stream_url_comes_with_the_title(void)
+{
+    icy_metadata_t parser;
+    title_capture_t capture = {0};
+    uint8_t audio[16] = {0};
+    size_t audio_length = 0;
+    static const char block[] =
+        "StreamTitle='Pink Floyd - Have A Cigar';"
+        "StreamUrl='http://img.radioparadise.com/covers/l/9815.jpg';";
+    uint8_t input[1 + 1 + 112] = {0};
+    input[0] = 0x11;
+    input[1] = (uint8_t)((sizeof(input) - 2U) / 16U);
+    memcpy(input + 2, block, sizeof(block) - 1U);
+    icy_metadata_init(&parser, 1, capture_title, &capture);
+    assert(icy_metadata_feed(&parser, input, sizeof(input), audio, sizeof(audio),
+                             &audio_length) == ICY_METADATA_OK);
+    assert(capture.calls == 1);
+    assert(strcmp(capture.title, "Pink Floyd - Have A Cigar") == 0);
+    assert(strcmp(parser.stream_url, "http://img.radioparadise.com/covers/l/9815.jpg") == 0);
+    // A block without one leaves none behind.
+    static const char plain[] = "StreamTitle='Kino - Krov';";
+    uint8_t second[1 + 1 + 32] = {0};
+    second[0] = 0x22;
+    second[1] = 2;
+    memcpy(second + 2, plain, sizeof(plain) - 1U);
+    assert(icy_metadata_feed(&parser, second, sizeof(second), audio, sizeof(audio),
+                             &audio_length) == ICY_METADATA_OK);
+    assert(capture.calls == 2 && parser.stream_url[0] == '\0');
+}
+
 int main(void)
 {
+    test_the_stream_url_comes_with_the_title();
     test_passthrough_without_metadata();
     test_extracts_title_across_network_chunks();
     test_a_json_title_is_no_title();

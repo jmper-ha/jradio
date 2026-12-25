@@ -8,6 +8,7 @@ extern "C" {
 #endif
 
 #define ICY_METADATA_TITLE_MAX_LEN 192
+#define ICY_METADATA_URL_MAX_LEN 192
 #define ICY_METADATA_BLOCK_MAX_LEN (255U * 16U)
 
 typedef enum {
@@ -25,6 +26,10 @@ typedef struct {
     size_t metadata_length;
     icy_metadata_title_callback_t title_callback;
     void *title_context;
+    /* The block's StreamUrl, set before the title callback runs and empty
+     * when the block had none: Radio Paradise names the song's cover there
+     * (radio_cover.h). Too long for this is the same as none. */
+    char stream_url[ICY_METADATA_URL_MAX_LEN];
     char metadata[ICY_METADATA_BLOCK_MAX_LEN + 1U];
 } icy_metadata_t;
 

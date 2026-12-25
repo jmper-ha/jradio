@@ -1,0 +1,224 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "radio_cover.h"
+
+#define ID_A "cb029c785b8d0cd624ddee9d4127ceff"
+#define ID_B "0123456789abcdef0123456789abcdef"
+
+// One answer as Deezer's search writes it, the fields this reads and no more.
+#define ANSWER(artist, title, id) \
+    "{\"title\":\"" title "\",\"artist\":{\"name\":\"" artist "\"},\"album\":{\"md5_image\":\"" id "\"}}"
+
+static bool pick(const char *line, const char *json, char *id)
+{
+    radio_cover_query_t query;
+    if (!radio_cover_split(line, &query)) return false;
+    return radio_cover_pick(json, strlen(json), &query, id, RADIO_COVER_ID_LEN + 1U);
+}
+
+static void test_the_line_is_split_and_its_brackets_left_out(void)
+{
+    radio_cover_query_t query;
+    assert(radio_cover_split("Artie Shaw - Jingle Bells [1950] ", &query));
+    assert(strcmp(query.artist, "Artie Shaw") == 0 && strcmp(query.track, "Jingle Bells") == 0);
+    assert(radio_cover_split("Bukatara / Khaynus - Angels (by Morandi)", &query));
+    assert(strcmp(query.artist, "Bukatara / Khaynus") == 0 && strcmp(query.track, "Angels") == 0);
+    // An en dash, and the first dash only: the title may have one of its own.
+    assert(radio_cover_split("Кино \xE2\x80\x93 Группа крови", &query));
+    assert(strcmp(query.artist, "Кино") == 0 && strcmp(query.track, "Группа крови") == 0);
+    assert(radio_cover_split("A - B - C", &query));
+    assert(strcmp(query.artist, "A") == 0 && strcmp(query.track, "B - C") == 0);
+    // No dash, or an empty half: nothing to look for.
+    assert(!radio_cover_split("Реклама", &query));
+    assert(!radio_cover_split(" - Title", &query));
+    assert(!radio_cover_split("Artist - (live)", &query));
+    assert(!radio_cover_split("Hyphen-ated-word", &query));
+}
+
+static void test_the_search_is_encoded(void)
+{
+    radio_cover_query_t query;
+    char path[256];
+    assert(radio_cover_split("Земфира - Хочешь?", &query));
+    assert(radio_cover_search_path(&query, path, sizeof(path)) > 0U);
+    assert(strcmp(path, "/search?q=%D0%97%D0%B5%D0%BC%D1%84%D0%B8%D1%80%D0%B0%20"
+                        "%D0%A5%D0%BE%D1%87%D0%B5%D1%88%D1%8C%3F&limit=5") == 0);
+    // Too long for the buffer is nothing, not half a query.
+    assert(radio_cover_search_path(&query, path, 20U) == 0U && path[0] == '\0');
+    char image[96];
+    assert(radio_cover_image_path(ID_A, 160U, image, sizeof(image)) > 0U);
+    assert(strcmp(image, "/images/cover/" ID_A "/160x160-000000-80-0-0.jpg") == 0);
+    assert(radio_cover_image_path("../../etc", 160U, image, sizeof(image)) == 0U);
+}
+
+static void test_only_the_song_itself_is_taken(void)
+{
+    char id[RADIO_COVER_ID_LEN + 1U];
+    // The orchestra's cover version first, the band's second.
+    const char *cigar = "{\"data\":[" ANSWER("The London Orion Orchestra", "Have a Cigar", ID_B) ","
+                        ANSWER("Pink Floyd", "Have a Cigar", ID_A) "]}";
+    assert(pick("Pink Floyd - Have A Cigar", cigar, id) && strcmp(id, ID_A) == 0);
+    // "Surname, Name" in capitals.
+    const char *leps = "{\"data\":[" ANSWER("Григорий Лепс", "Кони привередливые", ID_A) "]}";
+    assert(pick("ЛЕПС, ГРИГОРИЙ - КОНИ ПРИВЕРЕДЛИВЫЕ", leps, id) && strcmp(id, ID_A) == 0);
+    // "The", and Ё written as Е.
+    const char *jtq = "{\"data\":[" ANSWER("James Taylor Quartet", "After The Dance", ID_A) "]}";
+    assert(pick("After the dance - THE JAMES TAYLOR QUARTET", jtq, id));
+    const char *roses = "{\"data\":[" ANSWER("Алла Пугачёва", "Миллион алых роз", ID_A) "]}";
+    assert(pick("Алла Пугачева - Миллион алых роз", roses, id));
+    // Title first, as Radio Montmartre writes it.
+    const char *ferrat = "{\"data\":[" ANSWER("Jean Ferrat", "Que serais-je sans toi", ID_B) ","
+                         ANSWER("Jean Ferrat", "Regarde-toi Paname", ID_A) "]}";
+    assert(pick("Regarde-Toi Paname - JEAN FERRAT", ferrat, id) && strcmp(id, ID_A) == 0);
+    // Two artists on the line, one in the answer.
+    const char *angels = "{\"data\":[" ANSWER("Bukatara", "Angels", ID_A) "]}";
+    assert(pick("Bukatara / Khaynus - Angels (by Morandi)", angels, id));
+    // Marks a station in capitals leaves off.
+    const char *helian = "{\"data\":[" ANSWER("Jacques H\u00e9lian et son orchestre", "Fleur De Paris", ID_A) "]}";
+    assert(pick("Fleur De Paris - JACQUES HELIAN", helian, id));
+    const char *bjork = "{\"data\":[" ANSWER("Bj\u00f6rk", "Hyperballad", ID_A) "]}";
+    assert(pick("Bjork - Hyperballad", bjork, id));
+    // The first of several artists is enough while the title is the same.
+    const char *stereo = "{\"data\":[" ANSWER("Coopex, Donovan's Playground, Lujavo & Britt", "Stereo Love", ID_A) "]}";
+    assert(pick("Coopex / Donovan's Playground / Lari, Britt - Stereo Love (by Edward Maya)", stereo, id));
+    // An artist the station cut short.
+    const char *dark = "{\"data\":[" ANSWER("I Love You But I've Chosen Darkness", "We Choose Faces", ID_A) "]}";
+    assert(pick("I Love You But I've Chosen Dar - We Choose Faces", dark, id));
+    // The answer's own brackets do not stop it.
+    const char *remaster = "{\"data\":[" ANSWER("Queen", "Bohemian Rhapsody (Remastered 2011)", ID_A) "]}";
+    assert(pick("Queen - Bohemian Rhapsody", remaster, id));
+}
+
+static void test_a_near_miss_finds_nothing(void)
+{
+    char id[RADIO_COVER_ID_LEN + 1U];
+    // Another song by the same artist.
+    const char *other = "{\"data\":[" ANSWER("Jean Ferrat", "Que serais-je sans toi", ID_A) "]}";
+    assert(!pick("Jean Ferrat - La montagne", other, id));
+    // The same title by somebody else.
+    const char *bells = "{\"data\":[" ANSWER("Shawn Lee's Ping Pong Orchestra", "Jingle Bells", ID_A) "]}";
+    assert(!pick("Artie Shaw - Jingle Bells [1950]", bells, id));
+    // The first artist alone, but another song.
+    const char *coopex = "{\"data\":[" ANSWER("Coopex", "Lonely Days", ID_A) "]}";
+    assert(!pick("Coopex / Britt - Stereo Love", coopex, id));
+    // A single word is not taken for the start of another.
+    const char *kino = "{\"data\":[" ANSWER("Kinoband", "Gruppa krovi", ID_A) "]}";
+    assert(!pick("Kin - Gruppa krovi", kino, id));
+    // A station's slogan.
+    const char *europa = "{\"data\":[" ANSWER("Europa", "Music", ID_A) "]}";
+    assert(!pick("Европа Плюс - Лучшая музыка", europa, id));
+    // Nothing at all, broken, or a picture id that is not one.
+    assert(!pick("Pink Floyd - Have A Cigar", "{\"data\":[]}", id));
+    assert(!pick("Pink Floyd - Have A Cigar", "{\"error\":{\"code\":4}}", id));
+    assert(!pick("Pink Floyd - Have A Cigar", "{\"data\":[", id));
+    const char *bad_id = "{\"data\":[" ANSWER("Pink Floyd", "Have a Cigar", "../x") "]}";
+    assert(!pick("Pink Floyd - Have A Cigar", bad_id, id));
+}
+
+static char *read_fixture(const char *path, size_t *length)
+{
+    FILE *file = fopen(path, "rb");
+    assert(file != NULL);
+    fseek(file, 0, SEEK_END);
+    const long size = ftell(file);
+    rewind(file);
+    char *bytes = malloc((size_t)size);
+    assert(bytes != NULL && fread(bytes, 1U, (size_t)size, file) == (size_t)size);
+    fclose(file);
+    *length = (size_t)size;
+    return bytes;
+}
+
+/* Deezer's answers as they came on 2026-12-25, every field of them: the
+ * letters as \u escapes, the slashes escaped, numbers, booleans and nested
+ * objects to step over. */
+static void test_deezer_s_own_answers(void)
+{
+    char id[RADIO_COVER_ID_LEN + 1U];
+    radio_cover_query_t query;
+    size_t length = 0U;
+    char *json = read_fixture("tests/fixtures/deezer_search_leps.json", &length);
+    assert(radio_cover_split("ЛЕПС, ГРИГОРИЙ - КОНИ ПРИВЕРЕДЛИВЫЕ", &query));
+    assert(radio_cover_pick(json, length, &query, id, sizeof(id)));
+    assert(strcmp(id, "7bb68376cca7f6db7035209d9af656aa") == 0);
+    // Cut anywhere, it is refused rather than read past.
+    for (size_t cut = 0U; cut < length; cut += 97U) {
+        (void)radio_cover_pick(json, cut, &query, id, sizeof(id));
+    }
+    free(json);
+    json = read_fixture("tests/fixtures/deezer_search_pink_floyd.json", &length);
+    assert(radio_cover_split("Pink Floyd - Have A Cigar", &query));
+    assert(radio_cover_pick(json, length, &query, id, sizeof(id)));
+    assert(strcmp(id, "cb029c785b8d0cd624ddee9d4127ceff") == 0);
+    assert(radio_cover_split("Pink Floyd - Money", &query));
+    assert(!radio_cover_pick(json, length, &query, id, sizeof(id)));
+    free(json);
+}
+
+#define ITUNES(artist, title, art) \
+    "{\"wrapperType\":\"track\",\"artistName\":\"" artist "\",\"trackName\":\"" title \
+    "\",\"trackId\":1,\"artworkUrl100\":\"" art "\"}"
+
+static void test_itunes_as_the_second_catalogue(void)
+{
+    radio_cover_query_t query;
+    char url[RADIO_COVER_URL_MAX];
+    char path[256];
+    assert(radio_cover_split("Кино - Группа крови", &query));
+    assert(radio_cover_itunes_search_path(&query, path, sizeof(path)) > 0U);
+    assert(strcmp(path, "/search?term=%D0%9A%D0%B8%D0%BD%D0%BE%20%D0%93%D1%80%D1%83%D0%BF%D0%BF"
+                        "%D0%B0%20%D0%BA%D1%80%D0%BE%D0%B2%D0%B8&media=music&entity=song&limit=5") == 0);
+
+    size_t length = 0U;
+    char *json = read_fixture("tests/fixtures/itunes_search_pink_floyd.json", &length);
+    assert(radio_cover_split("Pink Floyd - Have A Cigar", &query));
+    assert(radio_cover_pick_itunes(json, length, &query, 160U, url, sizeof(url)));
+    assert(strcmp(url, "http://is1-ssl.mzstatic.com/image/thumb/Music211/v4/aa/e0/ab/"
+                       "aae0ab6a-d906-a189-81bf-70b56aa43f7a/886445635843.jpg/160x160bb.jpg") == 0);
+    assert(radio_cover_split("Pink Floyd - Money", &query));
+    assert(!radio_cover_pick_itunes(json, length, &query, 160U, url, sizeof(url)));
+    free(json);
+
+    // The song, but a picture from anywhere but Apple's artwork is not fetched.
+    assert(radio_cover_split("Queen - Bohemian Rhapsody", &query));
+    const char *elsewhere = "{\"resultCount\":2,\"results\":["
+        ITUNES("Queen", "Bohemian Rhapsody", "https://evil.example.com/a/100x100bb.jpg") ","
+        ITUNES("Queen", "Bohemian Rhapsody", "https://is1-ssl.mzstatic.com.evil.com/a/100x100bb.jpg") ","
+        ITUNES("Queen", "Bohemian Rhapsody", "https://is3-ssl.mzstatic.com/a b/100x100bb.jpg") "]}";
+    assert(!radio_cover_pick_itunes(elsewhere, strlen(elsewhere), &query, 160U, url, sizeof(url)));
+    const char *apple = "{\"results\":["
+        ITUNES("Queen", "Bohemian Rhapsody", "https://is3-ssl.mzstatic.com/x/y.jpg/100x100bb.jpg") "]}";
+    assert(radio_cover_pick_itunes(apple, strlen(apple), &query, 160U, url, sizeof(url)));
+    assert(strcmp(url, "http://is3-ssl.mzstatic.com/x/y.jpg/160x160bb.jpg") == 0);
+    // Deezer's reading does not take Apple's answer, nor the other way round.
+    char id[RADIO_COVER_ID_LEN + 1U];
+    assert(!radio_cover_pick(apple, strlen(apple), &query, id, sizeof(id)));
+}
+
+static void test_a_station_s_own_picture(void)
+{
+    assert(radio_cover_stream_image("http://img.radioparadise.com/covers/l/9815.jpg"));
+    assert(radio_cover_stream_image("http://example.com/a.PNG?size=500"));
+    assert(radio_cover_stream_image("http://example.com/a.jpeg"));
+    // TLS is not spent on it, and a page is not a picture.
+    assert(!radio_cover_stream_image("https://img.radioparadise.com/covers/l/9815.jpg"));
+    assert(!radio_cover_stream_image("http://radio.example.com/"));
+    assert(!radio_cover_stream_image("@"));
+    assert(!radio_cover_stream_image(""));
+}
+
+int main(void)
+{
+    test_the_line_is_split_and_its_brackets_left_out();
+    test_the_search_is_encoded();
+    test_only_the_song_itself_is_taken();
+    test_a_near_miss_finds_nothing();
+    test_a_station_s_own_picture();
+    test_deezer_s_own_answers();
+    test_itunes_as_the_second_catalogue();
+    puts("radio_cover tests passed");
+    return 0;
+}

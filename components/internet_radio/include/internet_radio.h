@@ -88,6 +88,9 @@ esp_err_t internet_radio_stop(void);
 esp_err_t internet_radio_pause(void);
 esp_err_t internet_radio_resume(void);
 void internet_radio_get_status(internet_radio_status_t *status);
+/* The picture the station names for the song playing, StreamUrl as it came,
+ * or "" when it names none. */
+void internet_radio_get_cover_url(char *url, size_t size);
 /* How far into the current track the output is, counted from what has gone to
  * the DAC. False until there is a format to count in, and when nothing is on.
  * Means something only for a chain: a station has no start to count from. */

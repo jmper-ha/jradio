@@ -311,6 +311,10 @@ typedef struct {
     radio_hls_t hls;
     icy_metadata_t icy;
     internet_radio_status_t status;
+    /* The picture the station names for the song playing (StreamUrl), kept
+     * beside the status rather than in it: the status is copied onto the
+     * stack of everything that polls it. Under the same lock. */
+    char cover_url[ICY_METADATA_URL_MAX_LEN];
     size_t icy_interval;
     size_t pcm_bytes;
     size_t pcm_blocks;
@@ -596,13 +600,27 @@ static bool radio_delay_interruptible(internet_radio_context_t *radio, uint32_t 
     return true;
 }
 
-static void radio_set_title(void *context, const char *title)
+static void radio_set_title_with_cover(internet_radio_context_t *radio, const char *title,
+                                       const char *cover_url)
 {
-    internet_radio_context_t *radio = context;
     taskENTER_CRITICAL(&s_status_lock);
     snprintf(radio->status.title, sizeof(radio->status.title), "%s", title);
+    snprintf(radio->cover_url, sizeof(radio->cover_url), "%s", cover_url);
     taskEXIT_CRITICAL(&s_status_lock);
     ESP_LOGI(TAG, "title: %s", title);
+}
+
+// A chain's track: no StreamUrl, so no picture of the station's naming.
+static void radio_set_title(void *context, const char *title)
+{
+    radio_set_title_with_cover(context, title, "");
+}
+
+// The station's own block: the title and whatever StreamUrl came with it.
+static void radio_icy_title(void *context, const char *title)
+{
+    internet_radio_context_t *radio = context;
+    radio_set_title_with_cover(radio, title, radio->icy.stream_url);
 }
 
 /* Hands as much of `data` to the output as the DMA will take within
@@ -924,7 +942,7 @@ static void radio_direct_task(void *arg)
                 esp_http_client_set_timeout_ms(radio->http, RADIO_HTTP_STREAM_TIMEOUT_MS);
                 radio_http_stop_blocking(radio->http);
                 radio->icy_interval = job->icy_interval;
-                icy_metadata_init(&radio->icy, radio->icy_interval, radio_set_title, radio);
+                icy_metadata_init(&radio->icy, radio->icy_interval, radio_icy_title, radio);
                 if (!splices || reconnect_shown) {
                     radio_decoder_reset(radio->decoder);
                     available = 0U;
@@ -982,7 +1000,7 @@ static void radio_direct_task(void *arg)
                 radio->range_granted = job->range_granted;
                 esp_http_client_set_timeout_ms(radio->http, RADIO_HTTP_STREAM_TIMEOUT_MS);
                 radio_http_stop_blocking(radio->http);
-                icy_metadata_init(&radio->icy, radio->icy_interval, radio_set_title, radio);
+                icy_metadata_init(&radio->icy, radio->icy_interval, radio_icy_title, radio);
                 if (radio->range_granted) {
                     radio->track_offset = job->offset;
                 } else {
@@ -2244,7 +2262,7 @@ static esp_err_t radio_http_open(internet_radio_context_t *radio, const char *ur
      * connect timeout has to go - see RADIO_HTTP_STREAM_TIMEOUT_MS. */
     esp_http_client_set_timeout_ms(radio->http, RADIO_HTTP_STREAM_TIMEOUT_MS);
     radio_http_stop_blocking(radio->http);
-    icy_metadata_init(&radio->icy, radio->icy_interval, radio_set_title, radio);
+    icy_metadata_init(&radio->icy, radio->icy_interval, radio_icy_title, radio);
     // Headers have been parsed by now, so Content-Type may have corrected the
     // format guessed from the URL; republish the codec name to match.
     taskENTER_CRITICAL(&s_status_lock);
@@ -2510,7 +2528,7 @@ static esp_err_t radio_hls_start(internet_radio_context_t *radio, const char *ur
     radio_stream_reset_status(radio);
     // HLS carries no ICY metadata; an interval of 0 makes the feed a
     // pass-through so the decode loop needs no special case.
-    icy_metadata_init(&radio->icy, 0U, radio_set_title, radio);
+    icy_metadata_init(&radio->icy, 0U, radio_icy_title, radio);
     ESP_LOGI(TAG, "HLS session: %u segments, target %u ms, joining at %llu, codec=%s%s",
              (unsigned int)radio->hls.playlist->segment_count,
              (unsigned int)radio->hls.target_duration_ms,
@@ -3543,6 +3561,7 @@ static bool radio_start_stream(const char *url, const char *name, size_t station
         s_radio.status.station_index = station_index;
         memcpy(s_radio.status.station, station, sizeof(station));
         s_radio.status.title[0] = '\0';
+        s_radio.cover_url[0] = '\0';
     }
     taskEXIT_CRITICAL(&s_status_lock);
     if (!started) return false;
@@ -3787,6 +3806,7 @@ esp_err_t internet_radio_stop(void)
      * the playlist, not from here. */
     s_radio.status.station[0] = '\0';
     s_radio.status.title[0] = '\0';
+    s_radio.cover_url[0] = '\0';
     /* Cleared only here, and only once the task has confirmed it is gone -
      * including when it had already ended on its own, in which case the
      * semaphore was waiting and the take above returned at once. */
@@ -3848,6 +3868,14 @@ esp_err_t internet_radio_resume(void)
     } else {
         return ESP_ERR_INVALID_STATE;
     }
+}
+
+void internet_radio_get_cover_url(char *url, size_t size)
+{
+    if (url == NULL || size == 0U) return;
+    taskENTER_CRITICAL(&s_status_lock);
+    snprintf(url, size, "%s", s_radio.cover_url);
+    taskEXIT_CRITICAL(&s_status_lock);
 }
 
 void internet_radio_get_status(internet_radio_status_t *status)

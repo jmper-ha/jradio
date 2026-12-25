@@ -287,6 +287,7 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         .level_normalize = false,
         .spdif_output = false,
         .soft_start = true,
+        .radio_covers = false,
         .fm_gain = 0,
         .balance = 0,
         .screensaver_seconds = DEVICE_SCREENSAVER_SECONDS_DEFAULT,
@@ -507,6 +508,9 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
     }
     if (read_value(&csv, "soft_start", value, sizeof(value))) {
         (void)parse_bool(value, &settings->soft_start);
+    }
+    if (read_value(&csv, "radio_covers", value, sizeof(value))) {
+        (void)parse_bool(value, &settings->radio_covers);
     }
     if (read_value(&csv, "auto_brightness", value, sizeof(value))) {
         (void)parse_bool(value, &settings->auto_brightness);
@@ -1237,6 +1241,15 @@ bool device_settings_set_auto_brightness(device_settings_t *settings, bool enabl
     return true;
 }
 
+bool device_settings_set_radio_covers(device_settings_t *settings, bool enabled)
+{
+    if (settings == NULL) return false;
+    if (settings->radio_covers == enabled) return true;
+    if (!save_value(settings, "radio_covers", enabled ? "1" : "0")) return false;
+    settings->radio_covers = enabled;
+    return true;
+}
+
 bool device_settings_set_soft_start(device_settings_t *settings, bool enabled)
 {
     if (settings == NULL) return false;
@@ -1946,6 +1959,14 @@ device_language_t device_settings_published_language(void)
                                                         : DEVICE_LANGUAGE_RU;
     PUBLISH_UNLOCK();
     return language;
+}
+
+bool device_settings_published_radio_covers(void)
+{
+    PUBLISH_LOCK();
+    const bool enabled = s_have_published && s_published.radio_covers;
+    PUBLISH_UNLOCK();
+    return enabled;
 }
 
 bool device_settings_published_name(char *out, size_t size)

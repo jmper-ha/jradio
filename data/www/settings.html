@@ -187,6 +187,15 @@
                 <p class="field-note" data-i18n="note.soft_start">При смене станции или источника звук нарастает от тишины до заданной громкости за две секунды. Смена трека в файлах и в волне идёт как раньше.</p>
               </div>
 
+              <div class="device-group">
+                <h3 data-i18n="settings.group_radio">Интернет-радио</h3>
+                <div class="device-row">
+                  <label for="device-radio-covers" data-i18n="settings.radio_covers">Обложки треков</label>
+                  <input id="device-radio-covers" type="checkbox" data-field="radio_covers">
+                </div>
+                <p class="field-note" data-i18n="note.radio_covers">Вместо картинки станции показывается обложка песни, которая сейчас играет. Её ищет Deezer по названию из потока; если не нашёл, остаётся картинка станции. В облике Minimal обложка видна только в веб-интерфейсе.</p>
+              </div>
+
               <!-- Only on a board with a tuner: the device says so in `available`. -->
               <div class="device-group" id="device-fm-gain-block" hidden>
                 <h3 data-i18n="settings.group_fm">FM-радио</h3>

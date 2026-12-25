@@ -27,6 +27,7 @@
 #include "bt_link.h"
 #include "bt_link_model.h"
 #include "device_settings.h"
+#include "radio_cover_fetch.h"
 #include "device_text.h"
 #include "dlna_source.h"
 #include "internet_radio.h"
@@ -1862,6 +1863,20 @@ static bool player_adopt_internet_radio(audio_source_t active)
 
 static char s_icon_shown[STATION_CATALOG_ICON_MAX_LEN];
 #define PLAYER_FM_ICON_POLL_MS 300U
+/* How often a playing station's title is looked at for a new song while
+ * covers are on: a song changes the title and nothing else, so no command
+ * comes with it. */
+#define PLAYER_COVER_POLL_MS 1000U
+
+/* The song's cover in place of the station's picture (radio_cover.h), this
+ * task's alone. s_cover_title is the line last asked about, and the
+ * generation tells its answer from one for an earlier song. The cover on the
+ * screen stays until the next answer, so a new song does not flash the
+ * station's picture for the second the lookup takes. */
+static char s_cover_title[INTERNET_RADIO_TITLE_MAX_LEN];
+static uint32_t s_cover_generation;
+static bool s_cover_shown;
+static size_t s_cover_station = PLAYER_ITEM_NONE;
 
 static void player_publish_station_icon(const char *icon)
 {
@@ -1900,6 +1915,60 @@ static void player_publish_station_icon(const char *icon)
     free(bytes);
 }
 
+// The station's own picture again, or none, where a cover was.
+static void player_show_station_icon(void)
+{
+    if (s_icon_shown[0] == '\0') {
+        album_art_clear();
+    } else {
+        player_publish_station_icon(s_icon_shown);
+    }
+}
+
+// Forgets the song: an answer still on its way is dropped when it comes.
+static void player_cover_forget(void)
+{
+    s_cover_title[0] = '\0';
+    ++s_cover_generation;
+    s_cover_shown = false;
+}
+
+static void player_sync_radio_cover(void)
+{
+    if (!device_settings_published_radio_covers()) {
+        if (s_cover_shown) player_show_station_icon();
+        if (s_cover_shown || s_cover_title[0] != '\0') player_cover_forget();
+        return;
+    }
+    internet_radio_status_t status;
+    internet_radio_get_status(&status);
+    if (strcmp(status.title, s_cover_title) != 0) {
+        snprintf(s_cover_title, sizeof(s_cover_title), "%s", status.title);
+        ++s_cover_generation;
+        if (status.title[0] == '\0') {
+            if (s_cover_shown) player_show_station_icon();
+            s_cover_shown = false;
+        } else {
+            char stream_url[ICY_METADATA_URL_MAX_LEN];
+            internet_radio_get_cover_url(stream_url, sizeof(stream_url));
+            (void)radio_cover_fetch_request(s_cover_generation, status.title, stream_url);
+        }
+    }
+    uint32_t generation = 0U;
+    uint8_t *bytes = NULL;
+    size_t length = 0U;
+    if (!radio_cover_fetch_take(&generation, &bytes, &length)) return;
+    if (generation == s_cover_generation) {
+        if (bytes != NULL && album_art_set_image(bytes, length)) {
+            s_cover_shown = true;
+        } else if (s_cover_shown) {
+            player_show_station_icon();
+            s_cover_shown = false;
+        }
+    }
+    free(bytes);
+}
+
 /* Keyed on the file name rather than on the station index: saving a new
  * picture for the station that is playing changes the name and nothing else,
  * and that has to reach the screen too. */
@@ -1918,6 +1987,15 @@ static void player_sync_station_icon(void)
             snprintf(fm_icon, sizeof(fm_icon), "%s", preset.icon);
         }
     }
+    if (source != AUDIO_SOURCE_INTERNET_RADIO && s_cover_shown) {
+        // A song's cover outlives its station no more than the picture does.
+        album_art_clear();
+        s_icon_shown[0] = '\0';
+    }
+    if (source != AUDIO_SOURCE_INTERNET_RADIO && (s_cover_shown || s_cover_title[0] != '\0')) {
+        player_cover_forget();
+        s_cover_station = PLAYER_ITEM_NONE;
+    }
     if (source != AUDIO_SOURCE_INTERNET_RADIO && source != AUDIO_SOURCE_FM) {
         /* The station's picture must not outlive the station. Clearing only
          * what this function put up leaves the covers that files and the
@@ -1933,13 +2011,22 @@ static void player_sync_station_icon(void)
         source == AUDIO_SOURCE_FM ? NULL
                                   : player_control_station_at(internet_radio_current_station_index());
     const char *icon = source == AUDIO_SOURCE_FM ? fm_icon : entry == NULL ? "" : entry->icon;
-    if (strncmp(icon, s_icon_shown, sizeof(s_icon_shown)) == 0) return;
-    snprintf(s_icon_shown, sizeof(s_icon_shown), "%s", icon);
-    if (icon[0] == '\0') {
-        album_art_clear();
-        return;
+    // Another station: the last one's song is not this one's.
+    const size_t station = source == AUDIO_SOURCE_INTERNET_RADIO
+                               ? internet_radio_current_station_index()
+                               : PLAYER_ITEM_NONE;
+    const bool new_station = station != s_cover_station;
+    if (new_station) {
+        s_cover_station = station;
+        if (s_cover_shown || s_cover_title[0] != '\0') player_cover_forget();
     }
-    player_publish_station_icon(icon);
+    if (strncmp(icon, s_icon_shown, sizeof(s_icon_shown)) != 0 || new_station) {
+        snprintf(s_icon_shown, sizeof(s_icon_shown), "%s", icon);
+        /* A new picture saved for the station while a cover is up waits for
+         * the cover to go; a new station's goes up at once. */
+        if (!s_cover_shown) player_show_station_icon();
+    }
+    if (source == AUDIO_SOURCE_INTERNET_RADIO) player_sync_radio_cover();
 }
 
 /* A preset with no name takes the one its station sends over RDS while it is
@@ -2020,10 +2107,17 @@ static void player_control_task(void *arg)
     for (;;) {
         /* The tuner's preset changes without a command - a seek ends on one
          * - so on FM the wait has an end, to look at the picture again. */
-        const TickType_t wait =
-            atomic_load_explicit(&s_active_source, memory_order_acquire) == AUDIO_SOURCE_FM
-                ? pdMS_TO_TICKS(PLAYER_FM_ICON_POLL_MS)
-                : portMAX_DELAY;
+        const audio_source_t waiting =
+            atomic_load_explicit(&s_active_source, memory_order_acquire);
+        TickType_t wait = portMAX_DELAY;
+        if (waiting == AUDIO_SOURCE_FM) {
+            wait = pdMS_TO_TICKS(PLAYER_FM_ICON_POLL_MS);
+        } else if (waiting == AUDIO_SOURCE_INTERNET_RADIO &&
+                   (device_settings_published_radio_covers() || s_cover_shown)) {
+            /* A song changes nothing but the title, and switching covers off
+             * on the page sends no command either. */
+            wait = pdMS_TO_TICKS(PLAYER_COVER_POLL_MS);
+        }
         if (xQueueReceive(s_command_queue, &command, wait) != pdTRUE) {
             player_sync_station_icon();
             player_fm_learn_name();

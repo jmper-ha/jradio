@@ -119,6 +119,7 @@ typedef enum {
     WEB_SETTINGS_FIELD_SPDIF_OUTPUT,
     // A new station rising from silence.
     WEB_SETTINGS_FIELD_SOFT_START,
+    WEB_SETTINGS_FIELD_RADIO_COVERS,
     // The backlight following the light sensor.
     WEB_SETTINGS_FIELD_AUTO_BRIGHTNESS,
     WEB_SETTINGS_FIELD_SCREENSAVER_WHEN,
@@ -234,6 +235,7 @@ typedef struct web_settings_view {
     bool level_normalize;
     bool spdif_output;
     bool soft_start;
+    bool radio_covers;
     bool auto_brightness;
     bool home_screen_available;
     bool yandex_available;

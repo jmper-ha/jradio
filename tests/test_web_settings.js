@@ -115,7 +115,7 @@ const ids = [
   'device-min-theme-accent', 'device-min-theme-accent-row',
   'device-min-theme-spectrum', 'device-min-theme-spectrum-row',
   'device-fm-gain', 'device-fm-gain-value', 'device-fm-gain-block',
-  'device-spdif-output', 'device-spdif-block', 'device-soft-start',
+  'device-spdif-output', 'device-spdif-block', 'device-soft-start', 'device-radio-covers',
   'device-auto-brightness', 'device-auto-brightness-row',
   'device-screensaver', 'device-screensaver-after', 'device-idle-brightness',
   'device-idle-brightness-value', 'device-screensaver-after-row', 'device-screensaver-when',

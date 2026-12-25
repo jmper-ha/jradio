@@ -58,6 +58,22 @@ size_t icy_metadata_text_to_utf8(const char *input, char *output, size_t capacit
                                    text, length, output, capacity);
 }
 
+// StreamUrl='...'; into the parser's own field, or nothing.
+static void icy_metadata_take_url(icy_metadata_t *parser)
+{
+    static const char url_prefix[] = "StreamUrl='";
+    parser->stream_url[0] = '\0';
+    const char *url = strstr(parser->metadata, url_prefix);
+    if (url == NULL) return;
+    url += sizeof(url_prefix) - 1U;
+    const char *end = strchr(url, '\'');
+    if (end == NULL) return;
+    const size_t length = (size_t)(end - url);
+    if (length == 0U || length >= sizeof(parser->stream_url)) return;
+    memcpy(parser->stream_url, url, length);
+    parser->stream_url[length] = '\0';
+}
+
 static void icy_metadata_publish_title(icy_metadata_t *parser)
 {
     static const char prefix[] = "StreamTitle='";
@@ -67,6 +83,8 @@ static void icy_metadata_publish_title(icy_metadata_t *parser)
     char title[ICY_METADATA_TITLE_MAX_LEN];
 
     parser->metadata[parser->metadata_length] = '\0';
+    // Before the title is cut out of the block in place, which ends it there.
+    icy_metadata_take_url(parser);
     value = strstr(parser->metadata, prefix);
     if (value == NULL) {
         return;

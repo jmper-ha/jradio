@@ -236,6 +236,9 @@ typedef enum {
      * value in decibels, under the tone, it reads as the station's level -
      * and "Station level" does not fit the 98 px column. */
     DEVICE_TEXT_QUICK_LEVEL_NUDGE,
+    // Yandex's two marks on the quick panel.
+    DEVICE_TEXT_QUICK_LIKE,
+    DEVICE_TEXT_QUICK_DISLIKE,
 
     /* The tuner's line under the frequency: the unit, the mode, the signal,
      * and the word shown while a seek is under way. */

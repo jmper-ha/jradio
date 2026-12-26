@@ -119,6 +119,8 @@ static board_input_channel_t s_channels[] = {
     {.gpio_num = BOARD_GPIO_NOT_WIRED, .action = BOARD_INPUT_ACTION_QUICK_MENU},
     {.gpio_num = BOARD_GPIO_NOT_WIRED, .action = BOARD_INPUT_ACTION_BTN_PREV},
     {.gpio_num = BOARD_GPIO_NOT_WIRED, .action = BOARD_INPUT_ACTION_BTN_NEXT},
+    {.gpio_num = BOARD_GPIO_NOT_WIRED, .action = BOARD_INPUT_ACTION_ENCODER2_BUTTON,
+     .hold_action = BOARD_INPUT_ACTION_ENCODER2_LONG},
 };
 static int s_encoder_left = BOARD_GPIO_NOT_WIRED;
 static int s_encoder_right = BOARD_GPIO_NOT_WIRED;
@@ -139,6 +141,13 @@ static board_encoder_decoder_t s_encoder_decoder;
 static pcnt_unit_handle_t s_encoder_pcnt;
 static int s_encoder_count_seen;
 static int32_t s_encoder_pending;
+// The second encoder, read the same way; its lines NOT_WIRED when there is none.
+static int s_encoder2_left = BOARD_GPIO_NOT_WIRED;
+static int s_encoder2_right = BOARD_GPIO_NOT_WIRED;
+static board_encoder_decoder_t s_encoder2_decoder;
+static pcnt_unit_handle_t s_encoder2_pcnt;
+static int s_encoder2_count_seen;
+static int32_t s_encoder2_pending;
 /* Far enough out that a count never reaches them between two reads; the unit
  * accumulates across them anyway, so the count read is continuous. */
 #define ENCODER_PCNT_LIMIT 30000
@@ -157,6 +166,16 @@ static void board_input_send_step(board_input_action_t step)
     }
 }
 
+// The whole detents a pulse counter has moved since the last read, positive to the right.
+static int32_t board_input_counted_detents(pcnt_unit_handle_t unit, int *seen, int32_t *pending)
+{
+    int count = *seen;
+    if (pcnt_unit_get_count(unit, &count) != ESP_OK) return 0;
+    const int32_t detents = board_encoder_detents_take(pending, (int32_t)(count - *seen));
+    *seen = count;
+    return detents;
+}
+
 static void board_input_task(void *arg)
 {
     (void)arg;
@@ -164,14 +183,33 @@ static void board_input_task(void *arg)
 
     while (true) {
         if (s_encoder_pcnt != NULL) {
-            int count = s_encoder_count_seen;
-            if (pcnt_unit_get_count(s_encoder_pcnt, &count) == ESP_OK) {
-                int32_t detents = board_encoder_detents_take(&s_encoder_pending,
-                                                             (int32_t)(count - s_encoder_count_seen));
-                s_encoder_count_seen = count;
-                for (; detents != 0; detents += detents > 0 ? -1 : 1) {
-                    board_input_send_step(detents > 0 ? BOARD_INPUT_ACTION_ENCODER_RIGHT
-                                                      : BOARD_INPUT_ACTION_ENCODER_LEFT);
+            int32_t detents = board_input_counted_detents(s_encoder_pcnt, &s_encoder_count_seen,
+                                                          &s_encoder_pending);
+            for (; detents != 0; detents += detents > 0 ? -1 : 1) {
+                board_input_send_step(detents > 0 ? BOARD_INPUT_ACTION_ENCODER_RIGHT
+                                                  : BOARD_INPUT_ACTION_ENCODER_LEFT);
+            }
+        }
+        /* The second goes straight to the queue: a turn of it while its own
+         * button is down is nothing but a turn. */
+        if (s_encoder2_left != BOARD_GPIO_NOT_WIRED) {
+            int32_t detents = 0;
+            if (s_encoder2_pcnt != NULL) {
+                detents = board_input_counted_detents(s_encoder2_pcnt, &s_encoder2_count_seen,
+                                                      &s_encoder2_pending);
+            } else {
+                const board_input_action_t step = board_encoder_decoder_update(
+                    &s_encoder2_decoder, gpio_get_level(s_encoder2_left),
+                    gpio_get_level(s_encoder2_right));
+                detents = step == BOARD_INPUT_ACTION_ENCODER_RIGHT  ? 1
+                          : step == BOARD_INPUT_ACTION_ENCODER_LEFT ? -1
+                                                                    : 0;
+            }
+            for (; detents != 0; detents += detents > 0 ? -1 : 1) {
+                const board_input_action_t step = detents > 0 ? BOARD_INPUT_ACTION_ENCODER2_RIGHT
+                                                              : BOARD_INPUT_ACTION_ENCODER2_LEFT;
+                if (xQueueSend(s_event_queue, &step, 0) != pdTRUE) {
+                    ESP_LOGW(TAG, "input queue full; action=%d dropped", (int)step);
                 }
             }
         }
@@ -372,7 +410,7 @@ static uint64_t board_input_pin_bit(int gpio_num)
  * table: a rise on the right line while the left is low counts up, as does a
  * fall on the right line while the left is high - with both lines idling high
  * on their pull-ups, a detent to the right is +4. */
-static esp_err_t board_encoder_pcnt_start(int left, int right)
+static esp_err_t board_encoder_pcnt_start(int left, int right, pcnt_unit_handle_t *started)
 {
     const pcnt_unit_config_t unit_config = {
         .low_limit = -ENCODER_PCNT_LIMIT,
@@ -408,9 +446,7 @@ static esp_err_t board_encoder_pcnt_start(int left, int right)
         (void)pcnt_del_unit(unit);
         return err;
     }
-    s_encoder_pcnt = unit;
-    s_encoder_count_seen = 0;
-    s_encoder_pending = 0;
+    *started = unit;
     return ESP_OK;
 }
 
@@ -423,10 +459,15 @@ esp_err_t board_input_init(void)
     s_encoder_left = turns ? wiring->encoder_left : BOARD_GPIO_NOT_WIRED;
     s_encoder_right = turns ? wiring->encoder_right : BOARD_GPIO_NOT_WIRED;
     s_encoder_buttons = turns && wiring->encoder_buttons != 0U;
+    // All three of its lines, or no second encoder (board_has_second_encoder()).
+    const bool second = board_has_second_encoder();
+    s_encoder2_left = second ? wiring->encoder2_left : BOARD_GPIO_NOT_WIRED;
+    s_encoder2_right = second ? wiring->encoder2_right : BOARD_GPIO_NOT_WIRED;
     // In s_channels' order.
     const int8_t buttons[] = {wiring->encoder_button, wiring->button_sleep,
                               wiring->button_quick_menu, wiring->button_prev,
-                              wiring->button_next};
+                              wiring->button_next,
+                              second ? wiring->encoder2_button : BOARD_PIN_NONE};
     for (size_t index = 0; index < sizeof(s_channels) / sizeof(s_channels[0]); ++index) {
         s_channels[index].gpio_num = buttons[index] >= 0 ? buttons[index] : BOARD_GPIO_NOT_WIRED;
     }
@@ -442,7 +483,10 @@ esp_err_t board_input_init(void)
                         board_input_pin_bit(s_channels[1].gpio_num) |
                         board_input_pin_bit(s_channels[2].gpio_num) |
                         board_input_pin_bit(s_channels[3].gpio_num) |
-                        board_input_pin_bit(s_channels[4].gpio_num),
+                        board_input_pin_bit(s_channels[4].gpio_num) |
+                        board_input_pin_bit(s_channels[5].gpio_num) |
+                        board_input_pin_bit(s_encoder2_left) |
+                        board_input_pin_bit(s_encoder2_right),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -485,9 +529,20 @@ esp_err_t board_input_init(void)
             board_button_repeat_init(&s_step_repeats[index]);
         }
     } else if (turns) {
-        const esp_err_t counted = board_encoder_pcnt_start(s_encoder_left, s_encoder_right);
+        const esp_err_t counted =
+            board_encoder_pcnt_start(s_encoder_left, s_encoder_right, &s_encoder_pcnt);
         if (counted != ESP_OK) {
             ESP_LOGW(TAG, "encoder pulse counter unavailable (%s); polling the lines instead",
+                     esp_err_to_name(counted));
+        }
+    }
+    if (second) {
+        board_encoder_decoder_init(&s_encoder2_decoder, gpio_get_level(s_encoder2_left),
+                                   gpio_get_level(s_encoder2_right));
+        const esp_err_t counted =
+            board_encoder_pcnt_start(s_encoder2_left, s_encoder2_right, &s_encoder2_pcnt);
+        if (counted != ESP_OK) {
+            ESP_LOGW(TAG, "second encoder pulse counter unavailable (%s); polling its lines",
                      esp_err_to_name(counted));
         }
     }
@@ -512,8 +567,14 @@ esp_err_t board_input_init(void)
              wiring->encoder_left, wiring->encoder_right, wiring->encoder_button,
              wiring->button_sleep, wiring->button_quick_menu, wiring->button_prev,
              wiring->button_next);
+    if (second) {
+        ESP_LOGI(TAG, "second encoder L=%d R=%d button=%d (%s)", wiring->encoder2_left,
+                 wiring->encoder2_right, wiring->encoder2_button,
+                 s_encoder2_pcnt != NULL ? "pcnt" : "polled");
+    }
     // In s_channels' order.
-    static const char *const names[] = {"encoder button", "sleep", "quick", "prev", "next"};
+    static const char *const names[] = {"encoder button", "sleep", "quick", "prev", "next",
+                                        "second encoder"};
     for (size_t index = 0; index < sizeof(s_channels) / sizeof(s_channels[0]); ++index) {
         if (s_channels[index].gpio_num == BOARD_GPIO_NOT_WIRED) continue;
         // Buttons pull to ground: low before anyone could have touched one is

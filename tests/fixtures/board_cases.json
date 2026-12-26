@@ -6,7 +6,7 @@
     "normalised as in both tests and sorted. Written by hand: a changed answer",
     "is a decision, made here, not a regeneration."
   ],
-  "base": "# key,value\nboard_format,1\nboard_name,\nmodule,esp32s3_n16r8\ndisplay,st7796s_480_320\nspi2_sclk,12\nspi2_mosi,11\nspi3_sclk,41\nspi3_mosi,42\nspi3_miso,40\ni2s0_bclk,18\ni2s0_lrck,17\ni2s0_dout,16\ni2s0_din,none\ni2s0_mclk,none\nuart1_tx,none\nuart1_rx,none\ni2c0_sda,none\ni2c0_scl,none\ntft_spi,2\ntft_cs,10\ntft_dc,47\ntft_reset,rst\ntft_backlight,2\nencoder_right,5\nencoder_left,7\nencoder_button,6\nencoder_pullups,1\nencoder_buttons,0\nbutton_sleep,21\nbutton_quick_menu,45\nbutton_prev,46\nbutton_next,9\nbuttons_pullups,1\nir_receiver,none\ndac,pcm5102\ndac_i2s,0\ndac_mute,none\nspdif_out,none\ndac_mono,0\ndac_i2c,0\ndac_address,0x10\ndac_gain,13\namp_enable,none\namp_on_level,1\nperipheral_power,none\nperipheral_power_on_level,1\nusb_dp,20\nusb_dm,19\nsd_spi,3\nsd_cs,1\neth_spi,3\neth_cs,none\neth_int,none\neth_rst,none\nbluetooth,none\nbt_uart,1\nbt_i2s,0\nbt_din,none\nfm_tuner,none\nfm_i2c,0\nfm_i2s,none\nadc,none\nadc_i2s,0\nrtc,none\nrtc_i2c,0\nlight_sensor,none\nlight_i2c,0\nlight_address,0x23\ntouch,none\ntouch_i2c,0\ntouch_int,none\nyandex_music,1\ndlna,1\n",
+  "base": "# key,value\nboard_format,1\nboard_name,\nmodule,esp32s3_n16r8\ndisplay,st7796s_480_320\nspi2_sclk,12\nspi2_mosi,11\nspi3_sclk,41\nspi3_mosi,42\nspi3_miso,40\ni2s0_bclk,18\ni2s0_lrck,17\ni2s0_dout,16\ni2s0_din,none\ni2s0_mclk,none\nuart1_tx,none\nuart1_rx,none\ni2c0_sda,none\ni2c0_scl,none\ntft_spi,2\ntft_cs,10\ntft_dc,47\ntft_reset,rst\ntft_backlight,2\nencoder_right,5\nencoder_left,7\nencoder_button,6\nencoder_pullups,1\nencoder_buttons,0\nencoder2_right,none\nencoder2_left,none\nencoder2_button,none\nbutton_sleep,21\nbutton_quick_menu,45\nbutton_prev,46\nbutton_next,9\nbuttons_pullups,1\nir_receiver,none\ndac,pcm5102\ndac_i2s,0\ndac_mute,none\nspdif_out,none\ndac_mono,0\ndac_i2c,0\ndac_address,0x10\ndac_gain,13\namp_enable,none\namp_on_level,1\nperipheral_power,none\nperipheral_power_on_level,1\nusb_dp,20\nusb_dm,19\nsd_spi,3\nsd_cs,1\neth_spi,3\neth_cs,none\neth_int,none\neth_rst,none\nbluetooth,none\nbt_uart,1\nbt_i2s,0\nbt_din,none\nfm_tuner,none\nfm_i2c,0\nfm_i2s,none\nadc,none\nadc_i2s,0\nrtc,none\nrtc_i2c,0\nlight_sensor,none\nlight_i2c,0\nlight_address,0x23\ntouch,none\ntouch_i2c,0\ntouch_int,none\nyandex_music,1\ndlna,1\n",
   "cases": [
     {
       "name": "the README board as it is",
@@ -422,7 +422,10 @@
     {
       "name": "a BH1750 on I2C0 with no pins named",
       "csv": "light_sensor,bh1750\n",
-      "errors": ["bus_unwired light i2c0_scl", "bus_unwired light i2c0_sda"],
+      "errors": [
+        "bus_unwired light i2c0_scl",
+        "bus_unwired light i2c0_sda"
+      ],
       "warnings": [],
       "unknown_keys": 0,
       "bad_lines": 0
@@ -438,7 +441,9 @@
     {
       "name": "a light sensor address its ADDR pin cannot strap is a bad value",
       "csv": "light_sensor,bh1750\nlight_address,0x24\ni2c0_sda,8\ni2c0_scl,3\n",
-      "errors": ["bad_value light_address"],
+      "errors": [
+        "bad_value light_address"
+      ],
       "warnings": [],
       "unknown_keys": 0,
       "bad_lines": 0
@@ -759,6 +764,35 @@
       "errors": [
         "bus_unwired dac i2c0_sda",
         "pin_missing encoder_right"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "a second encoder on free pins",
+      "csv": "encoder2_right,4\nencoder2_left,8\nencoder2_button,14",
+      "errors": [],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "a second encoder half wired",
+      "csv": "encoder2_right,4",
+      "errors": [
+        "pin_missing encoder2_button",
+        "pin_missing encoder2_left"
+      ],
+      "warnings": [],
+      "unknown_keys": 0,
+      "bad_lines": 0
+    },
+    {
+      "name": "a second encoder on the first's line",
+      "csv": "encoder2_right,5\nencoder2_left,8\nencoder2_button,14",
+      "errors": [
+        "pin_conflict 5"
       ],
       "warnings": [],
       "unknown_keys": 0,

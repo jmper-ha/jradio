@@ -108,6 +108,12 @@ typedef enum {
     BOARD_INPUT_ACTION_SEEK_FORWARD,
     // "What's playing?": the station's song told by its sound (song_id.h).
     BOARD_INPUT_ACTION_LISTEN,
+    /* The second encoder, when the wiring has one: its own four, which the
+     * screen turns into what they mean there (ui_knobs.h). */
+    BOARD_INPUT_ACTION_ENCODER2_LEFT,
+    BOARD_INPUT_ACTION_ENCODER2_RIGHT,
+    BOARD_INPUT_ACTION_ENCODER2_BUTTON,
+    BOARD_INPUT_ACTION_ENCODER2_LONG,
 } board_input_action_t;
 
 typedef struct {

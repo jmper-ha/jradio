@@ -178,6 +178,13 @@ unsigned board_light_sensor(void)
     return board_config_get()->light_sensor;
 }
 
+bool board_has_second_encoder(void)
+{
+    const board_config_t *config = board_config_get();
+    return config->encoder2_right >= 0 && config->encoder2_left >= 0 &&
+           config->encoder2_button >= 0;
+}
+
 bool board_has_touch(void)
 {
     return board_config_get()->touch != TOUCH_CHIP_NONE;

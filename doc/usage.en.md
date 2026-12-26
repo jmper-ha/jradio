@@ -62,6 +62,22 @@ left does, and OK what its push does (single, double, triple and long). Held,
 + and - repeat, faster after a second and a half: the volume or a long list
 take one hold.
 
+### Two encoders
+
+With a second encoder wired ([Hardware](hardware.en.md#second-encoder)), the
+first is the sound and the second the choosing:
+
+| | First encoder | Second encoder |
+|---|---|---|
+| Turn | The volume - on the player, in a list, while scrubbing and in the quick panel | On the player, as Prev / Next: the track, the FM preset; a radio station starts once the knob stops (while it turns, its number and name are in the middle of the screen); on Yandex forward only. In a list, while scrubbing or tuning and in the quick panel it moves |
+| Press | On the player, pause / play - at once, no delay | Open the list of stations, files or presets; in a list, choose |
+| Double press | - | Files and the media server: scrub; FM: tune by hand; Yandex: "Dislike" |
+| Long press | To the home screen, playback stops | Yandex on the player: "Like"; close the list back to the player; leave scrubbing unchanged; tuning FM by hand, add the frequency to the presets |
+
+The list also closes by itself after ten seconds without a press. On the home
+screen and in the settings both encoders work as one. Press and turn on the
+first still opens the quick panel.
+
 ### The remote control
 
 With an IR receiver on the board, the device takes any infrared remote - from
@@ -333,7 +349,7 @@ They have pages of their own: [Yandex Music](yandex.en.md) and
 
 Quick_menu (or the encoder: press and turn) drops a window over the player with what is needed right now: the
 **sleep timer**, the **alarm**, the **switch-off**, the **brightness**, **bass**, **treble**,
-**loudness**, the **station** and the **BT speaker**. The window shows four rows and scrolls
+**loudness**, the **station**, **like** / **dislike** and the **BT speaker**. The window shows four rows and scrolls
 through the rest. Without leaving the screen:
 
 | Action | What it does |
@@ -346,7 +362,9 @@ through the rest. Without leaving the screen:
 | Quick_menu, press and turn, a long press of the encoder | Close the window |
 
 The window closes by itself after ten seconds without a press. The BT speaker
-row is there only while the module answers, the Station row only while an
+row is there only while the module answers, the Like and Dislike rows only
+while Yandex Music plays (the switch shows the track's mark, a press sets or
+clears it - so a board with no buttons can mark tracks too), the Station row only while an
 internet station plays (what it is - below, under Auto volume), the Sleep
 timer row only when the board has something to wake it (below); the timer
 cycles - off, 15, 30, 45, 60, 90, 120 minutes. A change made in the browser shows in the window

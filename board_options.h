@@ -90,6 +90,15 @@
  * they are held. Asked for by users who would rather not fit an encoder. */
 #define ENCODER_AS_BUTTONS 0
 
+/* A second encoder, optional. With it the first keeps the volume, the pause
+ * on its press and the way home on its hold, and the second takes the rest:
+ * its press opens the list, a double press scrubs a file or tunes FM by
+ * hand, its hold closes the list. Without it all of that stays on the one.
+ * Any three free pins; the pull-ups are internal, as for the first. */
+// #define ENCODER2_RIGHT_GPIO 4
+// #define ENCODER2_LEFT_GPIO 8
+// #define ENCODER2_BUTTON_GPIO 14
+
 /* Three of the four are named for what they do rather than for the
  * silkscreen: the third and fourth buttons are the track keys everywhere they
  * do anything at all, and the first is the one that sleeps and wakes the

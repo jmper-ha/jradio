@@ -9,6 +9,7 @@
 | Processor | an ESP32-S3 module with 16 MB flash and 8 MB PSRAM (e.g. ESP32-S3-WROOM-1 N16R8; the N16R8V / N32R8V with 1.8 V memory do too - their GPIO 47 and 48 swing 1.8 V, which the Hardware editor flags) | yes |
 | Display | over SPI: ILI9341 or ST7789 320×240, ILI9488 or ST7796S 480×320, ST7789 320×170 | yes |
 | Encoder | rotary, with a push button | yes |
+| Second encoder | the same kind - [the lists and scrubbing on it](#second-encoder) | no |
 | DAC | PCM5102 (a module with line out), an ES9038Q2M decoder board or the SSM3582 amplifier | yes |
 | Buttons | four tactile: sleep, quick panel, previous, next | no |
 | USB stick | a USB-A socket on the D−/D+ pins | no |
@@ -580,6 +581,27 @@ In the hardware editor it is the "Real-time clock" card. Both chips answer at
 - **The cell.** Many modules carry a charging circuit for a LIR cell (a
   resistor and a diode by the holder). With a plain CR cell it must come off.
   If the log says "DS3231 lost the time" after a power cut, the cell is flat.
+
+## Second encoder
+
+One more rotary encoder with a push button, on any three free pins. With it
+the first stays the sound (volume, pause, the way to the home screen), and
+the lists, scrubbing and tuning FM by hand go to the second - which does
+what is in [How to use it](usage.en.md#two-encoders). Without it everything
+works as before, on the one.
+
+In the "Hardware" editor it is the "Second encoder" block: "Right (A)",
+"Left (B)" and "Push"; all three are needed. In `board_options.h`:
+
+```c
+#define ENCODER2_RIGHT_GPIO 4
+#define ENCODER2_LEFT_GPIO 8
+#define ENCODER2_BUTTON_GPIO 14
+```
+
+The pull-ups are internal, as for the first: the encoder's common pin and the
+button's other pin go to ground. If it turns the wrong way, swap A and B. The
+boot log has a line `second encoder L=.. R=.. button=..`.
 
 ## Light sensor: BH1750
 

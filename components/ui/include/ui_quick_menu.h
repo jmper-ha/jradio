@@ -42,6 +42,11 @@ typedef enum {
      * only while a station of the radio's plays, the one source a single
      * number per station means something for. */
     UI_QUICK_ITEM_LEVEL_NUDGE,
+    /* Yandex's marks for the track playing, there only while it plays: a
+     * board with one encoder and no buttons had no other way to them
+     * (2026-12-26). Switches, showing the mark the track carries. */
+    UI_QUICK_ITEM_LIKE,
+    UI_QUICK_ITEM_DISLIKE,
     UI_QUICK_ITEM_BT_OUTPUT,
     UI_QUICK_ITEM_COUNT,
 } ui_quick_item_t;

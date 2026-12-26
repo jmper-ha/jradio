@@ -114,6 +114,7 @@
     dac: 'ns4168', dac_mute: NONE, dac_mono: 1, i2s0_bclk: 42, i2s0_lrck: 2, i2s0_dout: 41,
     sd_cs: 10, spi3_sclk: 12, spi3_mosi: 11, spi3_miso: 13,
     encoder_right: NONE, encoder_left: NONE, encoder_button: NONE,
+    encoder2_right: NONE, encoder2_left: NONE, encoder2_button: NONE,
     button_sleep: NONE, button_quick_menu: NONE, button_prev: NONE, button_next: NONE,
     usb_dp: NONE,
   };
@@ -167,6 +168,7 @@
     amp_enable: 1, amp_on_level: 0,
     sd_cs: 47, spi3_sclk: 38, spi3_mosi: 40, spi3_miso: 39,
     encoder_right: NONE, encoder_left: NONE, encoder_button: NONE,
+    encoder2_right: NONE, encoder2_left: NONE, encoder2_button: NONE,
     button_sleep: NONE, button_quick_menu: NONE, button_prev: NONE, button_next: NONE,
     usb_dp: NONE,
   };
@@ -176,6 +178,7 @@
   const es3Preset = (values) => (boardOf(values) === 'es3n28p' ? BOARD_ES3N28P : BOARD_ES3C28P);
   // The parts that are chosen on it: which way up, the DAC, and what goes on the free pins.
   const ES3C28P_FREE_KEYS = ['display', 'dac', 'encoder_right', 'encoder_left', 'encoder_button',
+                             'encoder2_right', 'encoder2_left', 'encoder2_button',
                              'button_sleep', 'button_quick_menu', 'button_prev', 'button_next', 'usb_dp'];
   const ES3C28P_LOCKED = Object.keys(BOARD_ES3C28P).filter((key) => !ES3C28P_FREE_KEYS.includes(key));
   const BOARD_ES3C28P_FREE = [2, 3, 14, 21];
@@ -302,6 +305,12 @@
     /* Three buttons on the encoder's three lines: + on Right, - on Left, OK on
        Push. One or the other - the lines are the same. */
     {key: 'encoder_buttons', kind: 'bool', device: 'encoder', dflt: 0, define: 'ENCODER_AS_BUTTONS'},
+    /* A second encoder, optional: the lists, scrubbing and tuning go to it,
+       the volume and the pause stay on the first. Off is its three lines
+       none, as for the first. */
+    {key: 'encoder2_right', kind: 'pin', device: 'encoder2', dflt: NONE, enables: true, define: 'ENCODER2_RIGHT_GPIO'},
+    {key: 'encoder2_left', kind: 'pin', device: 'encoder2', dflt: NONE, define: 'ENCODER2_LEFT_GPIO'},
+    {key: 'encoder2_button', kind: 'pin', device: 'encoder2', dflt: NONE, define: 'ENCODER2_BUTTON_GPIO'},
 
     {key: 'button_sleep', kind: 'opt_pin', device: 'buttons', dflt: 21, define: 'BUTTON_SLEEP_GPIO'},
     {key: 'button_quick_menu', kind: 'opt_pin', device: 'buttons', dflt: 45, define: 'BUTTON_QUICK_MENU_GPIO'},
@@ -439,7 +448,7 @@
      it - the display's SPI2, the DAC's I2S, the card's SPI3, the module's
      UART - so the wires sit next to what they serve. */
   const DEVICES = [
-    'board', 'tft', 'spi2', 'touch', 'encoder', 'buttons', 'ir', 'dac', 'i2s0', 'amp', 'power',
+    'board', 'tft', 'spi2', 'touch', 'encoder', 'encoder2', 'buttons', 'ir', 'dac', 'i2s0', 'amp', 'power',
     'usb', 'sd', 'eth', 'spi3', 'bluetooth', 'uart1', 'fm', 'rtc', 'light', 'i2c0',
   ];
   const BUSES = ['spi2', 'spi3', 'i2s0', 'uart1', 'i2c0'];
@@ -483,8 +492,10 @@
     light: {light_sensor: 'bh1750'},
     touch: {touch: 'ft6336u'},
     encoder: {encoder_right: UNSET, encoder_left: UNSET, encoder_button: UNSET},
+    encoder2: {encoder2_right: UNSET, encoder2_left: UNSET, encoder2_button: UNSET},
   };
   const ENCODER_KEYS = ['encoder_right', 'encoder_left', 'encoder_button'];
+  const ENCODER2_KEYS = ['encoder2_right', 'encoder2_left', 'encoder2_button'];
 
   function isNone(value) {
     return value === NONE || value === '' || value === undefined || value === null;
@@ -557,6 +568,7 @@
   function deviceEnabled(values, device) {
     // Off is all three lines none; one left is an encoder half wired.
     if (device === 'encoder') return ENCODER_KEYS.some((key) => !isNone(values[key]));
+    if (device === 'encoder2') return ENCODER2_KEYS.some((key) => !isNone(values[key]));
     const field = FIELDS.find((item) => item.device === device && item.enables);
     if (!field) return true;
     return !isNone(values[field.key]);
@@ -768,6 +780,7 @@
     if (!enabled) {
       next[field.key] = NONE;
       if (device === 'encoder') for (const key of ENCODER_KEYS) next[key] = NONE;
+      if (device === 'encoder2') for (const key of ENCODER2_KEYS) next[key] = NONE;
       /* The tuner's sound goes with it: a data line into the S3 for a tuner
          that is not there is a wire the file would still claim. */
       /* The ADC is the tuner's now - the page offers it only with an M - so
@@ -1109,6 +1122,11 @@
         : ['/* No encoder: the touch panel drives the menus. */',
            '#define ENCODER_RIGHT_GPIO -1', '#define ENCODER_LEFT_GPIO -1',
            '#define ENCODER_BUTTON_GPIO -1']),
+      ...(deviceEnabled(values, 'encoder2')
+        ? [...gpio('ENCODER2_RIGHT_GPIO', 'encoder2_right'),
+           ...gpio('ENCODER2_LEFT_GPIO', 'encoder2_left'),
+           ...gpio('ENCODER2_BUTTON_GPIO', 'encoder2_button')]
+        : []),
       ...gpio('BUTTON_SLEEP_GPIO', 'button_sleep'),
       ...gpio('BUTTON_QUICK_MENU_GPIO', 'button_quick_menu'),
       ...gpio('BUTTON_PREV_GPIO', 'button_prev'),
@@ -1279,6 +1297,8 @@
     asPin('tft_reset', 'TFT_RESET_GPIO'); asPin('tft_backlight', 'TFT_BACKLIGHT_GPIO');
     asPin('encoder_right', 'ENCODER_RIGHT_GPIO'); asPin('encoder_left', 'ENCODER_LEFT_GPIO');
     asPin('encoder_button', 'ENCODER_BUTTON_GPIO');
+    asPin('encoder2_right', 'ENCODER2_RIGHT_GPIO'); asPin('encoder2_left', 'ENCODER2_LEFT_GPIO');
+    asPin('encoder2_button', 'ENCODER2_BUTTON_GPIO');
     asPin('button_sleep', 'BUTTON_SLEEP_GPIO'); asPin('button_quick_menu', 'BUTTON_QUICK_MENU_GPIO');
     asPin('button_prev', 'BUTTON_PREV_GPIO'); asPin('button_next', 'BUTTON_NEXT_GPIO');
     // Read past: the pull-ups are always on now, whatever an old header said.

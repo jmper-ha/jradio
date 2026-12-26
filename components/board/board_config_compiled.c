@@ -40,6 +40,11 @@ void board_config_compiled(board_config_t *config)
     // Always on (board_options.h); kept in the record for the files' sake.
     config->encoder_pullups = 1U;
     config->encoder_buttons = ENCODER_AS_BUTTONS ? 1U : 0U;
+#if defined(ENCODER2_RIGHT_GPIO) && defined(ENCODER2_LEFT_GPIO) && defined(ENCODER2_BUTTON_GPIO)
+    config->encoder2_right = PIN(ENCODER2_RIGHT_GPIO);
+    config->encoder2_left = PIN(ENCODER2_LEFT_GPIO);
+    config->encoder2_button = PIN(ENCODER2_BUTTON_GPIO);
+#endif
 #ifdef BUTTON_SLEEP_GPIO
     config->button_sleep = PIN(BUTTON_SLEEP_GPIO);
 #endif

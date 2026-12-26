@@ -237,6 +237,8 @@ static const device_text_entry_t k_text[DEVICE_TEXT_COUNT] = {
     [DEVICE_TEXT_AUTO_SHORT] = {"авто", "auto"},
     [DEVICE_TEXT_QUICK_LOUDNESS] = {"Тонкомп.", "Loudness"},
     [DEVICE_TEXT_QUICK_LEVEL_NUDGE] = {"Станция", "Station"},
+    [DEVICE_TEXT_QUICK_LIKE] = {"Нравится", "Like"},
+    [DEVICE_TEXT_QUICK_DISLIKE] = {"Не нравится", "Dislike"},
     [DEVICE_TEXT_MINUTES_SHORT] = {"мин", "min"},
     [DEVICE_TEXT_SECONDS_SHORT] = {"с", "s"},
 

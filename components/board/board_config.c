@@ -29,6 +29,7 @@ typedef enum {
     DEV_I2C0,
     DEV_TFT,
     DEV_ENCODER,
+    DEV_ENCODER2,
     DEV_BUTTONS,
     DEV_IR,
     DEV_DAC,
@@ -113,6 +114,11 @@ static const field_t k_fields[] = {
      * before that says 0 still loads - and gets them. */
     {"encoder_pullups", KIND_IGNORED, DEV_ENCODER, AT(encoder_pullups), false, "1", {{NULL, 0}}},
     {"encoder_buttons", KIND_BOOL, DEV_ENCODER, AT(encoder_buttons), false, NULL, {{NULL, 0}}},
+    /* A second encoder, optional: the lists, scrubbing and tuning on it,
+     * the volume and the pause left on the first (ui_knobs.h). */
+    {"encoder2_right", KIND_PIN, DEV_ENCODER2, AT(encoder2_right), false, NULL, {{NULL, 0}}},
+    {"encoder2_left", KIND_PIN, DEV_ENCODER2, AT(encoder2_left), false, NULL, {{NULL, 0}}},
+    {"encoder2_button", KIND_PIN, DEV_ENCODER2, AT(encoder2_button), false, NULL, {{NULL, 0}}},
     {"button_sleep", KIND_OPT_PIN, DEV_BUTTONS, AT(button_sleep), false, NULL, {{NULL, 0}}},
     {"button_quick_menu", KIND_OPT_PIN, DEV_BUTTONS, AT(button_quick_menu), false, NULL,
      {{NULL, 0}}},
@@ -426,6 +432,10 @@ static bool device_enabled(const board_config_t *config, device_t device)
     case DEV_ENCODER:
         return config->encoder_right != BOARD_PIN_NONE || config->encoder_left != BOARD_PIN_NONE ||
                config->encoder_button != BOARD_PIN_NONE;
+    // Likewise: all three none is no second encoder, one of them a half-wired one.
+    case DEV_ENCODER2:
+        return config->encoder2_right != BOARD_PIN_NONE ||
+               config->encoder2_left != BOARD_PIN_NONE || config->encoder2_button != BOARD_PIN_NONE;
     default: return true;
     }
 }

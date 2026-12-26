@@ -71,6 +71,7 @@
 #include "album_art.h"
 #include "ui_vu_meter.h"
 #include "ui_fm_tune.h"
+#include "ui_knobs.h"
 #include "ui_remote_keys.h"
 #include "ui_peek.h"
 #include "ui_screensaver.h"
@@ -735,6 +736,15 @@ static ui_click_gesture_t s_player_click;
  * once. Only the rotor arms it - everywhere else BTN_PREV steps a list and a
  * 350 ms wait for a second press would be felt. */
 static ui_click_gesture_t s_like_click;
+/* The second encoder's press on the player (ui_knobs.h): the list once, a
+ * mode twice. Its own, for the reason the like key has one. */
+static ui_click_gesture_t s_list_click;
+// A second encoder is wired: both are read through ui_knobs_translate().
+static bool s_two_knobs;
+/* The playing track's mark as the last snapshot had it, for the quick
+ * panel's two rows: -1 a track that takes none, 0 unmarked, 1 liked, 2
+ * disliked. Kept rather than asked, because the panel redraws every pass. */
+static int8_t s_track_marks = -1;
 /* Open only while the encoder is scrubbing the playing file. It takes over
  * both the knob and the progress bar, so everything that leaves the player
  * screen has to close it - a thick bar left behind would be a mode with no way
@@ -8404,6 +8414,45 @@ static void ui_listen_overlay_sync(bool listening)
     }
 }
 
+/* The station the second encoder has turned to, shown in the middle of the
+ * screen until the knob rests and it is started (ui_knobs.h). Its own tile
+ * rather than the player's title: that is redrawn from the snapshot every
+ * pass, and would put back the station still playing between two detents. */
+#define UI_KNOB_DIAL_H 56
+static lv_obj_t *s_knob_dial_tile;
+static lv_obj_t *s_knob_dial_label;
+static ui_knobs_dial_t s_knob_dial;
+
+static void ui_knob_dial_create(void)
+{
+    s_knob_dial_tile = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_knob_dial_tile);
+    lv_obj_remove_flag(s_knob_dial_tile, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s_knob_dial_tile, TFT_WIDTH - 40, UI_KNOB_DIAL_H);
+    lv_obj_set_pos(s_knob_dial_tile, 20, (TFT_HEIGHT - UI_KNOB_DIAL_H) / 2);
+    lv_obj_set_style_radius(s_knob_dial_tile, 8, 0);
+    ui_paint(s_knob_dial_tile, UI_PAINT_BG, UI_ROLE_TILE, 0);
+    lv_obj_set_style_bg_opa(s_knob_dial_tile, LV_OPA_COVER, 0);
+    ui_paint(s_knob_dial_tile, UI_PAINT_BORDER, UI_ROLE_TILE_EDGE, 0);
+    lv_obj_set_style_border_width(s_knob_dial_tile, 1, 0);
+    lv_obj_add_flag(s_knob_dial_tile, LV_OBJ_FLAG_HIDDEN);
+    s_knob_dial_label = lv_label_create(s_knob_dial_tile);
+    lv_obj_set_width(s_knob_dial_label, TFT_WIDTH - 60);
+    lv_label_set_long_mode(s_knob_dial_label, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(s_knob_dial_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(s_knob_dial_label, UI_FONT_TITLE, 0);
+    ui_paint(s_knob_dial_label, UI_PAINT_TEXT, UI_ROLE_TEXT, 0);
+    lv_obj_center(s_knob_dial_label);
+}
+
+static void ui_knob_dial_hide(void)
+{
+    ui_knobs_dial_cancel(&s_knob_dial);
+    if (s_knob_dial_tile != NULL && !lv_obj_has_flag(s_knob_dial_tile, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_add_flag(s_knob_dial_tile, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void ui_volume_hint_show(void)
 {
     if (lv_obj_has_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN)) {
@@ -8619,6 +8668,8 @@ static void ui_quick_value_text(ui_quick_item_t item, char *out, size_t size)
     }
     case UI_QUICK_ITEM_ALARM:
     case UI_QUICK_ITEM_ALARM_OFF:
+    case UI_QUICK_ITEM_LIKE:
+    case UI_QUICK_ITEM_DISLIKE:
     case UI_QUICK_ITEM_BT_OUTPUT:
         /* All are switches, and a switch says it itself. The alarm's hour is
          * not put here either: there is no room beside the switch on the
@@ -8692,6 +8743,8 @@ static bool ui_quick_switch_state(ui_quick_item_t item)
     case UI_QUICK_ITEM_ALARM: return s_device_settings.alarm.enabled;
     case UI_QUICK_ITEM_ALARM_OFF: return s_device_settings.alarm_off.enabled;
     case UI_QUICK_ITEM_BT_OUTPUT: return s_device_settings.bt_output;
+    case UI_QUICK_ITEM_LIKE: return s_track_marks == 1;
+    case UI_QUICK_ITEM_DISLIKE: return s_track_marks == 2;
     default: break;
     }
     return false;
@@ -8914,6 +8967,11 @@ static void ui_quick_apply_step(int direction)
         ESP_LOGI(TAG, "quick panel: sound over Bluetooth %s", next ? "on" : "off");
         break;
     }
+    case UI_QUICK_ITEM_LIKE:
+    case UI_QUICK_ITEM_DISLIKE:
+        ui_submit_rating(s_quick.item == UI_QUICK_ITEM_LIKE ? PLAYER_COMMAND_TOGGLE_LIKE
+                                                            : PLAYER_COMMAND_TOGGLE_DISLIKE);
+        break;
     case UI_QUICK_ITEM_BRIGHTNESS:
         ui_brightness_step(direction);
         break;
@@ -8956,6 +9014,8 @@ static void ui_quick_sync_rows(void)
                            ui_player_state_source(&s_player_ui) != AUDIO_SOURCE_BLUETOOTH;
     ui_quick_menu_set_visible(&s_quick, UI_QUICK_ITEM_BT_OUTPUT, bluetooth);
     ui_quick_menu_set_visible(&s_quick, UI_QUICK_ITEM_LEVEL_NUDGE, board_audio_level_nudge(NULL));
+    ui_quick_menu_set_visible(&s_quick, UI_QUICK_ITEM_LIKE, s_track_marks >= 0);
+    ui_quick_menu_set_visible(&s_quick, UI_QUICK_ITEM_DISLIKE, s_track_marks >= 0);
 }
 
 static void ui_quick_poll(uint32_t now_ms)
@@ -9048,6 +9108,43 @@ static unsigned ui_station_count(void)
     unsigned count = 0U;
     while (count < UI_DIAL_MAX && player_control_station_at(count) != NULL) ++count;
     return count;
+}
+
+static void ui_knob_dial_turn(int direction)
+{
+    if (s_knob_dial_tile == NULL) return;
+    player_snapshot_t snapshot;
+    player_control_get_snapshot(&snapshot);
+    const size_t current = snapshot.active_source == AUDIO_SOURCE_INTERNET_RADIO
+                               ? snapshot.active_item_index
+                               : 0U;
+    const size_t target = ui_knobs_dial_turn(&s_knob_dial, direction, current,
+                                             ui_station_count(), ui_tick_get_ms());
+    if (!s_knob_dial.pending) return;
+    const station_catalog_entry_t *entry = player_control_station_at(target);
+    // Numbered from 1, as the list shows them.
+    char text[STATION_CATALOG_NAME_MAX_LEN + 8U];
+    snprintf(text, sizeof(text), "%u  %s", (unsigned)(target + 1U),
+             entry == NULL ? "" : entry->name);
+    lv_label_set_text(s_knob_dial_label, text);
+    lv_obj_remove_flag(s_knob_dial_tile, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_knob_dial_tile);
+}
+
+// The knob has rested on a station, or the player it was turned on has gone.
+static void ui_knob_dial_poll(void)
+{
+    if (s_knob_dial_tile == NULL || !s_knob_dial.pending) return;
+    if (ui_player_state_view(&s_player_ui) != UI_PLAYER_VIEW_SOURCE ||
+        ui_player_state_source(&s_player_ui) != AUDIO_SOURCE_INTERNET_RADIO) {
+        ui_knob_dial_hide();
+        return;
+    }
+    size_t target;
+    if (!ui_knobs_dial_due(&s_knob_dial, ui_tick_get_ms(), &target)) return;
+    ui_knob_dial_hide();
+    ESP_LOGI(TAG, "second encoder: station %u", (unsigned)(target + 1U));
+    (void)ui_start_station_index(target);
 }
 
 static void ui_dial_station(unsigned number)
@@ -9404,6 +9501,7 @@ static void ui_handle_input(board_input_action_t action)
              * on the player under the panel - a pause nobody asked for. */
             ui_click_gesture_cancel(&s_player_click);
             ui_click_gesture_cancel(&s_like_click);
+            ui_click_gesture_cancel(&s_list_click);
             ui_quick_show();
             return;
         case UI_QUICK_RESULT_CLOSED:
@@ -9445,7 +9543,8 @@ static void ui_handle_input(board_input_action_t action)
     // returns to the main screen.
     if (s_yandex_open) {
         station_list_note_activity(&s_yandex_list, ui_tick_get_ms());
-        if (action == BOARD_INPUT_ACTION_ENCODER_LONG) {
+        if (action == BOARD_INPUT_ACTION_ENCODER_LONG ||
+            action == BOARD_INPUT_ACTION_ENCODER2_LONG) {
             ui_close_yandex();
         } else if (action == BOARD_INPUT_ACTION_ENCODER_LEFT ||
                    action == BOARD_INPUT_ACTION_ENCODER_RIGHT) {
@@ -9525,7 +9624,17 @@ static void ui_handle_input(board_input_action_t action)
     if (ui_network_wait_input(action)) return;
     if (ui_player_state_view(&s_player_ui) == UI_PLAYER_VIEW_STATION_LIST) {
         station_list_note_activity(&s_station_list, ui_tick_get_ms());
-        if (action == BOARD_INPUT_ACTION_ENCODER_LONG) {
+        if (action == BOARD_INPUT_ACTION_ENCODER2_LONG) {
+            /* The second encoder's way out: back to what plays, the music
+             * left alone - or home, when nothing does. */
+            player_snapshot_t snapshot;
+            player_control_get_snapshot(&snapshot);
+            if (ui_playback_running(&snapshot)) {
+                ui_close_station_list_to_source();
+            } else {
+                ui_show_menu();
+            }
+        } else if (action == BOARD_INPUT_ACTION_ENCODER_LONG) {
             // Same gesture as on the player screen: hold to leave and stop.
             // Without it the list was a dead end for anyone using the encoder
             // alone, since a short press there selects rather than exits.
@@ -9697,11 +9806,30 @@ static void ui_handle_input(board_input_action_t action)
                 return;
             }
         }
+        /* The second encoder's turn is the Prev and Next keys - but not on
+         * the rotor, where Prev is the like key and a turn back would mark a
+         * track nobody meant to, and not straight away on the radio. */
+        if (action == BOARD_INPUT_ACTION_ENCODER2_LEFT ||
+            action == BOARD_INPUT_ACTION_ENCODER2_RIGHT) {
+            const bool forward = action == BOARD_INPUT_ACTION_ENCODER2_RIGHT;
+            if (source == AUDIO_SOURCE_INTERNET_RADIO) {
+                ui_knob_dial_turn(forward ? 1 : -1);
+                return;
+            }
+            if (source == AUDIO_SOURCE_YANDEX && !forward) return;
+            action = forward ? BOARD_INPUT_ACTION_BTN_NEXT : BOARD_INPUT_ACTION_BTN_PREV;
+        }
+        // Held on the rotor: the like, the one key it has no other way to.
+        if (action == BOARD_INPUT_ACTION_ENCODER2_LONG) {
+            if (source == AUDIO_SOURCE_YANDEX) ui_submit_like_press(false);
+            return;
+        }
         if (action == BOARD_INPUT_ACTION_ENCODER_LONG) {
             // Leaving the screen entirely, so a click waiting out its window
             // must not land on the home screen.
             ui_click_gesture_cancel(&s_player_click);
             ui_click_gesture_cancel(&s_like_click);
+            ui_click_gesture_cancel(&s_list_click);
             ui_show_menu();
         } else if (action == BOARD_INPUT_ACTION_ENCODER_BUTTON) {
             /* Every press, whether or not this screen has a list behind it.
@@ -9742,6 +9870,28 @@ static void ui_handle_input(board_input_action_t action)
                 break;
             default:
                 break;
+            }
+        } else if (action == BOARD_INPUT_ACTION_ENCODER2_BUTTON) {
+            /* The list at once where nothing else is on this press; where
+             * scrubbing or tuning is, a single waits out the window for the
+             * double, from the poll loop. */
+            const bool tunable = source == AUDIO_SOURCE_FM &&
+                                 (ui_player_state_playback(&s_player_ui) ==
+                                      PLAYER_PLAYBACK_PLAYING ||
+                                  ui_player_state_playback(&s_player_ui) == PLAYER_PLAYBACK_PAUSED);
+            // Doubled on the rotor it is the dislike, as the like key's is.
+            const bool rotor = source == AUDIO_SOURCE_YANDEX;
+            if (!ui_seek_available() && !tunable && !rotor) {
+                if (has_list) ui_open_source_list(source);
+            } else if (ui_click_gesture_press(&s_list_click, ui_tick_get_ms(), false) ==
+                       UI_CLICK_DOUBLE) {
+                if (rotor) {
+                    ui_submit_like_press(true);
+                } else if (source == AUDIO_SOURCE_FM) {
+                    ui_begin_fm_tune();
+                } else {
+                    ui_begin_seek();
+                }
             }
         } else if (action == BOARD_INPUT_ACTION_ENCODER_LEFT ||
                    action == BOARD_INPUT_ACTION_ENCODER_RIGHT) {
@@ -10277,6 +10427,7 @@ static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
         // connecting, the source stopped - so a click waiting on it is stale.
         ui_click_gesture_cancel(&s_player_click);
         ui_click_gesture_cancel(&s_like_click);
+        ui_click_gesture_cancel(&s_list_click);
         ui_render_player_state();
     }
 
@@ -12303,6 +12454,29 @@ static void ui_touch_poll(void)
     }
 }
 
+/* What the case's encoders mean on the screen in front of them, with two
+ * wired (ui_knobs.h). Only the queue's actions: the touch panel speaks the
+ * one encoder's language on purpose and goes straight to ui_handle_input(). */
+static board_input_action_t ui_knob_action(board_input_action_t action)
+{
+    if (!s_two_knobs) return action;
+    ui_knobs_screen_t screen = UI_KNOBS_SCREEN_OTHER;
+    if (s_settings_open) {
+        screen = UI_KNOBS_SCREEN_OTHER;
+    } else if (s_quick.open) {
+        screen = UI_KNOBS_SCREEN_QUICK;
+    } else if (s_yandex_open) {
+        screen = s_yandex_mode == UI_YANDEX_MODE_LIST ? UI_KNOBS_SCREEN_LIST : UI_KNOBS_SCREEN_OTHER;
+    } else if (ui_player_state_view(&s_player_ui) == UI_PLAYER_VIEW_STATION_LIST) {
+        screen = UI_KNOBS_SCREEN_LIST;
+    } else if (ui_player_state_view(&s_player_ui) == UI_PLAYER_VIEW_SOURCE) {
+        screen = ui_fm_tune_is_active(&s_fm_tune)      ? UI_KNOBS_SCREEN_TUNE
+                 : ui_seek_is_active(&s_player_seek) ? UI_KNOBS_SCREEN_SEEK
+                                                     : UI_KNOBS_SCREEN_PLAYER;
+    }
+    return ui_knobs_translate(action, screen);
+}
+
 static void ui_task(void *arg)
 {
     (void)arg;
@@ -12311,7 +12485,7 @@ static void ui_task(void *arg)
     while (true) {
         board_input_action_t action;
         if (xQueueReceive(s_input_queue, &action, pdMS_TO_TICKS(10)) == pdTRUE) {
-            ui_handle_input(action);
+            ui_handle_input(ui_knob_action(action));
             /* Drain whatever else is already queued before rendering.
              *
              * Taking one event per pass capped input at one event per loop
@@ -12322,7 +12496,7 @@ static void ui_task(void *arg)
              * is nothing to gain from a redraw between two clicks of the same
              * gesture; the queue holds 16, so this cannot spin for long. */
             while (xQueueReceive(s_input_queue, &action, 0) == pdTRUE) {
-                ui_handle_input(action);
+                ui_handle_input(ui_knob_action(action));
             }
         }
         ui_touch_poll();
@@ -12330,6 +12504,10 @@ static void ui_task(void *arg)
             ui_submit_like_press(false);
         }
         ui_fm_tune_tick();
+        if (ui_click_gesture_poll(&s_list_click, ui_tick_get_ms()) == UI_CLICK_SINGLE &&
+            ui_player_state_view(&s_player_ui) == UI_PLAYER_VIEW_SOURCE) {
+            ui_open_source_list(ui_player_state_source(&s_player_ui));
+        }
         switch (ui_click_gesture_poll(&s_player_click, ui_tick_get_ms())) {
         case UI_CLICK_SINGLE:
             ui_toggle_playback();
@@ -12354,6 +12532,7 @@ static void ui_task(void *arg)
             s_alarm_volume_held = false;
         }
         ui_dial_station(ui_station_dial_poll(&s_dial, ui_station_count(), ui_tick_get_ms()));
+        ui_knob_dial_poll();
         if (!s_volume_save_pending && !s_sleep_fading && !s_alarm_volume_held && !s_muted &&
             board_audio_volume() != s_device_settings.volume) {
             s_device_settings.volume = board_audio_volume();
@@ -12415,6 +12594,10 @@ static void ui_task(void *arg)
         player_snapshot_t snapshot;
         player_control_get_snapshot(&snapshot);
         ui_listen_overlay_sync(snapshot.listening);
+        s_track_marks = !snapshot.track_likeable  ? -1
+                        : snapshot.track_disliked ? 2
+                        : snapshot.track_liked    ? 1
+                                                  : 0;
         ui_autoplay_step(&snapshot);
         ui_autoplay_retry_step(&snapshot);
         ui_track_previous_source(&snapshot);
@@ -12879,6 +13062,8 @@ esp_err_t ui_init(void)
     if (s_built_style == DEVICE_STYLE_MINIMAL) ui_quick_restyle_minimal();
     ui_volume_overlay_create();
     ui_listen_overlay_create();
+    s_two_knobs = board_has_second_encoder();
+    if (s_two_knobs) ui_knob_dial_create();
     ui_list_bubble_create();
     ui_strip_create();
     ui_ota_create();

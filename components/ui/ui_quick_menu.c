@@ -262,6 +262,7 @@ uint16_t ui_quick_sleep_step(uint16_t minutes, int direction)
 bool ui_quick_item_is_switch(ui_quick_item_t item)
 {
     return item == UI_QUICK_ITEM_ALARM || item == UI_QUICK_ITEM_ALARM_OFF ||
+           item == UI_QUICK_ITEM_LIKE || item == UI_QUICK_ITEM_DISLIKE ||
            item == UI_QUICK_ITEM_BT_OUTPUT;
 }
 
@@ -279,6 +280,8 @@ const char *ui_quick_item_label(ui_quick_item_t item, device_language_t language
     case UI_QUICK_ITEM_TREBLE: return device_text(DEVICE_TEXT_ROW_TONE_TREBLE, language);
     case UI_QUICK_ITEM_LOUDNESS: return device_text(DEVICE_TEXT_QUICK_LOUDNESS, language);
     case UI_QUICK_ITEM_LEVEL_NUDGE: return device_text(DEVICE_TEXT_QUICK_LEVEL_NUDGE, language);
+    case UI_QUICK_ITEM_LIKE: return device_text(DEVICE_TEXT_QUICK_LIKE, language);
+    case UI_QUICK_ITEM_DISLIKE: return device_text(DEVICE_TEXT_QUICK_DISLIKE, language);
     default: break;
     }
     return "";

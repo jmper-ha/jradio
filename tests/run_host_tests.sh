@@ -277,6 +277,7 @@ run_test ui_minimal_view tests/test_ui_minimal_view.c components/ui/ui_minimal_v
     components/settings/device_text.c components/file_player/file_track_progress.c
 run_test ui_level_text tests/test_ui_level_text.c components/ui/ui_level_text.c -lm
 run_test ui_remote_keys tests/test_ui_remote_keys.c components/ui/ui_remote_keys.c
+run_test ui_knobs tests/test_ui_knobs.c components/ui/ui_knobs.c
 run_test ui_weather_saver tests/test_ui_weather_saver.c components/ui/ui_weather_saver.c \
     components/weather/weather_report.c "${cjson_source}" -I"${cjson_include}"
 run_test ui_seek tests/test_ui_seek.c components/ui/ui_seek.c

@@ -164,6 +164,9 @@ def board_csv(macros):
         # Always on since 2026-10-20 (board_options.h); the key stays for old readers.
         ("encoder_pullups", "1"),
         ("encoder_buttons", switch(macros, "ENCODER_AS_BUTTONS", 0)),
+        ("encoder2_right", pin(macros, "ENCODER2_RIGHT_GPIO")),
+        ("encoder2_left", pin(macros, "ENCODER2_LEFT_GPIO")),
+        ("encoder2_button", pin(macros, "ENCODER2_BUTTON_GPIO")),
         ("button_sleep", pin(macros, "BUTTON_SLEEP_GPIO")),
         ("button_quick_menu", pin(macros, "BUTTON_QUICK_MENU_GPIO")),
         ("button_prev", pin(macros, "BUTTON_PREV_GPIO")),

@@ -89,6 +89,9 @@ typedef struct {
     uint8_t encoder_pullups;
     // Three buttons on the encoder's lines instead of the encoder; see board_options.h.
     uint8_t encoder_buttons;
+    int8_t encoder2_right;
+    int8_t encoder2_left;
+    int8_t encoder2_button;
     int8_t button_sleep;
     int8_t button_quick_menu;
     int8_t button_prev;
@@ -330,6 +333,8 @@ unsigned board_rtc_chip(void);
 unsigned board_light_sensor(void);
 
 bool board_has_touch(void);
+// The wiring has a second encoder, all three of its lines.
+bool board_has_second_encoder(void);
 /* The RDA5807FP's own I2S output is wired to the S3: the chip is set to send
  * on it. */
 bool board_fm_chip_i2s(void);

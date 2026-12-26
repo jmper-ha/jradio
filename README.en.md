@@ -45,7 +45,7 @@ or from a browser - a phone or a computer on the same network.
 | Audio | PCM5102 DAC over I2S, line out, 16-bit stereo, an ES9038Q2M decoder board, or an SSM3582 amplifier for speakers; optional digital S/PDIF out (coaxial or optical) and control of an amplifier's MUTE |
 | Media | a USB stick (USB Host) and microSD; FAT16/FAT32 |
 | Network | 2.4 GHz Wi-Fi, up to five saved networks; optionally a cable through a W5500 module |
-| Controls | an encoder with a button, four buttons, an IR remote (any, learned) |
+| Controls | an encoder with a button (a second one optional - for the lists and scrubbing), four buttons, an IR remote (any, learned) |
 | FM tuner | optional: an RDA5807FP with its sound over I2S, or an RDA5807M - analog out or through a PCM1808 ADC |
 | Bluetooth | through the [jradio-bt](https://github.com/jmper-ha/jradio-bt) module on a second ESP32 |
 | Firmware | ESP-IDF 5.5.x, target `esp32s3` |

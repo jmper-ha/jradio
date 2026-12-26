@@ -2111,9 +2111,11 @@ static void player_listen_next(const char *heard, uint32_t again_ms, uint32_t no
 
 /* What the round goes by, a station's or the tuner's: the title, the
  * stream's own cover address, and whether the sound is being heard. The
- * tuner's title is its radiotext only when that names a song - stations
- * send slogans and phone numbers there in turn, and each change of a title
- * starts the round over and takes down what was heard. */
+ * tuner's title is the song its radiotext last named (radio_cover_tuner_line):
+ * each change of a title starts the round over and takes down what was
+ * heard, and the radiotext changes far more often than the song. */
+static char s_fm_line[RDS_RT_TEXT_MAX];
+static uint32_t s_fm_line_khz;
 static void player_cover_line(char *title, size_t title_size, char *url, size_t url_size,
                               bool *playing)
 {
@@ -2127,7 +2129,14 @@ static void player_cover_line(char *title, size_t title_size, char *url, size_t 
             snprintf(text, sizeof(text), "%s", s_fm_rds.rt_text);
             xSemaphoreGive(s_fm_lock);
         }
-        if (player_line_names_a_song(text)) snprintf(title, title_size, "%s", text);
+        // Another frequency's song is not this one's.
+        const uint32_t khz = atomic_load_explicit(&s_fm_khz, memory_order_acquire);
+        if (khz != s_fm_line_khz) {
+            s_fm_line_khz = khz;
+            s_fm_line[0] = '\0';
+        }
+        (void)radio_cover_tuner_line(s_fm_line, sizeof(s_fm_line), text);
+        snprintf(title, title_size, "%s", s_fm_line);
         *playing = atomic_load_explicit(&s_fm_pipe_playing, memory_order_acquire);
         return;
     }

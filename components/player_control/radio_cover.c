@@ -42,6 +42,19 @@ static void drop_brackets(char *text)
     while (length > 0U && text[length - 1U] == ' ') text[--length] = '\0';
 }
 
+bool radio_cover_tuner_line(char *line, size_t size, const char *radiotext)
+{
+    if (line == NULL || size == 0U || radiotext == NULL) return false;
+    radio_cover_query_t query;
+    if (!radio_cover_split(radiotext, &query)) return false;
+    const size_t had = strlen(line);
+    const size_t now = strlen(radiotext);
+    const size_t shorter = had < now ? had : now;
+    if (had > 0U && strncmp(line, radiotext, shorter) == 0) return false;
+    snprintf(line, size, "%s", radiotext);
+    return true;
+}
+
 bool radio_cover_split(const char *title, radio_cover_query_t *query)
 {
     if (title == NULL || query == NULL) return false;

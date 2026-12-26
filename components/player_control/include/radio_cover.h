@@ -43,6 +43,16 @@ typedef struct {
  * halves: a station's own slogan, an advert. */
 bool radio_cover_split(const char *title, radio_cover_query_t *query);
 
+/* What the tuner's song is now, from the line it had and the radiotext just
+ * read, into `line` (`size` bytes; it holds the line it had). RDS sends its
+ * text in pieces and stations add to it - Europa Plus's "... ** www.
+ * europaplus" came whole as "... ** www.europaplus.ru" eleven seconds later
+ * (2026-12-26) and was asked about twice - so a text that only lengthens or
+ * shortens the line is the same song, and the line stays as it was. Slogans
+ * and phone numbers sent between titles name no song and leave it alone too;
+ * only a text that names another song replaces it. True when it did. */
+bool radio_cover_tuner_line(char *line, size_t size, const char *radiotext);
+
 /* The search's path and query on api.deezer.com, for the five best answers.
  * Zero when it does not fit. */
 size_t radio_cover_search_path(const radio_cover_query_t *query, char *out, size_t size);

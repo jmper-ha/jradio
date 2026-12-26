@@ -329,6 +329,24 @@ static void test_a_heard_song_s_picture_and_length(void)
                                       sizeof(url)));
 }
 
+static void test_the_tuner_s_line_waits_for_another_song(void)
+{
+    char line[96] = "";
+    assert(!radio_cover_tuner_line(line, sizeof(line), "Europa Plus 106.2"));
+    assert(line[0] == '\0');
+    assert(radio_cover_tuner_line(line, sizeof(line), "Anotr - Talk To You ** www.europaplus"));
+    // Whole at last, a piece later: the same song.
+    assert(!radio_cover_tuner_line(line, sizeof(line), "Anotr - Talk To You ** www.europaplus.ru"));
+    assert(strcmp(line, "Anotr - Talk To You ** www.europaplus") == 0);
+    assert(!radio_cover_tuner_line(line, sizeof(line), "Anotr - Talk To You"));
+    // A slogan between titles leaves the song up.
+    assert(!radio_cover_tuner_line(line, sizeof(line), "Call us 8 800 555"));
+    assert(!radio_cover_tuner_line(line, sizeof(line), ""));
+    assert(radio_cover_tuner_line(line, sizeof(line), "Moby - Porcelain"));
+    assert(strcmp(line, "Moby - Porcelain") == 0);
+    assert(!radio_cover_tuner_line(NULL, 0U, "Moby - Porcelain"));
+}
+
 int main(void)
 {
     test_the_line_is_split_and_its_brackets_left_out();
@@ -340,6 +358,7 @@ int main(void)
     test_itunes_as_the_second_catalogue();
     test_matching_another_catalogue_s_answer();
     test_a_heard_song_s_picture_and_length();
+    test_the_tuner_s_line_waits_for_another_song();
     puts("radio_cover tests passed");
     return 0;
 }

@@ -384,8 +384,10 @@ player_operation_t player_control_decide(const player_snapshot_t *state,
         }
         return PLAYER_OPERATION_LEVEL_NUDGE;
     case PLAYER_COMMAND_LISTEN:
-        // A station's sound or a file's, and only while it is heard.
+        /* A station's sound, the tuner's or a file's, and only while it is
+         * heard. A tuner the S3 hears nothing of is refused by the player. */
         if ((state->active_source != AUDIO_SOURCE_INTERNET_RADIO &&
+             state->active_source != AUDIO_SOURCE_FM &&
              !audio_source_is_files(state->active_source)) ||
             state->playback_state != PLAYER_PLAYBACK_PLAYING) {
             return PLAYER_OPERATION_NONE;

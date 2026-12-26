@@ -954,7 +954,7 @@ static void test_a_nudge_is_a_stations_alone(void)
     assert(player_control_decide(&state, &nudge) == PLAYER_OPERATION_INVALID);
 }
 
-static void test_listening_is_for_a_station_or_a_file_playing(void)
+static void test_listening_is_for_a_station_the_tuner_or_a_file_playing(void)
 {
     player_snapshot_t state = {.active_source = AUDIO_SOURCE_INTERNET_RADIO,
                                .playback_state = PLAYER_PLAYBACK_PLAYING};
@@ -966,7 +966,7 @@ static void test_listening_is_for_a_station_or_a_file_playing(void)
     state.active_source = AUDIO_SOURCE_YANDEX;
     assert(player_control_decide(&state, &listen) == PLAYER_OPERATION_NONE);
     state.active_source = AUDIO_SOURCE_FM;
-    assert(player_control_decide(&state, &listen) == PLAYER_OPERATION_NONE);
+    assert(player_control_decide(&state, &listen) == PLAYER_OPERATION_LISTEN);
     state.active_source = AUDIO_SOURCE_USB;
     assert(player_control_decide(&state, &listen) == PLAYER_OPERATION_LISTEN);
     state.active_source = AUDIO_SOURCE_SD;
@@ -1138,7 +1138,7 @@ int main(void)
     test_tuning_by_hand_is_the_tuners_alone();
     test_a_preset_is_added_on_the_tuner_alone();
     test_a_nudge_is_a_stations_alone();
-    test_listening_is_for_a_station_or_a_file_playing();
+    test_listening_is_for_a_station_the_tuner_or_a_file_playing();
     test_the_paused_station_chosen_again_plays();
     test_a_preset_is_chosen_without_a_network();
     test_snapshot_equality_notices_the_frequency();

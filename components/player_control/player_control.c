@@ -43,6 +43,7 @@
 #include "fm_presets.h"
 #include "fm_tuner.h"
 #include "sd_storage.h"
+#include "song_id_capture.h"
 #include "usb_storage.h"
 #include "wifi_provisioning.h"
 
@@ -1239,6 +1240,8 @@ static void player_fm_pipe_task(void *arg)
                                    adc));
             size_t written = 0U;
             (void)board_audio_write(block, read, &written, PLAYER_FM_PIPE_IO_MS);
+            // As heard, after the gain: the same sound a station's decoder hands over.
+            song_id_feed(samples, written / 4U, AUDIO_DEFAULT_SAMPLE_RATE);
             silent_bytes = silent ? silent_bytes + read : 0U;
             if (silent_bytes >= PLAYER_FM_PIPE_DEAD_BYTES) {
                 silent_bytes = 0U;
@@ -1663,6 +1666,8 @@ static void player_fm_monitor_task(void *arg)
     }
 }
 
+static bool player_fm_heard_copy(char *text, size_t text_size);
+
 void player_control_fm_rds(char *name, size_t name_size, char *text, size_t text_size)
 {
     if (name != NULL && name_size > 0U) name[0] = '\0';
@@ -1672,6 +1677,8 @@ void player_control_fm_rds(char *name, size_t name_size, char *text, size_t text
     if (name != NULL && name_size > 0U) snprintf(name, name_size, "%s", s_fm_rds.ps_text);
     if (text != NULL && text_size > 0U) snprintf(text, text_size, "%s", s_fm_rds.rt_text);
     xSemaphoreGive(s_fm_lock);
+    // What was heard stands in for the radiotext, as it does for a station's title.
+    if (text != NULL && text_size > 0U) (void)player_fm_heard_copy(text, text_size);
 }
 
 /* Whether the station on the air sends RDS - see rds_decoder_heard(). */
@@ -1965,6 +1972,19 @@ static void player_show_station_icon(void)
     }
 }
 
+static bool player_fm_heard_copy(char *text, size_t text_size)
+{
+    if ((audio_source_t)atomic_load_explicit(&s_active_source, memory_order_acquire) !=
+        AUDIO_SOURCE_FM) {
+        return false;
+    }
+    taskENTER_CRITICAL(&s_heard_lock);
+    const bool heard = s_heard_line[0] != '\0';
+    if (heard) snprintf(text, text_size, "%s", s_heard_line);
+    taskEXIT_CRITICAL(&s_heard_lock);
+    return heard;
+}
+
 static void player_set_heard(const char *line)
 {
     taskENTER_CRITICAL(&s_heard_lock);
@@ -2022,6 +2042,8 @@ static void player_file_listen_now(void);
  * open after this - an answer lost to a question that superseded it - lets
  * the key and the screen go rather than hold them for ever. */
 #define PLAYER_LISTEN_PRESS_MAX_MS 120000U
+// How long a frequency is listened to before it is asked about.
+#define PLAYER_FM_LISTEN_AFTER_MS 5000U
 static uint32_t s_listen_pressed_ms;
 
 /* The remote's "What's playing?": a round of the remote's, unless one runs
@@ -2038,6 +2060,12 @@ static void player_listen_now(void)
     if (audio_source_is_files(
             (audio_source_t)atomic_load_explicit(&s_active_source, memory_order_acquire))) {
         player_file_listen_now();
+        return;
+    }
+    if ((audio_source_t)atomic_load_explicit(&s_active_source, memory_order_acquire) ==
+            AUDIO_SOURCE_FM &&
+        !board_fm_captured()) {
+        ESP_LOGI(TAG, "listen: the tuner's sound does not pass through here");
         return;
     }
     if (atomic_load_explicit(&s_listen_pressed, memory_order_acquire)) {
@@ -2081,10 +2109,46 @@ static void player_listen_next(const char *heard, uint32_t again_ms, uint32_t no
                                                                         : PLAYER_LISTEN_RETRY_SLOW_MS);
 }
 
+/* What the round goes by, a station's or the tuner's: the title, the
+ * stream's own cover address, and whether the sound is being heard. The
+ * tuner's title is its radiotext only when that names a song - stations
+ * send slogans and phone numbers there in turn, and each change of a title
+ * starts the round over and takes down what was heard. */
+static void player_cover_line(char *title, size_t title_size, char *url, size_t url_size,
+                              bool *playing)
+{
+    title[0] = '\0';
+    url[0] = '\0';
+    if ((audio_source_t)atomic_load_explicit(&s_active_source, memory_order_acquire) ==
+        AUDIO_SOURCE_FM) {
+        char text[RDS_RT_TEXT_MAX] = "";
+        if (s_fm_lock != NULL) {
+            xSemaphoreTake(s_fm_lock, portMAX_DELAY);
+            snprintf(text, sizeof(text), "%s", s_fm_rds.rt_text);
+            xSemaphoreGive(s_fm_lock);
+        }
+        if (player_line_names_a_song(text)) snprintf(title, title_size, "%s", text);
+        *playing = atomic_load_explicit(&s_fm_pipe_playing, memory_order_acquire);
+        return;
+    }
+    internet_radio_status_t status;
+    internet_radio_get_status(&status);
+    snprintf(title, title_size, "%s", status.title);
+    if (title[0] != '\0') internet_radio_get_cover_url(url, url_size);
+    *playing = status.state == INTERNET_RADIO_STATE_PLAYING;
+}
+
 static void player_sync_radio_cover(void)
 {
     const bool covers = device_settings_published_radio_covers();
-    const device_song_id_t mode = device_settings_published_song_id();
+    device_song_id_t mode = device_settings_published_song_id();
+    /* A tuner wired to the DAC on its own sends this side nothing to listen
+     * to; its radiotext can still find a cover. */
+    if ((audio_source_t)atomic_load_explicit(&s_active_source, memory_order_acquire) ==
+            AUDIO_SOURCE_FM &&
+        !board_fm_captured()) {
+        mode = DEVICE_SONG_ID_OFF;
+    }
     const bool always = mode == DEVICE_SONG_ID_ALWAYS;
     if (!covers && s_cover_shown) {
         player_show_station_icon();
@@ -2101,27 +2165,27 @@ static void player_sync_radio_cover(void)
         s_listen_remote = false;
         player_heard_ends();
     }
-    internet_radio_status_t status;
-    internet_radio_get_status(&status);
+    char title[sizeof(s_cover_title)];
+    char stream_url[ICY_METADATA_URL_MAX_LEN];
+    bool playing = false;
+    player_cover_line(title, sizeof(title), stream_url, sizeof(stream_url), &playing);
     const uint32_t now = player_now_ms();
-    const bool named = player_line_names_a_song(status.title);
-    if (strcmp(status.title, s_cover_title) != 0) {
+    const bool named = player_line_names_a_song(title);
+    if (strcmp(title, s_cover_title) != 0) {
         // A new title: whatever was heard was the last one's.
-        snprintf(s_cover_title, sizeof(s_cover_title), "%s", status.title);
+        snprintf(s_cover_title, sizeof(s_cover_title), "%s", title);
         player_set_heard("");
         s_listen_due_ms = 0U;
         s_listen_ends = false;
         s_listen_remote = false;
         s_listen_misses = 0U;
-        if (status.title[0] == '\0' && s_cover_shown) {
+        if (title[0] == '\0' && s_cover_shown) {
             player_show_station_icon();
             s_cover_shown = false;
         }
         const radio_cover_ask_t how = always ? RADIO_COVER_ASK_LOOK_LISTEN : RADIO_COVER_ASK_LOOK;
-        if ((covers && status.title[0] != '\0') || (always && !named)) {
-            char stream_url[ICY_METADATA_URL_MAX_LEN];
-            internet_radio_get_cover_url(stream_url, sizeof(stream_url));
-            player_ask_cover(status.title, stream_url, how, always && !named);
+        if ((covers && title[0] != '\0') || (always && !named)) {
+            player_ask_cover(title, stream_url, how, always && !named);
         } else {
             ++s_cover_generation;
         }
@@ -2140,9 +2204,9 @@ static void player_sync_radio_cover(void)
                              atomic_load_explicit(&s_listen_pressed, memory_order_acquire);
         if (!goes_on) {
             s_listen_due_ms = 0U;
-        } else if (status.state == INTERNET_RADIO_STATE_PLAYING) {
+        } else if (playing) {
             s_listen_due_ms = 0U;
-            player_ask_cover(status.title, "", RADIO_COVER_ASK_LISTEN, true);
+            player_ask_cover(title, "", RADIO_COVER_ASK_LISTEN, true);
         }
     }
     uint32_t generation = 0U;
@@ -2356,12 +2420,14 @@ static void player_sync_station_icon(void)
             snprintf(fm_icon, sizeof(fm_icon), "%s", preset.icon);
         }
     }
-    if (source != AUDIO_SOURCE_INTERNET_RADIO && s_cover_shown) {
+    // The tuner's songs are listened for as a station's are (Ден, 2026-12-26).
+    const bool station_like = source == AUDIO_SOURCE_INTERNET_RADIO || source == AUDIO_SOURCE_FM;
+    if (!station_like && s_cover_shown) {
         // A song's cover outlives its station no more than the picture does.
         album_art_clear();
         s_icon_shown[0] = '\0';
     }
-    if (source != AUDIO_SOURCE_INTERNET_RADIO &&
+    if (!station_like &&
         (s_cover_shown || s_cover_title[0] != '\0' || s_listen_due_ms != 0U ||
          s_heard_line[0] != '\0')) {
         player_cover_forget();
@@ -2383,19 +2449,23 @@ static void player_sync_station_icon(void)
         source == AUDIO_SOURCE_FM ? NULL
                                   : player_control_station_at(internet_radio_current_station_index());
     const char *icon = source == AUDIO_SOURCE_FM ? fm_icon : entry == NULL ? "" : entry->icon;
-    // Another station: the last one's song is not this one's.
-    const size_t station = source == AUDIO_SOURCE_INTERNET_RADIO
-                               ? internet_radio_current_station_index()
-                               : PLAYER_ITEM_NONE;
+    /* Another station: the last one's song is not this one's. The tuner's
+     * is its frequency, which no station index comes near. */
+    const size_t station =
+        source == AUDIO_SOURCE_INTERNET_RADIO ? internet_radio_current_station_index()
+        : source == AUDIO_SOURCE_FM ? (size_t)atomic_load_explicit(&s_fm_khz, memory_order_acquire)
+                                    : PLAYER_ITEM_NONE;
     const bool new_station = station != s_cover_station;
     if (new_station) {
         s_cover_station = station;
         player_cover_forget();
         /* A station that never sends a title has no title change to start
-         * from: listened to as soon as it plays. */
-        if (source == AUDIO_SOURCE_INTERNET_RADIO &&
-            device_settings_published_song_id() == DEVICE_SONG_ID_ALWAYS) {
-            s_listen_due_ms = player_now_ms();
+         * from: listened to as soon as it plays. The tuner waits a few
+         * seconds - a knob turned through the band stops on each frequency
+         * for a moment, and each would have been a question. */
+        if (device_settings_published_song_id() == DEVICE_SONG_ID_ALWAYS) {
+            if (source == AUDIO_SOURCE_INTERNET_RADIO) s_listen_due_ms = player_now_ms();
+            if (source == AUDIO_SOURCE_FM) s_listen_due_ms = player_now_ms() + PLAYER_FM_LISTEN_AFTER_MS;
         }
     }
     if (strncmp(icon, s_icon_shown, sizeof(s_icon_shown)) != 0 || new_station) {
@@ -2404,7 +2474,7 @@ static void player_sync_station_icon(void)
          * the cover to go; a new station's goes up at once. */
         if (!s_cover_shown) player_show_station_icon();
     }
-    if (source == AUDIO_SOURCE_INTERNET_RADIO) player_sync_radio_cover();
+    if (station_like) player_sync_radio_cover();
 }
 
 /* A preset with no name takes the one its station sends over RDS while it is

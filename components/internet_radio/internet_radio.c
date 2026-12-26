@@ -37,6 +37,7 @@
 #include "radio_prebuffer.h"
 #include "radio_decoder.h"
 #include "radio_stream_format.h"
+#include "song_id_capture.h"
 #include "station_levels.h"
 #include "station_resume.h"
 
@@ -649,6 +650,8 @@ static esp_err_t radio_pcm_output(internet_radio_context_t *radio, const uint8_t
         if (result == ESP_ERR_TIMEOUT) result = ESP_OK;
     }
     *written_out = written;
+    // What went out is what is heard; a recognition listens to that.
+    song_id_feed((const int16_t *)data, written / 4U, radio->output_sample_rate);
     radio->pcm_bytes += written;
     taskENTER_CRITICAL(&s_status_lock);
     radio->track_pcm_bytes += written;

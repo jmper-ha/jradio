@@ -404,6 +404,11 @@ static void test_apply_writes_through_to_the_file(void)
     assert(parse_one("{\"field\":\"radio_covers\",\"value\":true}", &tone_change));
     assert(tone_change.field == WEB_SETTINGS_FIELD_RADIO_COVERS);
     assert(web_settings_apply(&settings, &tone_change) && settings.radio_covers);
+    assert(parse_one("{\"field\":\"song_id\",\"value\":\"remote\"}", &tone_change));
+    assert(tone_change.field == WEB_SETTINGS_FIELD_SONG_ID);
+    assert(web_settings_apply(&settings, &tone_change) &&
+           settings.song_id == DEVICE_SONG_ID_REMOTE);
+    assert(!parse_one("{\"field\":\"song_id\",\"value\":true}", &tone_change));
     assert(parse_one("{\"field\":\"feed_reverse\",\"value\":true}", &tone_change));
     assert(tone_change.field == WEB_SETTINGS_FIELD_FEED_REVERSE);
     assert(web_settings_apply(&settings, &tone_change));
@@ -566,6 +571,7 @@ static void test_document_names_what_the_build_has(void)
     assert(strstr(document, "\"spdif_output\":false") != NULL);
     assert(strstr(document, "\"soft_start\":true") != NULL);
     assert(strstr(document, "\"radio_covers\":false") != NULL);
+    assert(strstr(document, "\"song_id\":\"off\"") != NULL);
     assert(strstr(document, "\"feed_reverse\":false") != NULL);
     assert(strstr(document, "\"power_restore\":\"off\"") != NULL);
     assert(strstr(document, "\"sleep\":false") != NULL);

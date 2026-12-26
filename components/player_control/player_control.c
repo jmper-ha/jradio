@@ -27,6 +27,7 @@
 #include "bt_link.h"
 #include "bt_link_model.h"
 #include "device_settings.h"
+#include "radio_cover.h"
 #include "radio_cover_fetch.h"
 #include "device_text.h"
 #include "dlna_source.h"
@@ -1877,6 +1878,45 @@ static char s_cover_title[INTERNET_RADIO_TITLE_MAX_LEN];
 static uint32_t s_cover_generation;
 static bool s_cover_shown;
 static size_t s_cover_station = PLAYER_ITEM_NONE;
+/* The song told by its sound (song_id.h), shown in place of the title until
+ * the title or the station changes; "" for none. Written by this task, read
+ * by every task that builds a snapshot, hence the lock. */
+static char s_heard_line[RADIO_COVER_FETCH_HEARD_MAX];
+static portMUX_TYPE s_heard_lock = portMUX_INITIALIZER_UNLOCKED;
+/* The listening rounds (Ден's, 2026-12-26). A song heard is listened for
+ * again when it ends - its length in Apple's catalogue less where in it the
+ * sound was (radio_cover_fetch.c) - and the song and its cover come down
+ * then. One whose end is not known, or is further off than this, is asked
+ * about again this long after, its line left up: the same song answers with
+ * a new place in it. Apple's length can be the album's 6:18 of a song the
+ * station plays as a 3:30 radio edit (Gloria Gaynor, 2026-12-26), and
+ * Hafanana ended a minute before Apple's 2:56. Half a minute is as late as
+ * a cut song is noticed - Ден's, 2026-12-26 - at two questions a minute;
+ * ten seconds would be six, too many for an unofficial service. */
+#define PLAYER_LISTEN_AGAIN_MS 30000U
+/* Nothing heard is tried again soon, on later sound: just after a song ends
+ * is its intro, which Shazam did not know on 2026-12-26 while the app,
+ * listening on, did. Every ten seconds for the first minute, then every
+ * thirty - news and adverts are heard as nothing too, and every try is a
+ * question to an unofficial service and a few seconds of a core. */
+#define PLAYER_LISTEN_RETRY_MS 10000U
+#define PLAYER_LISTEN_RETRY_SLOW_MS 30000U
+#define PLAYER_LISTEN_FAST_TRIES 6U
+// A round the remote started gives up after this many tries with nothing heard.
+#define PLAYER_LISTEN_REMOTE_TRIES 4U
+static unsigned s_listen_misses;
+// When the round goes on; 0 for not at all.
+static uint32_t s_listen_due_ms;
+// The heard song ends at s_listen_due_ms: it and its cover come down then.
+static bool s_listen_ends;
+// The round is the remote's: it ends with the song, or after its tries.
+static bool s_listen_remote;
+// No answer yet since the remote was pressed: whatever it hears is the song asked about.
+static atomic_bool s_listen_pressed = ATOMIC_VAR_INIT(false);
+// A question that may listen is open: the round waits for its answer.
+static bool s_listen_open;
+// That question is the round's, its answer steering what comes next.
+static bool s_listen_round;
 
 static void player_publish_station_icon(const char *icon)
 {
@@ -1925,45 +1965,374 @@ static void player_show_station_icon(void)
     }
 }
 
+static void player_set_heard(const char *line)
+{
+    taskENTER_CRITICAL(&s_heard_lock);
+    const bool changed = strcmp(s_heard_line, line) != 0;
+    snprintf(s_heard_line, sizeof(s_heard_line), "%s", line);
+    taskEXIT_CRITICAL(&s_heard_lock);
+    if (changed && line[0] != '\0') ESP_LOGI(TAG, "heard: %s", line);
+}
+
 // Forgets the song: an answer still on its way is dropped when it comes.
 static void player_cover_forget(void)
 {
     s_cover_title[0] = '\0';
     ++s_cover_generation;
+    if (s_listen_open) radio_cover_fetch_cancel();
     s_cover_shown = false;
+    s_listen_due_ms = 0U;
+    s_listen_open = false;
+    s_listen_round = false;
+    s_listen_ends = false;
+    s_listen_remote = false;
+    s_listen_misses = 0U;
+    atomic_store_explicit(&s_listen_pressed, false, memory_order_release);
+    player_set_heard("");
+}
+
+static bool player_line_names_a_song(const char *title)
+{
+    radio_cover_query_t query;
+    return radio_cover_split(title, &query);
+}
+
+static void player_ask_cover(const char *title, const char *stream_url, radio_cover_ask_t how,
+                             bool round)
+{
+    ++s_cover_generation;
+    const bool asked = radio_cover_fetch_request(s_cover_generation, title, stream_url, how);
+    s_listen_open = asked && how != RADIO_COVER_ASK_LOOK;
+    s_listen_round = asked && round;
+}
+
+// The heard song is over: its line and its cover come down.
+static void player_heard_ends(void)
+{
+    player_set_heard("");
+    if (s_cover_shown) {
+        player_show_station_icon();
+        s_cover_shown = false;
+    }
+}
+
+static void player_file_listen_now(void);
+
+/* A press is answered within four tries of some fifteen seconds; one still
+ * open after this - an answer lost to a question that superseded it - lets
+ * the key and the screen go rather than hold them for ever. */
+#define PLAYER_LISTEN_PRESS_MAX_MS 120000U
+static uint32_t s_listen_pressed_ms;
+
+/* The remote's "What's playing?": a round of the remote's, unless one runs
+ * all the time. Asked whatever is on the screen already - Shazam has named
+ * the wrong song before, and the key is how to have it heard again - but not
+ * while the last press is still being answered (Ден, 2026-12-26). */
+static void player_listen_now(void)
+{
+    const device_song_id_t mode = device_settings_published_song_id();
+    if (mode == DEVICE_SONG_ID_OFF) {
+        ESP_LOGI(TAG, "listen: song recognition is off in the settings");
+        return;
+    }
+    if (audio_source_is_files(
+            (audio_source_t)atomic_load_explicit(&s_active_source, memory_order_acquire))) {
+        player_file_listen_now();
+        return;
+    }
+    if (atomic_load_explicit(&s_listen_pressed, memory_order_acquire)) {
+        ESP_LOGI(TAG, "listen: the last press is still being answered");
+        return;
+    }
+    atomic_store_explicit(&s_listen_pressed, true, memory_order_release);
+    s_listen_pressed_ms = player_now_ms();
+    s_listen_due_ms = 0U;
+    s_listen_ends = false;
+    s_listen_misses = 0U;
+    if (mode == DEVICE_SONG_ID_REMOTE) s_listen_remote = true;
+    // A round's listen already under way answers the press as well.
+    if (s_listen_open && s_listen_round) return;
+    player_ask_cover(s_cover_title, "", RADIO_COVER_ASK_LISTEN, true);
+}
+
+// What the round does after an answer: `heard` and when it ends, if known.
+static void player_listen_next(const char *heard, uint32_t again_ms, uint32_t now)
+{
+    if (heard[0] != '\0') {
+        s_listen_misses = 0U;
+        const bool soon = again_ms != 0U && again_ms <= PLAYER_LISTEN_AGAIN_MS;
+        s_listen_ends = soon;
+        s_listen_due_ms = now + (soon ? again_ms : PLAYER_LISTEN_AGAIN_MS);
+        return;
+    }
+    ++s_listen_misses;
+    s_listen_ends = false;
+    if (atomic_load_explicit(&s_listen_pressed, memory_order_acquire) &&
+        s_listen_misses >= PLAYER_LISTEN_REMOTE_TRIES) {
+        ESP_LOGI(TAG, "listen: nothing heard in %u tries", s_listen_misses);
+        atomic_store_explicit(&s_listen_pressed, false, memory_order_release);
+        if (s_listen_remote) {
+            s_listen_remote = false;
+            s_listen_due_ms = 0U;
+            return;
+        }
+    }
+    s_listen_due_ms = now + (s_listen_misses < PLAYER_LISTEN_FAST_TRIES ? PLAYER_LISTEN_RETRY_MS
+                                                                        : PLAYER_LISTEN_RETRY_SLOW_MS);
 }
 
 static void player_sync_radio_cover(void)
 {
-    if (!device_settings_published_radio_covers()) {
-        if (s_cover_shown) player_show_station_icon();
-        if (s_cover_shown || s_cover_title[0] != '\0') player_cover_forget();
+    const bool covers = device_settings_published_radio_covers();
+    const device_song_id_t mode = device_settings_published_song_id();
+    const bool always = mode == DEVICE_SONG_ID_ALWAYS;
+    if (!covers && s_cover_shown) {
+        player_show_station_icon();
+        s_cover_shown = false;
+    }
+    if (!covers && mode == DEVICE_SONG_ID_OFF) {
+        if (s_cover_title[0] != '\0' || s_heard_line[0] != '\0' || s_listen_due_ms != 0U) {
+            player_cover_forget();
+        }
         return;
+    }
+    if (mode == DEVICE_SONG_ID_OFF && (s_listen_due_ms != 0U || s_heard_line[0] != '\0')) {
+        s_listen_due_ms = 0U;
+        s_listen_remote = false;
+        player_heard_ends();
     }
     internet_radio_status_t status;
     internet_radio_get_status(&status);
+    const uint32_t now = player_now_ms();
+    const bool named = player_line_names_a_song(status.title);
     if (strcmp(status.title, s_cover_title) != 0) {
+        // A new title: whatever was heard was the last one's.
         snprintf(s_cover_title, sizeof(s_cover_title), "%s", status.title);
-        ++s_cover_generation;
-        if (status.title[0] == '\0') {
-            if (s_cover_shown) player_show_station_icon();
+        player_set_heard("");
+        s_listen_due_ms = 0U;
+        s_listen_ends = false;
+        s_listen_remote = false;
+        s_listen_misses = 0U;
+        if (status.title[0] == '\0' && s_cover_shown) {
+            player_show_station_icon();
             s_cover_shown = false;
-        } else {
+        }
+        const radio_cover_ask_t how = always ? RADIO_COVER_ASK_LOOK_LISTEN : RADIO_COVER_ASK_LOOK;
+        if ((covers && status.title[0] != '\0') || (always && !named)) {
             char stream_url[ICY_METADATA_URL_MAX_LEN];
             internet_radio_get_cover_url(stream_url, sizeof(stream_url));
-            (void)radio_cover_fetch_request(s_cover_generation, status.title, stream_url);
+            player_ask_cover(status.title, stream_url, how, always && !named);
+        } else {
+            ++s_cover_generation;
+        }
+    } else if (s_listen_due_ms != 0U && !s_listen_open && (int32_t)(now - s_listen_due_ms) >= 0) {
+        /* The remote's round ends with the song it was asked about. One
+         * that goes on keeps the song up until the next is heard - a length
+         * can be another version's, and taking the song down first made the
+         * cover blink while it played on. */
+        if (s_listen_ends && s_listen_remote) {
+            player_heard_ends();
+            s_listen_remote = false;
+            s_listen_due_ms = 0U;
+        }
+        s_listen_ends = false;
+        const bool goes_on = s_listen_remote || (always && !named) ||
+                             atomic_load_explicit(&s_listen_pressed, memory_order_acquire);
+        if (!goes_on) {
+            s_listen_due_ms = 0U;
+        } else if (status.state == INTERNET_RADIO_STATE_PLAYING) {
+            s_listen_due_ms = 0U;
+            player_ask_cover(status.title, "", RADIO_COVER_ASK_LISTEN, true);
         }
     }
     uint32_t generation = 0U;
     uint8_t *bytes = NULL;
     size_t length = 0U;
-    if (!radio_cover_fetch_take(&generation, &bytes, &length)) return;
+    char heard[RADIO_COVER_FETCH_HEARD_MAX];
+    uint32_t again_ms = 0U;
+    if (!radio_cover_fetch_take(&generation, &bytes, &length, heard, sizeof(heard), &again_ms)) {
+        return;
+    }
     if (generation == s_cover_generation) {
-        if (bytes != NULL && album_art_set_image(bytes, length)) {
+        s_listen_open = false;
+        const bool round = s_listen_round;
+        s_listen_round = false;
+        /* The song already up, heard again without its picture - Shazam's
+         * second answer for Никольский had none, 2026-12-26 - keeps the
+         * one it has; so does a title heard as nothing. */
+        taskENTER_CRITICAL(&s_heard_lock);
+        const bool same = heard[0] != '\0' && strcmp(heard, s_heard_line) == 0;
+        taskEXIT_CRITICAL(&s_heard_lock);
+        if (!covers) {
+            // Recognition alone: the title is wanted, not the picture.
+        } else if (bytes != NULL && album_art_set_image(bytes, length)) {
             s_cover_shown = true;
-        } else if (s_cover_shown) {
+        } else if (s_cover_shown && !(round && (same || (heard[0] == '\0' && named)))) {
             player_show_station_icon();
             s_cover_shown = false;
+        }
+        taskENTER_CRITICAL(&s_heard_lock);
+        const bool was_heard = s_heard_line[0] != '\0';
+        taskEXIT_CRITICAL(&s_heard_lock);
+        const bool pressed = atomic_load_explicit(&s_listen_pressed, memory_order_acquire);
+        if (round && heard[0] != '\0') {
+            atomic_store_explicit(&s_listen_pressed, false, memory_order_release);
+        }
+        if (round && s_listen_remote && !pressed && was_heard && !same) {
+            /* The remote asked about one song, and another plays: that one is
+             * over, and so is the round - the next is the remote's to ask. */
+            player_heard_ends();
+            s_listen_remote = false;
+            s_listen_ends = false;
+            s_listen_due_ms = 0U;
+        } else if (round) {
+            // Nothing heard over a title that names a song leaves the title as it is.
+            if (heard[0] != '\0' || !named) player_set_heard(heard);
+            player_listen_next(heard, again_ms, now);
+        }
+    }
+    free(bytes);
+}
+
+/* A file with no tags, or with no cover in it or beside it, is listened to
+ * once it plays (Ден, 2026-12-26): its song named in place of the file name,
+ * its cover put up in place of none. The track's end is known, so there is
+ * no round to keep - a few tries at the start, and the answer stands until
+ * the track does. Nothing is kept past the track. The remote's key asks
+ * about any track, and what it hears stands in for the tags too. */
+#define PLAYER_FILE_LISTEN_AFTER_MS 3000U
+#define PLAYER_FILE_LISTEN_TRIES 4U
+static uint32_t s_file_listen_serial;
+static uint32_t s_file_listen_due_ms;
+static unsigned s_file_listen_tries;
+static bool s_file_listen_open;
+// The next question listens outright, as the key's does, rather than looking up the tags first.
+static bool s_file_listen_outright;
+static atomic_bool s_file_listen_pressed = ATOMIC_VAR_INIT(false);
+// What was heard, read by every task that builds the track's tags.
+static char s_file_heard_artist[AUDIO_TAGS_TEXT_MAX_LEN];
+static char s_file_heard_title[AUDIO_TAGS_TEXT_MAX_LEN];
+// Heard for the key: in place of the file's own tags, not only of none.
+static bool s_file_heard_override;
+static atomic_uint s_file_heard_revision = ATOMIC_VAR_INIT(0);
+
+static void player_file_set_heard(const char *line, bool override)
+{
+    const char *dash = strstr(line, " - ");
+    taskENTER_CRITICAL(&s_heard_lock);
+    if (dash == NULL) {
+        s_file_heard_artist[0] = '\0';
+        snprintf(s_file_heard_title, sizeof(s_file_heard_title), "%s", line);
+    } else {
+        snprintf(s_file_heard_artist, sizeof(s_file_heard_artist), "%.*s", (int)(dash - line),
+                 line);
+        snprintf(s_file_heard_title, sizeof(s_file_heard_title), "%s", dash + 3);
+    }
+    s_file_heard_override = override && line[0] != '\0';
+    taskEXIT_CRITICAL(&s_heard_lock);
+    atomic_fetch_add_explicit(&s_file_heard_revision, 1U, memory_order_release);
+    if (line[0] != '\0') ESP_LOGI(TAG, "file heard: %s", line);
+}
+
+static void player_file_listen_forget(void)
+{
+    if (s_file_listen_open) radio_cover_fetch_cancel();
+    s_file_listen_open = false;
+    s_file_listen_due_ms = 0U;
+    s_file_listen_tries = 0U;
+    s_file_listen_outright = false;
+    atomic_store_explicit(&s_file_listen_pressed, false, memory_order_release);
+    if (s_file_heard_title[0] != '\0') player_file_set_heard("", false);
+}
+
+// The remote's key on a file: heard now, whatever its tags and cover.
+static void player_file_listen_now(void)
+{
+    if (atomic_load_explicit(&s_file_listen_pressed, memory_order_acquire)) {
+        ESP_LOGI(TAG, "listen: the last press is still being answered");
+        return;
+    }
+    atomic_store_explicit(&s_file_listen_pressed, true, memory_order_release);
+    s_listen_pressed_ms = player_now_ms();
+    s_file_listen_tries = 0U;
+    s_file_listen_outright = true;
+    // One already under way answers the press as well; otherwise at once.
+    if (!s_file_listen_open) s_file_listen_due_ms = player_now_ms();
+}
+
+static void player_sync_file_listen(bool files)
+{
+    if ((atomic_load_explicit(&s_listen_pressed, memory_order_acquire) ||
+         atomic_load_explicit(&s_file_listen_pressed, memory_order_acquire)) &&
+        player_now_ms() - s_listen_pressed_ms > PLAYER_LISTEN_PRESS_MAX_MS) {
+        ESP_LOGW(TAG, "listen: the press went unanswered; letting it go");
+        atomic_store_explicit(&s_listen_pressed, false, memory_order_release);
+        atomic_store_explicit(&s_file_listen_pressed, false, memory_order_release);
+    }
+    const device_song_id_t mode = device_settings_published_song_id();
+    if (!files || mode == DEVICE_SONG_ID_OFF) {
+        if (s_file_listen_open || s_file_listen_due_ms != 0U || s_file_heard_title[0] != '\0' ||
+            atomic_load_explicit(&s_file_listen_pressed, memory_order_acquire)) {
+            player_file_listen_forget();
+        }
+        s_file_listen_serial = files ? file_player_track_serial() : 0U;
+        return;
+    }
+    const uint32_t now = player_now_ms();
+    audio_tags_t tags;
+    const uint32_t serial = file_player_track_serial();
+    if (serial != s_file_listen_serial) {
+        s_file_listen_serial = serial;
+        player_file_listen_forget();
+        file_player_get_tags(&tags);
+        if (mode == DEVICE_SONG_ID_ALWAYS &&
+            (!audio_tags_have_text(&tags) || !file_player_track_has_cover())) {
+            s_file_listen_due_ms = now + PLAYER_FILE_LISTEN_AFTER_MS;
+        }
+    }
+    file_player_status_t status;
+    file_player_get_status(&status);
+    if (s_file_listen_due_ms != 0U && !s_file_listen_open &&
+        (int32_t)(now - s_file_listen_due_ms) >= 0 &&
+        status.state == FILE_PLAYER_STATE_PLAYING) {
+        s_file_listen_due_ms = 0U;
+        ++s_file_listen_tries;
+        file_player_get_tags(&tags);
+        ++s_cover_generation;
+        /* A tagged file with no cover is looked up by its tags first, like a
+         * station's title, and listened to only when no catalogue has it. */
+        char line[AUDIO_TAGS_TEXT_MAX_LEN * 2U + 4U] = "";
+        const bool tagged =
+            !s_file_listen_outright && tags.artist[0] != '\0' && tags.title[0] != '\0';
+        if (tagged) snprintf(line, sizeof(line), "%s - %s", tags.artist, tags.title);
+        s_file_listen_open = radio_cover_fetch_request(
+            s_cover_generation, line, "", tagged ? RADIO_COVER_ASK_LOOK_LISTEN : RADIO_COVER_ASK_LISTEN);
+        if (!s_file_listen_open) atomic_store_explicit(&s_file_listen_pressed, false, memory_order_release);
+    }
+    uint32_t generation = 0U;
+    uint8_t *bytes = NULL;
+    size_t length = 0U;
+    char heard[RADIO_COVER_FETCH_HEARD_MAX];
+    uint32_t again_ms = 0U;
+    if (!s_file_listen_open ||
+        !radio_cover_fetch_take(&generation, &bytes, &length, heard, sizeof(heard), &again_ms)) {
+        return;
+    }
+    if (generation == s_cover_generation) {
+        s_file_listen_open = false;
+        const bool pressed = atomic_load_explicit(&s_file_listen_pressed, memory_order_acquire);
+        // The file's own picture stays; one a recognition put up gives way to the next.
+        bool shown = false;
+        if (bytes != NULL && !file_player_track_has_cover()) shown = album_art_set_image(bytes, length);
+        if (heard[0] != '\0') player_file_set_heard(heard, pressed);
+        const bool named = heard[0] != '\0' || shown;
+        if (named) {
+            atomic_store_explicit(&s_file_listen_pressed, false, memory_order_release);
+        } else if (s_file_listen_tries < PLAYER_FILE_LISTEN_TRIES) {
+            s_file_listen_due_ms = now + PLAYER_LISTEN_RETRY_MS;
+        } else {
+            ESP_LOGI(TAG, "listen: nothing heard in %u tries", s_file_listen_tries);
+            atomic_store_explicit(&s_file_listen_pressed, false, memory_order_release);
         }
     }
     free(bytes);
@@ -1992,10 +2361,13 @@ static void player_sync_station_icon(void)
         album_art_clear();
         s_icon_shown[0] = '\0';
     }
-    if (source != AUDIO_SOURCE_INTERNET_RADIO && (s_cover_shown || s_cover_title[0] != '\0')) {
+    if (source != AUDIO_SOURCE_INTERNET_RADIO &&
+        (s_cover_shown || s_cover_title[0] != '\0' || s_listen_due_ms != 0U ||
+         s_heard_line[0] != '\0')) {
         player_cover_forget();
         s_cover_station = PLAYER_ITEM_NONE;
     }
+    player_sync_file_listen(audio_source_is_files(source));
     if (source != AUDIO_SOURCE_INTERNET_RADIO && source != AUDIO_SOURCE_FM) {
         /* The station's picture must not outlive the station. Clearing only
          * what this function put up leaves the covers that files and the
@@ -2018,7 +2390,13 @@ static void player_sync_station_icon(void)
     const bool new_station = station != s_cover_station;
     if (new_station) {
         s_cover_station = station;
-        if (s_cover_shown || s_cover_title[0] != '\0') player_cover_forget();
+        player_cover_forget();
+        /* A station that never sends a title has no title change to start
+         * from: listened to as soon as it plays. */
+        if (source == AUDIO_SOURCE_INTERNET_RADIO &&
+            device_settings_published_song_id() == DEVICE_SONG_ID_ALWAYS) {
+            s_listen_due_ms = player_now_ms();
+        }
     }
     if (strncmp(icon, s_icon_shown, sizeof(s_icon_shown)) != 0 || new_station) {
         snprintf(s_icon_shown, sizeof(s_icon_shown), "%s", icon);
@@ -2113,9 +2491,16 @@ static void player_control_task(void *arg)
         if (waiting == AUDIO_SOURCE_FM) {
             wait = pdMS_TO_TICKS(PLAYER_FM_ICON_POLL_MS);
         } else if (waiting == AUDIO_SOURCE_INTERNET_RADIO &&
-                   (device_settings_published_radio_covers() || s_cover_shown)) {
+                   (device_settings_published_radio_covers() ||
+                    device_settings_published_song_id() != DEVICE_SONG_ID_OFF ||
+                    s_cover_shown || s_listen_open)) {
             /* A song changes nothing but the title, and switching covers off
              * on the page sends no command either. */
+            wait = pdMS_TO_TICKS(PLAYER_COVER_POLL_MS);
+        } else if (audio_source_is_files(waiting) &&
+                   (device_settings_published_song_id() != DEVICE_SONG_ID_OFF ||
+                    s_file_listen_open || s_file_heard_title[0] != '\0')) {
+            // A new track sends no command, and neither does an answer.
             wait = pdMS_TO_TICKS(PLAYER_COVER_POLL_MS);
         }
         if (xQueueReceive(s_command_queue, &command, wait) != pdTRUE) {
@@ -2498,6 +2883,9 @@ static void player_control_task(void *arg)
         case PLAYER_OPERATION_FM_PRESET_ADD:
             player_fm_preset_add(command.frequency_khz);
             break;
+        case PLAYER_OPERATION_LISTEN:
+            player_listen_now();
+            break;
         case PLAYER_OPERATION_LEVEL_NUDGE:
             if (!internet_radio_set_level_nudge(command.level_nudge_db)) {
                 ESP_LOGW(TAG, "level nudge: no station open");
@@ -2816,6 +3204,8 @@ void player_control_get_snapshot(player_snapshot_t *snapshot)
     }
 
     memset(snapshot, 0, sizeof(*snapshot));
+    snapshot->listening = atomic_load_explicit(&s_listen_pressed, memory_order_acquire) ||
+                          atomic_load_explicit(&s_file_listen_pressed, memory_order_acquire);
     /* What the build has, before what the device currently sees. A part that
      * is not on this board must not be startable at all - not from the home
      * screen, which already leaves its row out, and not from the web or from
@@ -3013,7 +3403,9 @@ void player_control_get_snapshot(player_snapshot_t *snapshot)
         snprintf(snapshot->codec, sizeof(snapshot->codec), "%s", usb_status.codec);
         snapshot->bitrate_kbps = usb_status.bitrate_kbps;
         snapshot->sample_rate_hz = usb_status.sample_rate_hz;
-        snapshot->track_tag_revision = usb_status.tags_revision;
+        snapshot->track_tag_revision =
+            usb_status.tags_revision +
+            atomic_load_explicit(&s_file_heard_revision, memory_order_acquire);
         if (usb_status.state == FILE_PLAYER_STATE_ERROR) {
             snprintf(snapshot->error, sizeof(snapshot->error), "%s",
                      player_text(DEVICE_TEXT_ERROR_FILE_FAILED));
@@ -3100,6 +3492,14 @@ void player_control_get_snapshot(player_snapshot_t *snapshot)
     }
     snprintf(snapshot->stream_title, sizeof(snapshot->stream_title), "%s",
              radio_status.title);
+    // What was heard stands in for the title - on a station's source alone.
+    if (snapshot->active_source == AUDIO_SOURCE_INTERNET_RADIO) {
+        taskENTER_CRITICAL(&s_heard_lock);
+        if (s_heard_line[0] != '\0') {
+            snprintf(snapshot->stream_title, sizeof(snapshot->stream_title), "%s", s_heard_line);
+        }
+        taskEXIT_CRITICAL(&s_heard_lock);
+    }
     snprintf(snapshot->codec, sizeof(snapshot->codec), "%s", radio_status.codec);
     snapshot->bitrate_kbps = radio_status.bitrate_kbps;
     snapshot->sample_rate_hz = radio_status.sample_rate_hz;
@@ -3214,6 +3614,13 @@ bool player_control_track_tags(audio_tags_t *tags)
     if (!audio_source_is_files(source)) return false;
 
     file_player_get_tags(tags);
+    // An untagged file's song as a recognition heard it, or any file's the key asked about.
+    taskENTER_CRITICAL(&s_heard_lock);
+    if (s_file_heard_title[0] != '\0' && (s_file_heard_override || !audio_tags_have_text(tags))) {
+        snprintf(tags->artist, sizeof(tags->artist), "%s", s_file_heard_artist);
+        snprintf(tags->title, sizeof(tags->title), "%s", s_file_heard_title);
+    }
+    taskEXIT_CRITICAL(&s_heard_lock);
     // False for an untagged file, so the caller falls back to the file name
     // rather than clearing three rows it has nothing to put in. The player
     // clears these when it starts a track, so they never outlive their file.

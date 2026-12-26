@@ -113,3 +113,9 @@ void file_player_get_status(file_player_status_t *status);
  * what identifies the track on the drive and what gets written down as the
  * resume point, which a tag title could never lead back to. */
 void file_player_get_tags(audio_tags_t *tags);
+
+/* Moves each time a track's tags and cover have been looked for - a new file,
+ * or the next track of a .cue sheet - and whether a cover was found, in the
+ * file or in its folder. */
+uint32_t file_player_track_serial(void);
+bool file_player_track_has_cover(void);

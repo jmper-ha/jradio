@@ -167,6 +167,11 @@ static void test_what_each_function_does_on_the_board(void)
     assert(remote_function_action(seek) == BOARD_INPUT_ACTION_SEEK_BACK);
     // Held, they keep stepping, as the knob does turned.
     assert(remote_function_repeats(REMOTE_SEEK_BACK) && remote_function_repeats(REMOTE_SEEK_FORWARD));
+    remote_function_t listen;
+    assert(remote_function_from_name("listen", &listen) && listen == REMOTE_LISTEN);
+    assert(remote_function_action(listen) == BOARD_INPUT_ACTION_LISTEN);
+    // One press, one recognition: held, it does not ask again and again.
+    assert(!remote_function_repeats(REMOTE_LISTEN));
     assert(remote_function_action(REMOTE_BACK) == BOARD_INPUT_ACTION_SOURCE_PREVIOUS);
     assert(remote_function_action(REMOTE_QUICK) == BOARD_INPUT_ACTION_QUICK_MENU);
     assert(remote_function_action(REMOTE_DIGIT_0) == BOARD_INPUT_ACTION_DIGIT_0);

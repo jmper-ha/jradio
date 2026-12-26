@@ -214,6 +214,7 @@
      row: document.querySelector('#device-spdif-block'), gate: 'spdif'},
     {field: 'soft_start', kind: 'switch', node: document.querySelector('#device-soft-start')},
     {field: 'radio_covers', kind: 'switch', node: document.querySelector('#device-radio-covers')},
+    {field: 'song_id', kind: 'choice', node: document.querySelector('#device-song-id')},
   ];
 
   const reconnectDelays = Object.freeze([500, 1000, 2000, 4000, 8000]);

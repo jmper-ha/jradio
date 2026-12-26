@@ -65,6 +65,8 @@ typedef enum {
      * the knob's scrub steps (ui_seek.h). */
     REMOTE_SEEK_BACK,
     REMOTE_SEEK_FORWARD,
+    // "What's playing?" on internet radio: the song told by its sound.
+    REMOTE_LISTEN,
     REMOTE_FUNCTION_COUNT,
 } remote_function_t;
 

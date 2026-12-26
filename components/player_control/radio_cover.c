@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 
@@ -610,17 +611,24 @@ typedef struct {
     const char *artist;
     const char *picture_object;
     const char *picture;
+    // The song's length, in units of `length_ms` milliseconds.
+    const char *length;
+    unsigned length_ms;
 } catalogue_t;
 
-static const catalogue_t k_deezer = {"data", "title", "artist", "name", "album", "md5_image"};
-static const catalogue_t k_itunes = {"results", "trackName", NULL, "artistName", NULL,
-                                     "artworkUrl100"};
+static const catalogue_t k_deezer = {"data",  "title",     "artist",   "name",
+                                     "album", "md5_image", "duration", 1000U};
+static const catalogue_t k_itunes = {"results", "trackName",     NULL,          "artistName",
+                                     NULL,      "artworkUrl100", "trackTimeMillis", 1U};
 
 typedef struct {
     char title[RADIO_COVER_TEXT_MAX];
     char artist[RADIO_COVER_TEXT_MAX];
     char picture[RADIO_COVER_URL_MAX];
+    uint32_t length_ms;
 } answer_t;
+
+static bool read_number(cursor_t *c, double *value);
 
 static bool read_field(cursor_t *c, const char *object, char *out, size_t size,
                        const char *field)
@@ -633,6 +641,7 @@ static bool read_field(cursor_t *c, const char *object, char *out, size_t size,
 static bool read_answer(cursor_t *c, const catalogue_t *catalogue, answer_t *answer)
 {
     answer->title[0] = answer->artist[0] = answer->picture[0] = '\0';
+    answer->length_ms = 0U;
     if (!next_is(c, '{')) return false;
     if (next_is(c, '}')) return true;
     char name[24];
@@ -652,6 +661,13 @@ static bool read_answer(cursor_t *c, const catalogue_t *catalogue, answer_t *ans
         } else if (strcmp(name, picture_key) == 0) {
             read = read_field(c, catalogue->picture_object, answer->picture,
                               sizeof(answer->picture), catalogue->picture);
+        } else if (strcmp(name, catalogue->length) == 0 && c->at < c->end &&
+                   ((*c->at >= '0' && *c->at <= '9'))) {
+            double value = 0.0;
+            read = read_number(c, &value);
+            value *= catalogue->length_ms;
+            // Not a song of under ten seconds, nor one over an hour.
+            if (value >= 10000.0 && value <= 3600000.0) answer->length_ms = (uint32_t)value;
         } else {
             read = skip_value(c, 1);
         }
@@ -719,9 +735,10 @@ static bool is_the_song(const answer_t *answer, const radio_cover_query_t *query
  * `valid` accepts. */
 static bool pick(const char *json, size_t length, const radio_cover_query_t *query,
                  const catalogue_t *catalogue, bool (*valid)(const char *), char *out,
-                 size_t size)
+                 size_t size, uint32_t *length_ms)
 {
     if (json == NULL || query == NULL || out == NULL || size == 0U) return false;
+    if (length_ms != NULL) *length_ms = 0U;
     cursor_t c = {json, json + length};
     if (!next_is(&c, '{')) return false;
     if (next_is(&c, '}')) return false;
@@ -741,6 +758,7 @@ static bool pick(const char *json, size_t length, const radio_cover_query_t *que
                 if (valid(answer.picture) && is_the_song(&answer, query)) {
                     if (strlen(answer.picture) >= size) return false;
                     snprintf(out, size, "%s", answer.picture);
+                    if (length_ms != NULL) *length_ms = answer.length_ms;
                     return true;
                 }
                 if (next_is(&c, ',')) continue;
@@ -751,6 +769,7 @@ static bool pick(const char *json, size_t length, const radio_cover_query_t *que
                 return false;
             }
             snprintf(out, size, "%s", first.picture);
+            if (length_ms != NULL) *length_ms = first.length_ms;
             return true;
         }
         if (!skip_value(&c, 1)) return false;
@@ -787,10 +806,10 @@ bool radio_cover_matches(const radio_cover_query_t *query, const char *artist,
 }
 
 bool radio_cover_pick(const char *json, size_t length, const radio_cover_query_t *query,
-                      char *id, size_t id_size)
+                      char *id, size_t id_size, uint32_t *length_ms)
 {
     if (id_size <= RADIO_COVER_ID_LEN) return false;
-    return pick(json, length, query, &k_deezer, hex_id, id, id_size);
+    return pick(json, length, query, &k_deezer, hex_id, id, id_size, length_ms);
 }
 
 static const char k_itunes_prefix[] = "https://is";
@@ -845,10 +864,11 @@ size_t radio_cover_itunes_search_path(const radio_cover_query_t *query, char *ou
 }
 
 bool radio_cover_pick_itunes(const char *json, size_t length, const radio_cover_query_t *query,
-                             unsigned px, char *url, size_t size)
+                             unsigned px, char *url, size_t size, uint32_t *length_ms)
 {
     char found[RADIO_COVER_URL_MAX];
-    if (px == 0U || !pick(json, length, query, &k_itunes, itunes_picture, found, sizeof(found))) {
+    if (px == 0U || !pick(json, length, query, &k_itunes, itunes_picture, found, sizeof(found),
+                          length_ms)) {
         return false;
     }
     // "https://" to "http://", and the size asked for in place of 100x100.
@@ -890,4 +910,104 @@ bool radio_cover_stream_image(const char *url)
     size_t length = strcspn(url, "?#");
     return ends_with_ci(url, length, ".jpg") || ends_with_ci(url, length, ".jpeg") ||
            ends_with_ci(url, length, ".png");
+}
+
+/* A number, into `value`; the token is copied out, the answer not being a
+ * string that ends where the number does. */
+static bool read_number(cursor_t *c, double *value)
+{
+    skip_space(c);
+    char token[32];
+    size_t length = 0U;
+    while (c->at < c->end && length + 1U < sizeof(token) &&
+           ((*c->at >= '0' && *c->at <= '9') || *c->at == '.' || *c->at == '-' ||
+            *c->at == '+' || *c->at == 'e' || *c->at == 'E')) {
+        token[length++] = *c->at++;
+    }
+    token[length] = '\0';
+    char *end = NULL;
+    *value = strtod(token, &end);
+    return length > 0U && end == token + length;
+}
+
+bool radio_cover_heard_picture(const char *cover, unsigned px, char *url, size_t size)
+{
+    if (cover == NULL || url == NULL || size == 0U || px == 0U) return false;
+    url[0] = '\0';
+    if (strncmp(cover, k_itunes_prefix, sizeof(k_itunes_prefix) - 1U) != 0) return false;
+    const char *host_end = strchr(cover + 8, '/');
+    const char *name = strrchr(cover, '/');
+    static const char k_host[] = ".mzstatic.com";
+    if (host_end == NULL || name == NULL || name <= host_end ||
+        (size_t)(host_end - cover) < sizeof(k_host) - 1U ||
+        memcmp(host_end - (sizeof(k_host) - 1U), k_host, sizeof(k_host) - 1U) != 0) {
+        return false;
+    }
+    for (const char *c = cover; c < name; ++c) {
+        if (*c <= ' ' || *c == '"' || *c == '\\' || (unsigned char)*c >= 0x7FU) return false;
+    }
+    // "https://" to "http://", and the file name - the size - to the one asked for.
+    const int keep = (int)(name - cover) - 8;
+    const int written = snprintf(url, size, "http://%.*s/%ux%ubb.jpg", keep, cover + 8, px, px);
+    if (written < 0 || (size_t)written >= size) {
+        url[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+bool radio_cover_resembles(const radio_cover_query_t *query, const char *artist,
+                           const char *title)
+{
+    if (query == NULL || artist == NULL || title == NULL) return false;
+    return same_artist(query->artist, artist) || same_artist(query->track, artist) ||
+           title_matches(query->track, title) || title_matches(query->artist, title);
+}
+
+size_t radio_cover_heard_lookup_path(const char *apple_id, char *out, size_t size)
+{
+    if (apple_id == NULL || out == NULL || size == 0U) return 0U;
+    out[0] = '\0';
+    const size_t digits = strspn(apple_id, "0123456789");
+    if (digits == 0U || apple_id[digits] != '\0' || digits > 15U) return 0U;
+    const int written = snprintf(out, size, "/lookup?id=%s", apple_id);
+    if (written < 0 || (size_t)written >= size) {
+        out[0] = '\0';
+        return 0U;
+    }
+    return (size_t)written;
+}
+
+// {"resultCount":1,"results":[{...,"trackTimeMillis":293000,...}]}
+bool radio_cover_read_length(const char *json, size_t length, uint32_t *ms)
+{
+    if (json == NULL || ms == NULL) return false;
+    *ms = 0U;
+    cursor_t c = {json, json + length};
+    if (!next_is(&c, '{') || next_is(&c, '}')) return false;
+    char name[24];
+    for (;;) {
+        if (!read_string(&c, name, sizeof(name)) || !next_is(&c, ':')) return false;
+        skip_space(&c);
+        if (strcmp(name, "results") == 0 && c.at < c.end && *c.at == '[') {
+            ++c.at;
+            if (next_is(&c, ']') || !next_is(&c, '{') || next_is(&c, '}')) return false;
+            for (;;) {
+                if (!read_string(&c, name, sizeof(name)) || !next_is(&c, ':')) return false;
+                skip_space(&c);
+                double value = 0.0;
+                if (strcmp(name, "trackTimeMillis") == 0) {
+                    if (!read_number(&c, &value)) return false;
+                    // Not a song of under ten seconds, nor one over an hour.
+                    if (value < 10000.0 || value > 3600000.0) return false;
+                    *ms = (uint32_t)value;
+                    return true;
+                }
+                if (!skip_value(&c, 2)) return false;
+                if (!next_is(&c, ',')) return false;
+            }
+        }
+        if (!skip_value(&c, 1)) return false;
+        if (!next_is(&c, ',')) return false;
+    }
 }

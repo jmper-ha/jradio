@@ -8329,6 +8329,81 @@ static void ui_volume_overlay_create(void)
     lv_obj_add_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* The remote's "What's playing?" at work: a note in a disc in the middle of
+ * the screen, a ring round it pulsing, from the press until the song is
+ * named or the tries run out - a recognition takes seconds, and with nothing
+ * to show for them the key got pressed again (Ден, 2026-12-26). Only the
+ * ring's border is animated: a small area, and no image is rescaled. */
+#define UI_LISTEN_DISC 84
+#define UI_LISTEN_RING (UI_LISTEN_DISC + 20)
+#define UI_LISTEN_PULSE_MS 650U
+static lv_obj_t *s_listen_disc;
+static lv_obj_t *s_listen_ring;
+
+static void ui_listen_ring_opa(void *ring, int32_t opa)
+{
+    lv_obj_set_style_border_opa((lv_obj_t *)ring, (lv_opa_t)opa, 0);
+}
+
+static void ui_listen_overlay_create(void)
+{
+    s_listen_ring = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_listen_ring);
+    lv_obj_remove_flag(s_listen_ring, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s_listen_ring, UI_LISTEN_RING, UI_LISTEN_RING);
+    lv_obj_set_pos(s_listen_ring, (TFT_WIDTH - UI_LISTEN_RING) / 2, (TFT_HEIGHT - UI_LISTEN_RING) / 2);
+    lv_obj_set_style_radius(s_listen_ring, LV_RADIUS_CIRCLE, 0);
+    ui_paint(s_listen_ring, UI_PAINT_BORDER, UI_ROLE_ACCENT, 0);
+    lv_obj_set_style_border_width(s_listen_ring, 4, 0);
+    lv_obj_add_flag(s_listen_ring, LV_OBJ_FLAG_HIDDEN);
+
+    s_listen_disc = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_listen_disc);
+    lv_obj_remove_flag(s_listen_disc, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s_listen_disc, UI_LISTEN_DISC, UI_LISTEN_DISC);
+    lv_obj_set_pos(s_listen_disc, (TFT_WIDTH - UI_LISTEN_DISC) / 2, (TFT_HEIGHT - UI_LISTEN_DISC) / 2);
+    lv_obj_set_style_radius(s_listen_disc, LV_RADIUS_CIRCLE, 0);
+    ui_paint(s_listen_disc, UI_PAINT_BG, UI_ROLE_TILE, 0);
+    lv_obj_set_style_bg_opa(s_listen_disc, LV_OPA_COVER, 0);
+    ui_paint(s_listen_disc, UI_PAINT_BORDER, UI_ROLE_TILE_EDGE, 0);
+    lv_obj_set_style_border_width(s_listen_disc, 1, 0);
+    lv_obj_add_flag(s_listen_disc, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_t *note = lv_image_create(s_listen_disc);
+    lv_obj_remove_style_all(note);
+    lv_image_set_src(note, &ui_feed_icon_music_note_64);
+    lv_obj_set_size(note, 64, 64);
+    lv_obj_center(note);
+    ui_paint(note, UI_PAINT_RECOLOR, UI_ROLE_ACCENT, 0);
+    lv_obj_set_style_image_recolor_opa(note, LV_OPA_COVER, 0);
+}
+
+static void ui_listen_overlay_sync(bool listening)
+{
+    const bool shown = !lv_obj_has_flag(s_listen_disc, LV_OBJ_FLAG_HIDDEN);
+    if (listening == shown) return;
+    if (listening) {
+        lv_obj_remove_flag(s_listen_ring, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(s_listen_disc, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_listen_ring);
+        lv_obj_move_foreground(s_listen_disc);
+        lv_anim_t anim;
+        lv_anim_init(&anim);
+        lv_anim_set_var(&anim, s_listen_ring);
+        lv_anim_set_exec_cb(&anim, ui_listen_ring_opa);
+        lv_anim_set_values(&anim, LV_OPA_COVER, LV_OPA_10);
+        lv_anim_set_duration(&anim, UI_LISTEN_PULSE_MS);
+        lv_anim_set_reverse_duration(&anim, UI_LISTEN_PULSE_MS);
+        lv_anim_set_repeat_count(&anim, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_set_path_cb(&anim, lv_anim_path_ease_in_out);
+        lv_anim_start(&anim);
+    } else {
+        lv_anim_delete(s_listen_ring, ui_listen_ring_opa);
+        lv_obj_add_flag(s_listen_ring, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_listen_disc, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void ui_volume_hint_show(void)
 {
     if (lv_obj_has_flag(s_volume_hint, LV_OBJ_FLAG_HIDDEN)) {
@@ -9165,6 +9240,12 @@ static bool ui_handle_remote_action(board_input_action_t action)
     case BOARD_INPUT_ACTION_SEEK_FORWARD:
         ui_remote_seek(action == BOARD_INPUT_ACTION_SEEK_FORWARD ? 1 : -1);
         return true;
+    case BOARD_INPUT_ACTION_LISTEN: {
+        // The player says no to anything but a station that is playing.
+        const player_command_t listen = {.kind = PLAYER_COMMAND_LISTEN};
+        (void)player_control_post(&listen);
+        return true;
+    }
     case BOARD_INPUT_ACTION_LIKE:
         ui_submit_like_press(false);
         return true;
@@ -12329,6 +12410,7 @@ static void ui_task(void *arg)
         ui_ota_poll(ui_tick_get_ms());
         player_snapshot_t snapshot;
         player_control_get_snapshot(&snapshot);
+        ui_listen_overlay_sync(snapshot.listening);
         ui_autoplay_step(&snapshot);
         ui_autoplay_retry_step(&snapshot);
         ui_track_previous_source(&snapshot);
@@ -12792,6 +12874,7 @@ esp_err_t ui_init(void)
     ui_quick_create();
     if (s_built_style == DEVICE_STYLE_MINIMAL) ui_quick_restyle_minimal();
     ui_volume_overlay_create();
+    ui_listen_overlay_create();
     ui_list_bubble_create();
     ui_strip_create();
     ui_ota_create();

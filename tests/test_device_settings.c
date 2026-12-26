@@ -1233,6 +1233,10 @@ static void test_tone_and_loudness_persist(void)
     // Covers ask a stranger about every song: off until the page turns them on.
     assert(!settings.radio_covers);
     assert(device_settings_set_radio_covers(&settings, true));
+    // Recognition sends Shazam the stream's sound: off until asked for, too.
+    assert(settings.song_id == DEVICE_SONG_ID_OFF);
+    assert(device_settings_set_song_id(&settings, DEVICE_SONG_ID_ALWAYS));
+    assert(!device_settings_set_song_id(&settings, (device_song_id_t)3));
     assert(device_settings_set_tone_bass(&settings, -4));
     assert(device_settings_set_tone_treble(&settings, 7));
     assert(device_settings_set_loudness(&settings, DEVICE_LOUDNESS_MEDIUM));
@@ -1260,6 +1264,10 @@ static void test_tone_and_loudness_persist(void)
     assert(!reloaded.soft_start);
     assert(reloaded.auto_brightness);
     assert(reloaded.radio_covers);
+    assert(reloaded.song_id == DEVICE_SONG_ID_ALWAYS);
+    char mode[16];
+    assert(settings_csv_get(test_path, "song_id", mode, sizeof(mode)));
+    assert(strcmp(mode, "always") == 0);
     char value[16];
     assert(settings_csv_get(test_path, "loudness", value, sizeof(value)));
     assert(strcmp(value, "medium") == 0);

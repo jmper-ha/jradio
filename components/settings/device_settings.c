@@ -288,6 +288,7 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         .spdif_output = false,
         .soft_start = true,
         .radio_covers = false,
+        .song_id = DEVICE_SONG_ID_OFF,
         .fm_gain = 0,
         .balance = 0,
         .screensaver_seconds = DEVICE_SCREENSAVER_SECONDS_DEFAULT,
@@ -511,6 +512,13 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
     }
     if (read_value(&csv, "radio_covers", value, sizeof(value))) {
         (void)parse_bool(value, &settings->radio_covers);
+    }
+    if (read_value(&csv, "song_id", value, sizeof(value))) {
+        // "1" is what the first build wrote, a switch that meant all the time.
+        settings->song_id = strcmp(value, "always") == 0 || strcmp(value, "1") == 0
+                                ? DEVICE_SONG_ID_ALWAYS
+                            : strcmp(value, "remote") == 0 ? DEVICE_SONG_ID_REMOTE
+                                                           : DEVICE_SONG_ID_OFF;
     }
     if (read_value(&csv, "auto_brightness", value, sizeof(value))) {
         (void)parse_bool(value, &settings->auto_brightness);
@@ -1250,6 +1258,16 @@ bool device_settings_set_radio_covers(device_settings_t *settings, bool enabled)
     return true;
 }
 
+bool device_settings_set_song_id(device_settings_t *settings, device_song_id_t mode)
+{
+    if (settings == NULL || mode > DEVICE_SONG_ID_ALWAYS) return false;
+    if (settings->song_id == mode) return true;
+    static const char *const k_names[] = {"off", "remote", "always"};
+    if (!save_value(settings, "song_id", k_names[mode])) return false;
+    settings->song_id = mode;
+    return true;
+}
+
 bool device_settings_set_soft_start(device_settings_t *settings, bool enabled)
 {
     if (settings == NULL) return false;
@@ -1967,6 +1985,14 @@ bool device_settings_published_radio_covers(void)
     const bool enabled = s_have_published && s_published.radio_covers;
     PUBLISH_UNLOCK();
     return enabled;
+}
+
+device_song_id_t device_settings_published_song_id(void)
+{
+    PUBLISH_LOCK();
+    const device_song_id_t mode = s_have_published ? s_published.song_id : DEVICE_SONG_ID_OFF;
+    PUBLISH_UNLOCK();
+    return mode;
 }
 
 bool device_settings_published_name(char *out, size_t size)

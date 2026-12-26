@@ -106,6 +106,8 @@ typedef enum {
     // The remote's seek keys, on the player of a file (ui_seek.h).
     BOARD_INPUT_ACTION_SEEK_BACK,
     BOARD_INPUT_ACTION_SEEK_FORWARD,
+    // "What's playing?": the station's song told by its sound (song_id.h).
+    BOARD_INPUT_ACTION_LISTEN,
 } board_input_action_t;
 
 typedef struct {

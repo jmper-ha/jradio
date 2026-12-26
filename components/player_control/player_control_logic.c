@@ -383,6 +383,14 @@ player_operation_t player_control_decide(const player_snapshot_t *state,
             return PLAYER_OPERATION_INVALID;
         }
         return PLAYER_OPERATION_LEVEL_NUDGE;
+    case PLAYER_COMMAND_LISTEN:
+        // A station's sound or a file's, and only while it is heard.
+        if ((state->active_source != AUDIO_SOURCE_INTERNET_RADIO &&
+             !audio_source_is_files(state->active_source)) ||
+            state->playback_state != PLAYER_PLAYBACK_PLAYING) {
+            return PLAYER_OPERATION_NONE;
+        }
+        return PLAYER_OPERATION_LISTEN;
     case PLAYER_COMMAND_CUE_TRACK:
         // News from the file player about a file it is still playing; the
         // source may have moved on since it was posted, and then it is stale.

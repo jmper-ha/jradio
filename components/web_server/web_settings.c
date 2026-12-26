@@ -118,6 +118,7 @@ static const field_descriptor_t k_fields[] = {
     {"spdif_output", WEB_SETTINGS_FIELD_SPDIF_OUTPUT, {NULL}, false, false},
     {"soft_start", WEB_SETTINGS_FIELD_SOFT_START, {NULL}, false, false},
     {"radio_covers", WEB_SETTINGS_FIELD_RADIO_COVERS, {NULL}, false, false},
+    {"song_id", WEB_SETTINGS_FIELD_SONG_ID, {"off", "remote", "always"}, false, false},
     {"auto_brightness", WEB_SETTINGS_FIELD_AUTO_BRIGHTNESS, {NULL}, false, false},
     {"screensaver_when", WEB_SETTINGS_FIELD_SCREENSAVER_WHEN, {"always", "idle"}, false, false},
     {"timer_off", WEB_SETTINGS_FIELD_TIMER_OFF, {"sleep", "pause"}, false, false},
@@ -416,6 +417,9 @@ bool web_settings_apply(device_settings_t *settings,
         return device_settings_set_soft_start(settings, change->value != 0);
     case WEB_SETTINGS_FIELD_RADIO_COVERS:
         return device_settings_set_radio_covers(settings, change->value != 0);
+    case WEB_SETTINGS_FIELD_SONG_ID:
+        // The choice's index, as device_song_id_t counts.
+        return device_settings_set_song_id(settings, (device_song_id_t)change->value);
     case WEB_SETTINGS_FIELD_AUTO_BRIGHTNESS:
         return device_settings_set_auto_brightness(settings, change->value != 0);
     case WEB_SETTINGS_FIELD_SCREENSAVER_WHEN:
@@ -483,6 +487,7 @@ void web_settings_make_view(web_settings_view_t *view,
         .spdif_output = settings->spdif_output,
         .soft_start = settings->soft_start,
         .radio_covers = settings->radio_covers,
+        .song_id = (uint8_t)settings->song_id,
         .auto_brightness = settings->auto_brightness,
         .home_screen_available = home_screen_available,
         .yandex_available = yandex_available,
@@ -551,6 +556,7 @@ bool web_settings_view_equal(const web_settings_view_t *left,
            left->spdif_output == right->spdif_output &&
            left->soft_start == right->soft_start &&
            left->radio_covers == right->radio_covers &&
+           left->song_id == right->song_id &&
            left->auto_brightness == right->auto_brightness &&
            left->home_screen_available == right->home_screen_available &&
            left->yandex_available == right->yandex_available &&
@@ -688,6 +694,10 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_literal(writer, view->soft_start ? "true" : "false");
     web_json_literal(writer, ",\"radio_covers\":");
     web_json_literal(writer, view->radio_covers ? "true" : "false");
+    web_json_literal(writer, ",\"song_id\":");
+    web_json_string(writer, view->song_id == DEVICE_SONG_ID_ALWAYS   ? "always"
+                            : view->song_id == DEVICE_SONG_ID_REMOTE ? "remote"
+                                                                     : "off");
     web_json_literal(writer, ",\"auto_brightness\":");
     web_json_literal(writer, view->auto_brightness ? "true" : "false");
     /* What this build has, not what it is set to: a switch for a source the

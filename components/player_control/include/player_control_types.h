@@ -142,6 +142,10 @@ typedef enum {
      * from a task whose stack is internal. Appended, for the reason the ones
      * above were. */
     PLAYER_COMMAND_FM_PRESET_ADD,
+    /* "What's playing?": the station's song told by its sound now
+     * (song_id.h), whatever its title says. Appended, for the reason the
+     * ones above were. */
+    PLAYER_COMMAND_LISTEN,
 } player_command_kind_t;
 
 typedef struct {
@@ -183,6 +187,10 @@ typedef struct {
      * the web page would otherwise keep showing the file name until the next
      * track. Always 0 for a source that has no tags. */
     unsigned int track_tag_revision;
+    /* The remote's "What's playing?" is being worked on: listened to, asked
+     * about, or tried again - until the song is named or the tries run out.
+     * The screen shows it, so the key is not pressed again and again. */
+    bool listening;
     /* One per volume rather than one for "the files source": the menu asks
      * about a source before selecting it, and for the card the answer has to
      * survive the card being unmounted between visits. */
@@ -274,6 +282,7 @@ typedef enum {
     PLAYER_OPERATION_FM_SEEK_DOWN,
     PLAYER_OPERATION_LEVEL_NUDGE,
     PLAYER_OPERATION_FM_PRESET_ADD,
+    PLAYER_OPERATION_LISTEN,
 } player_operation_t;
 
 /* Whether a drive being pulled out should take the picture on screen with it.

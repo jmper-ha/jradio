@@ -94,6 +94,16 @@ typedef enum {
     DEVICE_SCREENSAVER_WHEN_IDLE,
 } device_screensaver_when_t;
 
+/* Internet radio telling the song by its sound (song_id.h): never; only
+ * when the remote's "What's playing?" asks; or all the time on a station
+ * that names no song, and for a title no catalogue has a cover for. Ден's
+ * three, 2026-12-26. */
+typedef enum {
+    DEVICE_SONG_ID_OFF = 0,
+    DEVICE_SONG_ID_REMOTE,
+    DEVICE_SONG_ID_ALWAYS,
+} device_song_id_t;
+
 /* What the sleep timer and the switch-off alarm do once their fade is over:
  * go to deep sleep as they always did, or pause the sound and leave the rest
  * running - the clock or the weather on the panel round the clock, which a
@@ -391,6 +401,9 @@ typedef struct {
      * station's picture (radio_cover.h). Off by default: it asks Deezer
      * about every song, and a listener should choose that. Web only. */
     bool radio_covers;
+    /* Off by default: it sends Shazam the stream's signature, through a
+     * service that is the app's and unofficial. */
+    device_song_id_t song_id;
     /* FM's level against the other sources, dB, DEVICE_FM_GAIN_DB_MIN..MAX. */
     signed char fm_gain;
     // DEVICE_BALANCE_MIN..MAX, 0 in the middle.
@@ -521,6 +534,7 @@ bool device_settings_set_level_normalize(device_settings_t *settings, bool enabl
 bool device_settings_set_spdif_output(device_settings_t *settings, bool enabled);
 bool device_settings_set_soft_start(device_settings_t *settings, bool enabled);
 bool device_settings_set_radio_covers(device_settings_t *settings, bool enabled);
+bool device_settings_set_song_id(device_settings_t *settings, device_song_id_t mode);
 bool device_settings_set_auto_brightness(device_settings_t *settings, bool enabled);
 /* An id this build knows, out of device_timezone.h; anything else is refused
  * rather than stored, since a zone the firmware cannot translate is a clock
@@ -711,3 +725,5 @@ device_language_t device_settings_published_language(void);
 /* Whether radio covers are on, out of that copy; off before the first
  * publish. For the player's task, which has no copy of its own. */
 bool device_settings_published_radio_covers(void);
+// Song recognition's mode, the same way; off before the first publish.
+device_song_id_t device_settings_published_song_id(void);

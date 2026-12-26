@@ -24,6 +24,7 @@
 #include "radio_decoder.h"
 #include "board_audio_format.h"
 #include "radio_prebuffer.h"
+#include "song_id_capture.h"
 #include "file_track_progress.h"
 #include "radio_stream_format.h"
 #include "file_storage.h"
@@ -72,6 +73,11 @@ static audio_tags_t s_tags;
  * whole when a track starts: a counter that went back to zero would look
  * unchanged to a watcher that had seen zero before. */
 static atomic_uint s_tags_revision = ATOMIC_VAR_INIT(0);
+/* Moves once a track's tags and cover have been looked for, so the player
+ * can tell a track that has none - for a recognition to name it - from one
+ * still being opened. */
+static atomic_uint s_track_serial = ATOMIC_VAR_INIT(0);
+static atomic_bool s_track_has_cover = ATOMIC_VAR_INIT(false);
 /* Written by the playback task on every pass and read by whoever asks for
  * status. Atomic rather than inside the status critical section: the loop runs
  * thousands of times a second and this is one byte of display. */
@@ -532,6 +538,7 @@ static void load_tags(file_player_context_t *ctx)
         embedded = publish_cover_bytes(ctx->file, tags.picture_file_offset,
                                        tags.picture_file_length, s_request.path);
     }
+    bool cover = embedded;
     if (embedded) {
         // The tile now holds this track's own picture, so the next track in
         // this folder cannot assume the folder's is still up.
@@ -539,8 +546,12 @@ static void load_tags(file_player_context_t *ctx)
     } else if (!load_folder_cover()) {
         album_art_clear();
         s_folder_cover_published = false;
+    } else {
+        cover = true;
     }
     free(scratch);
+    atomic_store_explicit(&s_track_has_cover, cover, memory_order_release);
+    atomic_fetch_add_explicit(&s_track_serial, 1U, memory_order_release);
 }
 
 static bool refill(file_player_context_t *ctx)
@@ -653,6 +664,8 @@ static void publish_cue_tags(size_t track)
     snprintf(s_tags.album, sizeof(s_tags.album), "%s", s_cue->album);
     taskEXIT_CRITICAL(&s_status_lock);
     atomic_fetch_add_explicit(&s_tags_revision, 1U, memory_order_release);
+    // Another song, though the same file and the same cover.
+    atomic_fetch_add_explicit(&s_track_serial, 1U, memory_order_release);
 }
 
 /* Publishes where the output is and, on a .cue file, which track that is -
@@ -717,6 +730,9 @@ static esp_err_t write_pcm(file_player_context_t *ctx, const uint8_t *pcm, size_
         length -= drop * FILE_PLAYER_FRAME_BYTES;
         if (length == 0U) return ESP_OK;
     }
+
+    // What is about to be heard, for a recognition that listens to the track.
+    song_id_feed((const int16_t *)pcm, length / FILE_PLAYER_FRAME_BYTES, ctx->output_sample_rate);
 
     size_t written = 0U;
     esp_err_t result;
@@ -1574,6 +1590,16 @@ void file_player_get_tags(audio_tags_t *tags)
     taskENTER_CRITICAL(&s_status_lock);
     *tags = s_tags;
     taskEXIT_CRITICAL(&s_status_lock);
+}
+
+uint32_t file_player_track_serial(void)
+{
+    return atomic_load_explicit(&s_track_serial, memory_order_acquire);
+}
+
+bool file_player_track_has_cover(void)
+{
+    return atomic_load_explicit(&s_track_has_cover, memory_order_acquire);
 }
 
 void file_player_get_status(file_player_status_t *status)

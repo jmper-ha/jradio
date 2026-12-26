@@ -194,6 +194,15 @@
                   <input id="device-radio-covers" type="checkbox" data-field="radio_covers">
                 </div>
                 <p class="field-note" data-i18n="note.radio_covers">Вместо картинки станции показывается обложка песни, которая сейчас играет. Её ищет Deezer по названию из потока; если не нашёл, остаётся картинка станции. В облике Minimal обложка видна только в веб-интерфейсе.</p>
+                <div class="device-row">
+                  <label for="device-song-id" data-i18n="settings.song_id">Распознавание песен</label>
+                  <select id="device-song-id" data-field="song_id">
+                    <option value="off" data-i18n="settings.song_id_off">Нет</option>
+                    <option value="remote" data-i18n="settings.song_id_remote">Только с пульта</option>
+                    <option value="always" data-i18n="settings.song_id_always">Всё время</option>
+                  </select>
+                </div>
+                <p class="field-note" data-i18n="note.song_id">Узнаёт песню по звуку через Shazam. «Только с пульта» — по кнопке «Что играет?». «Всё время» — ещё и само: на станции без названия песни, когда не нашлась обложка, на файле без тегов или без обложки.</p>
               </div>
 
               <!-- Only on a board with a tuner: the device says so in `available`. -->

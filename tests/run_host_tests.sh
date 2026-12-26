@@ -33,6 +33,7 @@ include_flags=(
     -I"${project_dir}/components/jradio_wifi_provisioning/include"
     -I"${project_dir}/components/player_control/include"
     -I"${project_dir}/components/settings/include"
+    -I"${project_dir}/components/song_id/include"
     -I"${project_dir}/components/ui/include"
     -I"${project_dir}/components/file_player/include"
     -I"${project_dir}/components/file_storage/include"
@@ -227,6 +228,7 @@ run_test pcm_diagnostics tests/test_pcm_diagnostics.c components/board/pcm_diagn
 run_test player_control_logic tests/test_player_control_logic.c \
     components/player_control/player_control_logic.c
 run_test radio_cover tests/test_radio_cover.c components/player_control/radio_cover.c
+run_test song_id tests/test_song_id.c components/song_id/lib/host/libsong_id.a -lm
 run_test radio_http_status tests/test_radio_http_status.c \
     components/internet_radio/radio_http_status.c
 run_test radio_prebuffer tests/test_radio_prebuffer.c \

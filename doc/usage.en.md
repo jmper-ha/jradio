@@ -88,6 +88,7 @@ its code.
 | Sleep timer | The next step of the timer, round-robin (if the board can sleep - below) |
 | Info | The clock, large, for 5 seconds; a second press - the weather, a third - back. It does not wake the screensaver: over a dark screen the clock and the weather are lit at the screensaver's brightness and it goes dark again after; over the Clock screensaver the first press shows the weather straight away |
 | S/PDIF | Sound to the S/PDIF output and back to the DAC - the same as the switch in the settings (on a board with an S/PDIF output) |
+| What's playing? | Names the song by its sound - on internet radio and on files from the stick or the card, see [Song recognition](#song-recognition) |
 | Like / Dislike | Rate the Yandex Music track |
 | 0-9 | An internet-radio station number |
 | Radio, USB, SD, Bluetooth, Yandex, Media server | Switch the source and carry on where it was left |
@@ -272,6 +273,36 @@ Windows-1252 reads the same.
 
 Drives are FAT16/FAT32, up to 256 entries per folder. The card is found on
 entering the source.
+
+### Song recognition
+
+The radio can tell a song by its sound through Shazam: it listens for a few
+seconds and shows the performer, the title and the cover. It needs the
+internet. Turned on in the settings, "Song recognition" in the "Internet
+radio" group:
+
+- **Off** - no recognition.
+- **Remote only** - on the "What's playing?" key.
+- **All the time** - by itself, wherever the song cannot be told otherwise:
+  - on a station that sends no song title - at once when it starts, then
+    right after each song ends;
+  - on a station that does send one - when no cover was found by the title;
+  - on a file with no tags - its song takes the file name's place;
+  - on a file with no cover (neither in its tags nor beside it) - looked up
+    by its tags first, then by its sound.
+
+The "What's playing?" key works in both modes and always asks, even when a
+title and a cover are already up: if Shazam got it wrong, press again. While
+the recognition runs, a note pulses in the middle of the screen, and further
+presses are ignored. If the song cannot be told in four tries, the note goes.
+
+A song named by the key stays on the screen until it ends. In the "All the
+time" mode the radio also listens again every 30 seconds: stations often cut
+songs short, and the next one then shows within half a minute. Speech, news
+and adverts are not recognised - the title goes and the station's picture
+comes back.
+
+The service is unofficial: its owner can change or close it without notice.
 
 ### Bluetooth
 

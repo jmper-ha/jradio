@@ -43,6 +43,7 @@ static const char *const k_names[REMOTE_FUNCTION_COUNT] = {
     [REMOTE_SPDIF] = "spdif",
     [REMOTE_SEEK_BACK] = "seek_back",
     [REMOTE_SEEK_FORWARD] = "seek_forward",
+    [REMOTE_LISTEN] = "listen",
 };
 
 /* The 21-key NEC remote of the starter kits - "CAR MP3" on its face - with
@@ -159,6 +160,7 @@ board_input_action_t remote_function_action(remote_function_t function)
     case REMOTE_SPDIF: return BOARD_INPUT_ACTION_SPDIF_TOGGLE;
     case REMOTE_SEEK_BACK: return BOARD_INPUT_ACTION_SEEK_BACK;
     case REMOTE_SEEK_FORWARD: return BOARD_INPUT_ACTION_SEEK_FORWARD;
+    case REMOTE_LISTEN: return BOARD_INPUT_ACTION_LISTEN;
     default: break;
     }
     const int digit = remote_function_digit(function);

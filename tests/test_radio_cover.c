@@ -16,7 +16,7 @@ static bool pick(const char *line, const char *json, char *id)
 {
     radio_cover_query_t query;
     if (!radio_cover_split(line, &query)) return false;
-    return radio_cover_pick(json, strlen(json), &query, id, RADIO_COVER_ID_LEN + 1U);
+    return radio_cover_pick(json, strlen(json), &query, id, RADIO_COVER_ID_LEN + 1U, NULL);
 }
 
 static void test_the_line_is_split_and_its_brackets_left_out(void)
@@ -166,19 +166,22 @@ static void test_deezer_s_own_answers(void)
     size_t length = 0U;
     char *json = read_fixture("tests/fixtures/deezer_search_leps.json", &length);
     assert(radio_cover_split("ЛЕПС, ГРИГОРИЙ - КОНИ ПРИВЕРЕДЛИВЫЕ", &query));
-    assert(radio_cover_pick(json, length, &query, id, sizeof(id)));
+    uint32_t song_ms = 0U;
+    assert(radio_cover_pick(json, length, &query, id, sizeof(id), &song_ms));
     assert(strcmp(id, "7bb68376cca7f6db7035209d9af656aa") == 0);
+    // Deezer's length is in seconds.
+    assert(song_ms == 417000U);
     // Cut anywhere, it is refused rather than read past.
     for (size_t cut = 0U; cut < length; cut += 97U) {
-        (void)radio_cover_pick(json, cut, &query, id, sizeof(id));
+        (void)radio_cover_pick(json, cut, &query, id, sizeof(id), NULL);
     }
     free(json);
     json = read_fixture("tests/fixtures/deezer_search_pink_floyd.json", &length);
     assert(radio_cover_split("Pink Floyd - Have A Cigar", &query));
-    assert(radio_cover_pick(json, length, &query, id, sizeof(id)));
+    assert(radio_cover_pick(json, length, &query, id, sizeof(id), NULL));
     assert(strcmp(id, "cb029c785b8d0cd624ddee9d4127ceff") == 0);
     assert(radio_cover_split("Pink Floyd - Money", &query));
-    assert(!radio_cover_pick(json, length, &query, id, sizeof(id)));
+    assert(!radio_cover_pick(json, length, &query, id, sizeof(id), NULL));
     free(json);
 }
 
@@ -205,11 +208,13 @@ static void test_itunes_as_the_second_catalogue(void)
     size_t length = 0U;
     char *json = read_fixture("tests/fixtures/itunes_search_pink_floyd.json", &length);
     assert(radio_cover_split("Pink Floyd - Have A Cigar", &query));
-    assert(radio_cover_pick_itunes(json, length, &query, 160U, url, sizeof(url)));
+    uint32_t song_ms = 0U;
+    assert(radio_cover_pick_itunes(json, length, &query, 160U, url, sizeof(url), &song_ms));
+    assert(song_ms == 307400U);
     assert(strcmp(url, "http://is1-ssl.mzstatic.com/image/thumb/Music211/v4/aa/e0/ab/"
                        "aae0ab6a-d906-a189-81bf-70b56aa43f7a/886445635843.jpg/160x160bb.jpg") == 0);
     assert(radio_cover_split("Pink Floyd - Money", &query));
-    assert(!radio_cover_pick_itunes(json, length, &query, 160U, url, sizeof(url)));
+    assert(!radio_cover_pick_itunes(json, length, &query, 160U, url, sizeof(url), NULL));
     free(json);
 
     // The song, but a picture from anywhere but Apple's artwork is not fetched.
@@ -218,14 +223,14 @@ static void test_itunes_as_the_second_catalogue(void)
         ITUNES("Queen", "Bohemian Rhapsody", "https://evil.example.com/a/100x100bb.jpg") ","
         ITUNES("Queen", "Bohemian Rhapsody", "https://is1-ssl.mzstatic.com.evil.com/a/100x100bb.jpg") ","
         ITUNES("Queen", "Bohemian Rhapsody", "https://is3-ssl.mzstatic.com/a b/100x100bb.jpg") "]}";
-    assert(!radio_cover_pick_itunes(elsewhere, strlen(elsewhere), &query, 160U, url, sizeof(url)));
+    assert(!radio_cover_pick_itunes(elsewhere, strlen(elsewhere), &query, 160U, url, sizeof(url), NULL));
     const char *apple = "{\"results\":["
         ITUNES("Queen", "Bohemian Rhapsody", "https://is3-ssl.mzstatic.com/x/y.jpg/100x100bb.jpg") "]}";
-    assert(radio_cover_pick_itunes(apple, strlen(apple), &query, 160U, url, sizeof(url)));
+    assert(radio_cover_pick_itunes(apple, strlen(apple), &query, 160U, url, sizeof(url), NULL));
     assert(strcmp(url, "http://is3-ssl.mzstatic.com/x/y.jpg/160x160bb.jpg") == 0);
     // Deezer's reading does not take Apple's answer, nor the other way round.
     char id[RADIO_COVER_ID_LEN + 1U];
-    assert(!radio_cover_pick(apple, strlen(apple), &query, id, sizeof(id)));
+    assert(!radio_cover_pick(apple, strlen(apple), &query, id, sizeof(id), NULL));
 }
 
 static void test_matching_another_catalogue_s_answer(void)
@@ -283,6 +288,47 @@ static void test_a_station_s_own_picture(void)
     assert(!radio_cover_stream_image(""));
 }
 
+static void test_a_heard_song_s_picture_and_length(void)
+{
+    char path[64];
+    assert(radio_cover_heard_lookup_path("1563272025", path, sizeof(path)) > 0U);
+    assert(strcmp(path, "/lookup?id=1563272025") == 0);
+    assert(radio_cover_heard_lookup_path("15632x", path, sizeof(path)) == 0U);
+    assert(radio_cover_heard_lookup_path("", path, sizeof(path)) == 0U);
+    // Евгений Мартынов, «Лебединая верность»: 293 s long.
+    size_t lookup_length = 0U;
+    char *lookup = read_fixture("tests/fixtures/itunes_lookup_martynov.json", &lookup_length);
+    uint32_t song_ms = 0U;
+    assert(radio_cover_read_length(lookup, lookup_length, &song_ms) && song_ms == 293000U);
+    free(lookup);
+    assert(!radio_cover_read_length("{\"resultCount\":0,\"results\":[]}", 31U, &song_ms));
+
+    char url[RADIO_COVER_URL_MAX];
+    assert(radio_cover_heard_picture("https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/dc/a8/"
+                                     "0e/dca80e3c-68bd-d1ed-04c4-cd6956500419/cover.jpg/"
+                                     "400x400cc.jpg",
+                                     160U, url, sizeof(url)));
+    assert(strcmp(url, "http://is1-ssl.mzstatic.com/image/thumb/Music115/v4/dc/a8/0e/"
+                       "dca80e3c-68bd-d1ed-04c4-cd6956500419/cover.jpg/160x160bb.jpg") == 0);
+    // What the station called it at the time: the same song by either half.
+    const char *artist = "Evgeniy Martynov & Sovremennik";
+    const char *title = "Лебединая верность";
+    radio_cover_query_t query;
+    assert(radio_cover_split("МАРТЫНОВ, ЕВГЕНИЙ - ЛЕБЕДИНАЯ ВЕРНОСТЬ", &query));
+    assert(radio_cover_resembles(&query, artist, title));
+    assert(radio_cover_split("ЛЕПС, ГРИГОРИЙ - ЛЕБЕДИНАЯ ВЕРНОСТЬ", &query));
+    assert(radio_cover_resembles(&query, artist, title));
+    // The song before, still playing when the next one's title came.
+    assert(radio_cover_split("БУЙНОВ, АЛЕКСАНДР - КРАСАВИЦА ЖЕНА", &query));
+    assert(!radio_cover_resembles(&query, artist, title));
+
+    assert(!radio_cover_heard_picture("https://example.com/a/400x400cc.jpg", 160U, url, sizeof(url)));
+    assert(!radio_cover_heard_picture("http://is1-ssl.mzstatic.com/a/400x400cc.jpg", 160U, url,
+                                      sizeof(url)));
+    assert(!radio_cover_heard_picture("https://is1-ssl.mzstatic.com/a b/400x400cc.jpg", 160U, url,
+                                      sizeof(url)));
+}
+
 int main(void)
 {
     test_the_line_is_split_and_its_brackets_left_out();
@@ -293,6 +339,7 @@ int main(void)
     test_deezer_s_own_answers();
     test_itunes_as_the_second_catalogue();
     test_matching_another_catalogue_s_answer();
+    test_a_heard_song_s_picture_and_length();
     puts("radio_cover tests passed");
     return 0;
 }

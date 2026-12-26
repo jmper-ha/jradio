@@ -6,6 +6,34 @@ What each version added and fixed, briefly. The firmware files are in the
 [releases](https://github.com/jmper-ha/jradio/releases); the step-by-step
 detail is in the commit history.
 
+## v1.19.0 — 26 December 2026
+
+New:
+- Song recognition by sound through Shazam: the radio listens for a few
+  seconds and shows the performer, the title and the cover. In the
+  settings ("Song recognition", the "Internet radio" group) - "Off",
+  "Remote only" or "All the time". "All the time" names the songs of
+  stations that send no titles - right after each song ends - and of
+  files with no tags or no cover. The remote's "What's playing?" key asks
+  in either mode, even when a title is already up; while the recognition
+  runs, a note pulses in the middle of the screen -
+  [more](usage.en.md#song-recognition). Not affiliated with Apple or
+  Shazam: the access is unofficial and may stop working.
+- Song covers on internet radio: in place of the station's picture, the
+  cover of the song playing now, by the title in the stream. Looked up in
+  Deezer, in Yandex Music (when an account is linked) and in iTunes,
+  Russian songs in the Russian store. Turned on in the settings ("Track
+  covers"), off by default.
+- Auto brightness from a BH1750 light sensor on the I2C bus: the
+  backlight follows the room, from 5% in the dark to 100% in bright
+  light. The screensaver is then lit like the screen -
+  [more](hardware.en.md#light-sensor-bh1750).
+- The "Static clock" screensaver - a clock that stands still in the
+  middle of the screen.
+- Seeking from the remote: two new functions, "Seek back" and "Seek
+  forward", learned on the remote page. They work on files from the stick and the
+  card and on the media server.
+
 ## v1.18.1 — 21 December 2026
 
 Fixed:

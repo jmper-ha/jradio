@@ -174,6 +174,17 @@ static size_t combining_mark(const unsigned char *text)
     return 0U;
 }
 
+/* A breve after и is й written in two (Apple's "Третий"), not a mark to
+ * leave off: put back together in the `length` bytes already written. */
+static void join_breve(const unsigned char *mark, char *written, size_t length)
+{
+    if (mark[0] == 0xCCU && mark[1] == 0x86U && length >= 2U &&
+        (unsigned char)written[length - 2U] == 0xD0U &&
+        (unsigned char)written[length - 1U] == 0xB8U) {
+        written[length - 1U] = (char)0xB9U;
+    }
+}
+
 typedef struct {
     char word[WORDS_MAX][WORD_MAX];
     size_t count;
@@ -191,6 +202,7 @@ static void split_words(const char *text, words_t *words)
         size_t folded_length = 0U;
         const bool end = *at == '\0';
         if (!end && combining_mark(at) > 0U) {
+            join_breve(at, current, length);
             at += combining_mark(at);
             continue;
         }
@@ -372,6 +384,11 @@ static bool same_artist(const char *line, const char *answer)
     char lead[RADIO_COVER_TEXT_MAX];
     snprintf(lead, sizeof(lead), "%.*s", (int)first, line);
     split_words(lead, &a);
+    if (subset(&a, &b, false)) return true;
+    // "ВЕТЛИЦКАЯ" glued to the next name, against Deezer's "Natalia Vetlitskaya".
+    if (has_cyrillic(lead) == has_cyrillic(answer)) return false;
+    skeleton_words(&a);
+    skeleton_words(&b);
     return subset(&a, &b, false);
 }
 
@@ -387,6 +404,7 @@ static void squeeze(const char *text, char *out, size_t size)
         unsigned char folded[2];
         size_t folded_length = 0U;
         if (combining_mark(at) > 0U) {
+            join_breve(at, out, length);
             at += combining_mark(at);
             continue;
         }
@@ -400,7 +418,7 @@ static void squeeze(const char *text, char *out, size_t size)
 }
 
 /* The same from the start, as far as the shorter goes and at least three
- * bytes of it: Deezer's "Regarde-toi Paname" is the line's "Regarde-Toi
+ * letters of it: Deezer's "Regarde-toi Paname" is the line's "Regarde-Toi
  * Paname", and a title the station cut short still matches. */
 static bool same_title(const char *line, const char *answer)
 {
@@ -411,7 +429,8 @@ static bool same_title(const char *line, const char *answer)
     const size_t la = strlen(a);
     const size_t lb = strlen(b);
     const size_t shorter = la < lb ? la : lb;
-    return shorter >= 3U && memcmp(a, b, shorter) == 0;
+    // Three letters, not bytes: "Ты" is four bytes and no title's start.
+    return letters(la < lb ? a : b) >= 3U && memcmp(a, b, shorter) == 0;
 }
 
 static bool hex_id(const char *text)
@@ -665,11 +684,35 @@ static bool is_the_lone_song(const answer_t *answer, const radio_cover_query_t *
                                          same_long_title(query->artist, answer->title));
 }
 
+/* Every word of the line's title in the catalogue's, for a station that
+ * shortens it: Дорога.FM's "БОКСЕР" for Высоцкий's "Сентиментальный боксёр".
+ * Only once the artist has matched, and only for five letters or more, so a
+ * bare "Ты" does not take any of an artist's songs that has the word. */
+static bool title_within(const char *line, const char *answer)
+{
+    char copy[RADIO_COVER_TEXT_MAX * 2U];
+    snprintf(copy, sizeof(copy), "%s", line);
+    drop_brackets(copy);
+    char squeezed[RADIO_COVER_TEXT_MAX * 2U];
+    squeeze(copy, squeezed, sizeof(squeezed));
+    if (letters(squeezed) < 5U) return false;
+    words_t a;
+    words_t b;
+    split_words(copy, &a);
+    split_words(answer, &b);
+    return subset(&a, &b, false);
+}
+
+static bool title_matches(const char *line, const char *answer)
+{
+    return same_title(line, answer) || title_within(line, answer);
+}
+
 static bool is_the_song(const answer_t *answer, const radio_cover_query_t *query)
 {
     if (answer->title[0] == '\0' || answer->artist[0] == '\0') return false;
-    return (same_artist(query->artist, answer->artist) && same_title(query->track, answer->title)) ||
-           (same_artist(query->track, answer->artist) && same_title(query->artist, answer->title));
+    return (same_artist(query->artist, answer->artist) && title_matches(query->track, answer->title)) ||
+           (same_artist(query->track, answer->artist) && title_matches(query->artist, answer->title));
 }
 
 /* The picture field of the first answer that is the song and whose picture
@@ -787,6 +830,13 @@ size_t radio_cover_itunes_search_path(const radio_cover_query_t *query, char *ou
     at = at < size ? append(out, size, at, "%20") : size;
     at = at < size ? append_encoded(out, size, at, query->track) : size;
     at = at < size ? append(out, size, at, "&media=music&entity=song&limit=5") : size;
+    /* A Russian line asks Apple's Russian store: it has far more of that
+     * music, and writes the names in Cyrillic, as the stations do. Tried on
+     * a night of Дорога.FM, 2026-12-26 - seven songs found there and not in
+     * the default store, two the other way round. */
+    if (has_cyrillic(query->artist) || has_cyrillic(query->track)) {
+        at = at < size ? append(out, size, at, "&country=ru") : size;
+    }
     if (at >= size) {
         out[0] = '\0';
         return 0U;

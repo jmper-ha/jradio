@@ -56,7 +56,8 @@ bool radio_cover_pick(const char *json, size_t length, const radio_cover_query_t
  * spent only then - but its pictures come over plain HTTP. Its answers go
  * through the same matching as Deezer's, which is what made its earlier
  * misses (a cover version under Pink Floyd) harmless. The path and query on
- * itunes.apple.com, zero when it does not fit. */
+ * itunes.apple.com, zero when it does not fit; a Cyrillic line asks the
+ * Russian store. */
 size_t radio_cover_itunes_search_path(const radio_cover_query_t *query, char *out, size_t size);
 
 /* The first answer that is the song, as a plain-http URL of its picture at

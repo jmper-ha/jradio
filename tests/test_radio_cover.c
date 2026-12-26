@@ -90,11 +90,21 @@ static void test_only_the_song_itself_is_taken(void)
     // Ё written as Е and a combining diaeresis, in the title and the name.
     const char *cat = "{\"data\":[" ANSWER("Андрей Миронов", "Песня че\u0308рного кота", ID_A) "]}";
     assert(pick("МИРОНОВ, АНДРЕЙ - ПЕСНЯ ЧЕРНОГО КОТА", cat, id));
+    // Й written as И and a combining breve, as Apple does.
+    const char *bereg = "{\"data\":[" ANSWER("\u0410\u043b\u0435\u043a\u0441\u0430\u043d\u0434\u0440 \u042e\u0440\u043f\u0430\u043b\u043e\u0432", "\u0422\u0440\u0435\u0442\u0438\u0438\u0306 \u0431\u0435\u0440\u0435\u0433", ID_A) "]}";
+    assert(pick("ЮРПАЛОВ, АЛЕКСАНДР - ТРЕТИЙ БЕРЕГ", bereg, id));
     const char *pugacheva = "{\"data\":[" ANSWER("Алла Пугаче\u0308ва", "Арлекино", ID_A) "]}";
     assert(pick("Алла Пугачева - Арлекино", pugacheva, id));
     // A name a letter short, the title first.
     const char *guetary = "{\"data\":[" ANSWER("Georges Gu\u00e9tary", "Place du Tertre", ID_A) "]}";
     assert(pick("Place Du Tertre - GEORGE GU\xC3\xA9TARY", guetary, id));
+    // A title the station shortened, by the same artist.
+    const char *boxer = "{\"data\":[" ANSWER("Владимир Высоцкий", "Сентиментальный боксёр", ID_A) "]}";
+    assert(pick("ВЫСОЦКИЙ, ВЛАДИМИР - БОКСЕР", boxer, id));
+    const char *boxer_other = "{\"data\":[" ANSWER("Другой Певец", "Сентиментальный боксёр", ID_A) "]}";
+    assert(!pick("ВЫСОЦКИЙ, ВЛАДИМИР - БОКСЕР", boxer_other, id));
+    const char *short_word = "{\"data\":[" ANSWER("Кино", "Ты обычно смотришь", ID_A) "]}";
+    assert(!pick("Кино - Ты", short_word, id));
     // The answer's own brackets do not stop it.
     const char *remaster = "{\"data\":[" ANSWER("Queen", "Bohemian Rhapsody (Remastered 2011)", ID_A) "]}";
     assert(pick("Queen - Bohemian Rhapsody", remaster, id));
@@ -184,7 +194,13 @@ static void test_itunes_as_the_second_catalogue(void)
     assert(radio_cover_split("Кино - Группа крови", &query));
     assert(radio_cover_itunes_search_path(&query, path, sizeof(path)) > 0U);
     assert(strcmp(path, "/search?term=%D0%9A%D0%B8%D0%BD%D0%BE%20%D0%93%D1%80%D1%83%D0%BF%D0%BF"
-                        "%D0%B0%20%D0%BA%D1%80%D0%BE%D0%B2%D0%B8&media=music&entity=song&limit=5") == 0);
+                        "%D0%B0%20%D0%BA%D1%80%D0%BE%D0%B2%D0%B8&media=music&entity=song&limit=5"
+                        "&country=ru") == 0);
+    // A Latin line keeps the default store.
+    radio_cover_query_t latin;
+    assert(radio_cover_split("Pink Floyd - Money", &latin));
+    assert(radio_cover_itunes_search_path(&latin, path, sizeof(path)) > 0U);
+    assert(strstr(path, "country") == NULL);
 
     size_t length = 0U;
     char *json = read_fixture("tests/fixtures/itunes_search_pink_floyd.json", &length);
@@ -244,6 +260,10 @@ static void test_matching_another_catalogue_s_answer(void)
     assert(strcmp(lead.artist, "ПОЛОТНО") == 0 && strcmp(lead.track, "ПОЦЕЛУЙ МЕНЯ УДАЧА") == 0);
     assert(radio_cover_matches(&query, "Анатолий Полотно", "Поцелуй меня, удача! (Remastered)"));
     assert(!radio_cover_matches(&query, "Не Ради Денег", "Поцелуй меня, удача!"));
+    // The first artist alone, in the other alphabet.
+    assert(radio_cover_split("ВЕТЛИЦКАЯ, НАТАЛЬЯМАЗАЕВ, СЕРГЕЙ - СЛОВА, ЧТО ТЫ НЕ СКАЖЕШЬ", &query));
+    assert(radio_cover_matches(&query, "Natalia Vetlitskaya", "Слова, что ты не скажешь"));
+    assert(!radio_cover_matches(&query, "Natalia Vetlitskaya", "Глупые мечты"));
     assert(radio_cover_split("Земфира - Хочешь?", &query));
     assert(!radio_cover_lead_query(&query, &lead));
     // Same alphabet both sides: the plain rules only.

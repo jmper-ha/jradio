@@ -112,11 +112,13 @@ static uint8_t *fetch(const char *url, size_t capacity, size_t *length)
     return buffer;
 }
 
-/* Yandex's catalogue, on the linked account; nothing without one. */
-static bool look_up_yandex(const radio_cover_query_t *query, char *url, size_t size)
+/* Yandex's catalogue, on the linked account; nothing without one. `ask`
+ * is what is searched for, `query` the line every answer is matched against. */
+static bool look_up_yandex(const radio_cover_query_t *ask, const radio_cover_query_t *query,
+                           char *url, size_t size)
 {
     char text[RADIO_COVER_TEXT_MAX * 2U + 2U];
-    snprintf(text, sizeof(text), "%s %s", query->artist, query->track);
+    snprintf(text, sizeof(text), "%s %s", ask->artist, ask->track);
     char *answer = heap_caps_malloc(COVER_YANDEX_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     yandex_track_t *tracks = heap_caps_calloc(COVER_YANDEX_TRACKS, sizeof(*tracks),
                                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -176,14 +178,20 @@ static bool look_up(const char *title, char *url, size_t size)
     char id[RADIO_COVER_ID_LEN + 1U];
     const char *from = "Deezer";
     size_t length = 0U;
-    // The line as it is, then by its first artist (radio_cover_lead_query()).
+    /* The line as it is, then by its first artist (radio_cover_lead_query()),
+     * then by the title alone: Deezer does not read Cyrillic as Latin, and it
+     * has Ветлицкая only as "Natalia Vetlitskaya". The answer is matched
+     * against the whole line every time. Plain HTTP, so the extra questions
+     * cost no TLS. */
     radio_cover_query_t lead;
     const bool has_lead = radio_cover_lead_query(&query, &lead);
+    radio_cover_query_t title_only = query;
+    title_only.artist[0] = '\0';
+    const radio_cover_query_t *const passes[] = {&query, has_lead ? &lead : NULL, &title_only};
     uint8_t *found = NULL;
-    for (int pass = 0; pass < (has_lead ? 2 : 1) && url[0] == '\0'; ++pass) {
-        if (radio_cover_search_path(pass == 0 ? &query : &lead, path, sizeof(path)) == 0U) {
-            return false;
-        }
+    for (size_t pass = 0U; pass < 3U && url[0] == '\0'; ++pass) {
+        if (passes[pass] == NULL) continue;
+        if (radio_cover_search_path(passes[pass], path, sizeof(path)) == 0U) return false;
         found = search("http://api.deezer.com", path, &length);
         if (found == NULL) return false;
         if (radio_cover_pick((const char *)found, length, &query, id, sizeof(id))) {
@@ -192,7 +200,11 @@ static bool look_up(const char *title, char *url, size_t size)
         }
         free(found);
     }
-    if (url[0] == '\0' && look_up_yandex(&query, url, size)) from = "Yandex";
+    // Yandex too is asked again by the first artist; it is the same TLS cost.
+    if (url[0] == '\0' && (look_up_yandex(&query, &query, url, size) ||
+                            (has_lead && look_up_yandex(&lead, &query, url, size)))) {
+        from = "Yandex";
+    }
     if (url[0] == '\0') {
         from = "iTunes";
         if (radio_cover_itunes_search_path(&query, path, sizeof(path)) == 0U) return false;

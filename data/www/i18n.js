@@ -798,7 +798,7 @@
     'settings.song_id_off': ['Нет', 'Off'],
     'settings.song_id_remote': ['Только с пульта', 'Remote only'],
     'settings.song_id_always': ['Всё время', 'All the time'],
-    'note.song_id': ['Узнаёт песню по звуку через Shazam. «Только с пульта» — по кнопке «Что играет?». «Всё время» — ещё и само: на станции без названия песни, когда не нашлась обложка, на файле без тегов или без обложки.', 'Tells the song by its sound through Shazam. "Remote only": on the "What\'s playing?" key. "All the time": by itself as well - on a station that sends no song title, when no cover was found, on a file with no tags or no cover.'],
+    'note.song_id': ['Узнаёт песню по звуку через Shazam. «Только с пульта» — по кнопке «Что играет?». «Всё время» — ещё и само: на станции без названия песни, когда не нашлась обложка, на файле без тегов или без обложки. Не связано с Apple и Shazam: доступ неофициальный и может перестать работать.', 'Tells the song by its sound through Shazam. "Remote only": on the "What\'s playing?" key. "All the time": by itself as well - on a station that sends no song title, when no cover was found, on a file with no tags or no cover. Not affiliated with Apple or Shazam: the access is unofficial and may stop working.'],
     'settings.group_fm': ['FM-радио', 'FM radio'],
     'settings.fm_gain': ['Уровень FM, дБ', 'FM level, dB'],
     'note.fm_gain': ['Громкость FM относительно интернет-радио и файлов. Если FM заметно тише, поднимите; громкие места при большом усилении могут ограничиваться.',

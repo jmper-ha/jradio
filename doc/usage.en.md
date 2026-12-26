@@ -302,7 +302,8 @@ songs short, and the next one then shows within half a minute. Speech, news
 and adverts are not recognised - the title goes and the station's picture
 comes back.
 
-The service is unofficial: its owner can change or close it without notice.
+The radio is not affiliated with Apple or Shazam: it uses unofficial access
+to the service, which may stop working without notice.
 
 ### Bluetooth
 

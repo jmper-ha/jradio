@@ -47,6 +47,7 @@
 #include "audio_spectrum.h"
 #include "ui_minimal_feed.h"
 #include "ui_minimal_list.h"
+#include "ui_minimal_view.h"
 #include "ui_now_playing.h"
 #include "ui_radio_text.h"
 #include "ui_seek.h"
@@ -332,6 +333,14 @@ static lv_obj_t *s_fm_rds;
 static int s_fm_marks_stereo = -1;
 static int s_fm_marks_signal = -1;
 static int s_fm_marks_rds = -1;
+/* The marks as shown, held until a new reading has lasted (ui_min_steady):
+ * at the edge of reception the chip's stereo flag and level flip several
+ * times a second, and the Minimal look already sat that out (Ден asked for
+ * the same here, 2026-12-26). The hold is the Minimal one. */
+#define UI_FM_MARK_HOLD_MS 1000U
+static ui_min_steady_t s_fm_stereo_steady;
+static ui_min_steady_t s_fm_signal_steady;
+static ui_min_steady_t s_fm_rds_steady;
 static lv_obj_t *s_source_status;
 /* A line that scrolls when it does not fit.
  *
@@ -3500,9 +3509,11 @@ static void ui_show_fm_face(bool fm)
 }
 
 /* Sized off the body face, so they sit on the readings line as text would
- * on every panel: "Stereo" in a box wide enough for either language, the
- * steps as tall as a capital, the RDS mark a boxed word. */
-#define UI_FM_STEREO_W (UI_FONT_BODY_PX * 4)
+ * on every panel: the stereo mark as tall as a capital, the steps half
+ * that, the RDS mark a boxed word. */
+#define UI_FM_STEREO_H (UI_FONT_BODY_PX * 7 / 10)
+// Two rings overlapping by a third, as on the Minimal look.
+#define UI_FM_STEREO_W (UI_FM_STEREO_H * 3 / 2 + 2)
 /* The signal as five blocks in a row, the level meter's shape made small:
  * as wide as a narrow letter, half as tall as a capital. */
 #define UI_FM_STEP_W (UI_FONT_BODY_PX / 2)
@@ -3513,6 +3524,30 @@ static void ui_show_fm_face(bool fm)
 #define UI_FM_STEPS_W (UI_FM_SIGNAL_STEPS * (UI_FM_STEP_W + UI_FM_STEP_GAP))
 // Room inside the RDS frame, round the capitals.
 #define UI_FM_RDS_PAD 2
+
+/* Two overlapping rings, the mark a receiver lights for stereo - the
+ * Minimal look's, in place of the word, which said the same in more room. */
+static void ui_fm_stereo_draw(lv_event_t *event)
+{
+    lv_obj_t *object = lv_event_get_target(event);
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (object == NULL || layer == NULL) return;
+    lv_area_t box;
+    lv_obj_get_coords(object, &box);
+    const int32_t height = lv_area_get_height(&box);
+    lv_draw_arc_dsc_t ring;
+    lv_draw_arc_dsc_init(&ring);
+    ring.color = lv_color_hex(s_fm_marks_stereo == 1 ? UI_COLOR_FM_STEREO : ui_hex(UI_ROLE_DIM));
+    ring.width = 1;
+    ring.start_angle = 0;
+    ring.end_angle = 360;
+    ring.radius = (uint16_t)(height / 2);
+    ring.center.y = box.y1 + height / 2;
+    ring.center.x = box.x1 + height / 2;
+    lv_draw_arc(layer, &ring);
+    ring.center.x = box.x2 - height / 2;
+    lv_draw_arc(layer, &ring);
+}
 
 static void ui_create_fm_marks(void)
 {
@@ -3549,18 +3584,18 @@ static void ui_create_fm_marks(void)
     const int32_t rds_row = 0;
 #endif
 
-    s_fm_stereo = lv_label_create(s_fm_marks);
-    lv_obj_set_pos(s_fm_stereo, 0, 0);
-    lv_obj_set_width(s_fm_stereo, UI_FM_STEREO_W);
-    lv_label_set_long_mode(s_fm_stereo, LV_LABEL_LONG_CLIP);
-    ui_paint(s_fm_stereo, UI_PAINT_TEXT, UI_ROLE_DIM, 0);
-
     /* Five equal blocks, lit from the left in the stereo mark's yellow - the
      * level meter's look, not a fan like the Wi-Fi mark in the strip, since
      * the two signals are not the same thing. Standing on the text's
-     * baseline, as if on the same shelf as "Stereo": the face says how far
-     * above the bottom of its line that is. */
+     * baseline, as the rings do: the face says how far above the bottom of
+     * its line that is. */
     const int32_t baseline = UI_SRC_LINE_H - UI_FONT_BODY->base_line;
+    s_fm_stereo = lv_obj_create(s_fm_marks);
+    lv_obj_remove_style_all(s_fm_stereo);
+    lv_obj_remove_flag(s_fm_stereo, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s_fm_stereo, UI_FM_STEREO_W, UI_FM_STEREO_H);
+    lv_obj_set_pos(s_fm_stereo, 0, baseline - UI_FM_STEREO_H);
+    lv_obj_add_event_cb(s_fm_stereo, ui_fm_stereo_draw, LV_EVENT_DRAW_MAIN, NULL);
     for (int step = 0; step < UI_FM_SIGNAL_STEPS; ++step) {
         s_fm_signal[step] = lv_obj_create(s_fm_marks);
         lv_obj_remove_style_all(s_fm_signal[step]);
@@ -3598,14 +3633,15 @@ static void ui_create_fm_marks(void)
 /* Only what changed is touched: this runs every pass of the poll loop. */
 static void ui_update_fm_marks(const player_snapshot_t *snapshot)
 {
-    const int stereo = snapshot->fm_stereo ? 1 : 0;
+    const uint32_t now = ui_tick_get_ms();
+    const int stereo = ui_min_steady(&s_fm_stereo_steady, snapshot->fm_stereo ? 1U : 0U,
+                                     UI_FM_MARK_HOLD_MS, now);
     if (stereo != s_fm_marks_stereo) {
         s_fm_marks_stereo = stereo;
-        lv_obj_set_style_text_color(
-            s_fm_stereo, lv_color_hex(stereo ? UI_COLOR_FM_STEREO : ui_hex(UI_ROLE_DIM)), 0);
+        lv_obj_invalidate(s_fm_stereo);
     }
-    ui_set_label_text_if_changed(s_fm_stereo, ui_text(DEVICE_TEXT_FM_STEREO));
-    const int signal = snapshot->fm_signal;
+    const int signal = ui_min_steady(&s_fm_signal_steady, (uint8_t)snapshot->fm_signal,
+                                     UI_FM_MARK_HOLD_MS, now);
     if (signal != s_fm_marks_signal) {
         s_fm_marks_signal = signal;
         for (int step = 0; step < UI_FM_SIGNAL_STEPS; ++step) {
@@ -3614,7 +3650,8 @@ static void ui_update_fm_marks(const player_snapshot_t *snapshot)
                 lv_color_hex(step < signal ? UI_COLOR_FM_STEREO : ui_hex(UI_ROLE_FM_UNLIT)), 0);
         }
     }
-    const int rds = snapshot->fm_rds ? 1 : 0;
+    const int rds = ui_min_steady(&s_fm_rds_steady, snapshot->fm_rds ? 1U : 0U,
+                                  UI_FM_MARK_HOLD_MS, now);
     if (rds != s_fm_marks_rds) {
         s_fm_marks_rds = rds;
         ui_set_hidden(s_fm_rds, rds == 0);

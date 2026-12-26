@@ -230,8 +230,10 @@ once: an empty list and hiss at the edge of the band is no place to begin.
 standing on, or a note when it has none and the frequency matches no preset.
 On the right the frequency in large digits, under it the station's name (the
 preset's, or failing that the one RDS sends), the RDS radiotext as a scrolling
-line and, at the bottom, "Stereo", five blocks of signal level and an "RDS"
-frame when the station sends it. On the 320×170 screen those three marks stand
+line and, at the bottom, the stereo mark (two rings), five blocks of signal
+level and an "RDS" frame when the station sends it. The marks change only once
+a new reading has held for a second, so they do not flicker at the edge of
+reception. On the 320×170 screen those three marks stand
 in a line under the picture, and the radiotext runs right under the station's
 name.
 

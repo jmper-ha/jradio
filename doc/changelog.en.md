@@ -33,6 +33,22 @@ New:
 - Seeking from the remote: two new functions, "Seek back" and "Seek
   forward", learned on the remote page. They work on files from the stick and the
   card and on the media server.
+- A second encoder: the first stays the sound - the volume, the pause at
+  once with no delay, the way to the home screen - and the second does the
+  choosing: its turn steps tracks, presets and stations (a radio station
+  starts once the knob stops), its press opens the list, a double press
+  scrubs or tunes FM by hand, its hold closes the list and, tuning by hand,
+  saves the frequency to the presets. On Yandex the hold is "Like" and the
+  double press "Dislike". Wired in "Hardware" -
+  [more](usage.en.md#two-encoders).
+- Press and turn the encoder to open the quick panel - for boards without
+  the Quick_menu button, so the sleep timer, the alarm and the brightness
+  are in reach of a single encoder.
+- The quick panel has "Like" and "Dislike" while Yandex Music plays, so
+  tracks can be marked without buttons.
+- FM on the classic look: the stereo mark is two rings, as on Minimal, and
+  stereo, the signal level and RDS no longer flicker at the edge of
+  reception.
 
 ## v1.18.1 — 21 December 2026
 

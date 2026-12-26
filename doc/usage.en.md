@@ -49,6 +49,7 @@ choice is remembered in the browser.
 | Triple press | Scrub: turn to pick a position, press to apply |
 | Long press | Home screen (or back); playback stops |
 | Hold Sleep | Deep sleep |
+| Press and turn | The quick panel: turn the encoder a detent while holding it down - for a board without the Quick_menu button |
 | Quick_menu | The quick panel - a window over the screen |
 | Prev / Next | Previous / next track or station |
 
@@ -330,7 +331,7 @@ They have pages of their own: [Yandex Music](yandex.en.md) and
 
 ## The quick panel
 
-Quick_menu drops a window over the player with what is needed right now: the
+Quick_menu (or the encoder: press and turn) drops a window over the player with what is needed right now: the
 **sleep timer**, the **alarm**, the **switch-off**, the **brightness**, **bass**, **treble**,
 **loudness**, the **station** and the **BT speaker**. The window shows four rows and scrolls
 through the rest. Without leaving the screen:
@@ -342,7 +343,7 @@ through the rest. Without leaving the screen:
 | Press on a value | Take the value - it turns amber |
 | Turn in this mode | Change the value: tone and station by 1 dB, loudness round its four |
 | Press again | Release the value |
-| Quick_menu, a long press of the encoder | Close the window |
+| Quick_menu, press and turn, a long press of the encoder | Close the window |
 
 The window closes by itself after ten seconds without a press. The BT speaker
 row is there only while the module answers, the Station row only while an

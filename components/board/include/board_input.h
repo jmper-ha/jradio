@@ -125,6 +125,8 @@ typedef struct {
 typedef struct {
     bool pressed;
     bool long_sent;
+    // The knob was turned during this press: it opened the quick panel instead.
+    bool turned;
     uint32_t held_ms;
 } board_button_gesture_t;
 
@@ -171,6 +173,16 @@ board_input_action_t board_button_gesture_update(board_button_gesture_t *gesture
                                                  uint32_t elapsed_ms,
                                                  board_input_action_t click,
                                                  board_input_action_t hold);
+/* A detent `step` of the encoder, asked of its button's gesture: what to send
+ * for it. Turned while the button is down, before the hold fired, the knob
+ * opens the quick panel - once, `turn` - and the press then delivers neither
+ * its click nor its hold; further detents of that press go nowhere. A board
+ * with one encoder and no Quick_menu button had no way at all to the sleep
+ * timer, the alarm or the brightness without stopping the music (asked for
+ * 2026-12-26). Any other time the step is the step. */
+board_input_action_t board_button_gesture_turn(board_button_gesture_t *gesture,
+                                               board_input_action_t step,
+                                               board_input_action_t turn);
 
 #ifdef ESP_PLATFORM
 #include "esp_err.h"

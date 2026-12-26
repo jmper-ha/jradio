@@ -9400,6 +9400,10 @@ static void ui_handle_input(board_input_action_t action)
         const bool quick_was_open = s_quick.open;
         switch (ui_quick_menu_handle(&s_quick, action, ui_tick_get_ms())) {
         case UI_QUICK_RESULT_OPENED:
+            /* A click still waiting out its double-click window would land
+             * on the player under the panel - a pause nobody asked for. */
+            ui_click_gesture_cancel(&s_player_click);
+            ui_click_gesture_cancel(&s_like_click);
             ui_quick_show();
             return;
         case UI_QUICK_RESULT_CLOSED:

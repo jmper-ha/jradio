@@ -29,7 +29,8 @@ board_input_action_t board_button_gesture_update(board_button_gesture_t *gesture
     if (gesture == NULL) return BOARD_INPUT_ACTION_NONE;
     if (!pressed) {
         const board_input_action_t action =
-            gesture->pressed && !gesture->long_sent ? click : BOARD_INPUT_ACTION_NONE;
+            gesture->pressed && !gesture->long_sent && !gesture->turned ? click
+                                                                        : BOARD_INPUT_ACTION_NONE;
         *gesture = (board_button_gesture_t){0};
         return action;
     }
@@ -37,15 +38,26 @@ board_input_action_t board_button_gesture_update(board_button_gesture_t *gesture
         gesture->pressed = true;
         gesture->held_ms = 0U;
         gesture->long_sent = false;
+        gesture->turned = false;
         return BOARD_INPUT_ACTION_NONE;
     }
-    if (gesture->long_sent) return BOARD_INPUT_ACTION_NONE;
+    if (gesture->long_sent || gesture->turned) return BOARD_INPUT_ACTION_NONE;
     gesture->held_ms += elapsed_ms;
     if (gesture->held_ms >= BOARD_INPUT_LONG_PRESS_MS) {
         gesture->long_sent = true;
         return hold;
     }
     return BOARD_INPUT_ACTION_NONE;
+}
+
+board_input_action_t board_button_gesture_turn(board_button_gesture_t *gesture,
+                                               board_input_action_t step,
+                                               board_input_action_t turn)
+{
+    if (gesture == NULL || !gesture->pressed || gesture->long_sent) return step;
+    if (gesture->turned) return BOARD_INPUT_ACTION_NONE;
+    gesture->turned = true;
+    return turn;
 }
 
 void board_button_repeat_init(board_button_repeat_t *repeat)
@@ -135,6 +147,16 @@ static int32_t s_encoder_pending;
  * with by the quadrature counting above. */
 #define ENCODER_PCNT_GLITCH_NS 10000
 
+// Every detent goes out through here, whichever way the knob is read.
+static void board_input_send_step(board_input_action_t step)
+{
+    // The encoder's button is the first channel.
+    step = board_button_gesture_turn(&s_channels[0].gesture, step, BOARD_INPUT_ACTION_QUICK_MENU);
+    if (step != BOARD_INPUT_ACTION_NONE && xQueueSend(s_event_queue, &step, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "input queue full; action=%d dropped", (int)step);
+    }
+}
+
 static void board_input_task(void *arg)
 {
     (void)arg;
@@ -148,12 +170,8 @@ static void board_input_task(void *arg)
                                                              (int32_t)(count - s_encoder_count_seen));
                 s_encoder_count_seen = count;
                 for (; detents != 0; detents += detents > 0 ? -1 : 1) {
-                    const board_input_action_t step = detents > 0
-                                                          ? BOARD_INPUT_ACTION_ENCODER_RIGHT
-                                                          : BOARD_INPUT_ACTION_ENCODER_LEFT;
-                    if (xQueueSend(s_event_queue, &step, 0) != pdTRUE) {
-                        ESP_LOGW(TAG, "input queue full; action=%d dropped", (int)step);
-                    }
+                    board_input_send_step(detents > 0 ? BOARD_INPUT_ACTION_ENCODER_RIGHT
+                                                      : BOARD_INPUT_ACTION_ENCODER_LEFT);
                 }
             }
         }
@@ -166,9 +184,8 @@ static void board_input_task(void *arg)
                                                    gpio_get_level(lines[index]) == 0);
                 if (board_button_repeat_update(&s_step_repeats[index],
                                                s_step_debouncers[index].stable_pressed,
-                                               INPUT_POLL_MS) &&
-                    xQueueSend(s_event_queue, &steps[index], 0) != pdTRUE) {
-                    ESP_LOGW(TAG, "input queue full; action=%d dropped", (int)steps[index]);
+                                               INPUT_POLL_MS)) {
+                    board_input_send_step(steps[index]);
                 }
             }
         }
@@ -177,10 +194,7 @@ static void board_input_task(void *arg)
                 ? BOARD_INPUT_ACTION_NONE
                 : board_encoder_decoder_update(&s_encoder_decoder, gpio_get_level(s_encoder_left),
                                                gpio_get_level(s_encoder_right));
-        if (encoder_action != BOARD_INPUT_ACTION_NONE &&
-            xQueueSend(s_event_queue, &encoder_action, 0) != pdTRUE) {
-            ESP_LOGW(TAG, "input queue full; action=%d dropped", (int)encoder_action);
-        }
+        if (encoder_action != BOARD_INPUT_ACTION_NONE) board_input_send_step(encoder_action);
         for (size_t index = 0; index < sizeof(s_channels) / sizeof(s_channels[0]); ++index) {
             board_input_channel_t *channel = &s_channels[index];
             if (channel->gpio_num == BOARD_GPIO_NOT_WIRED) continue;

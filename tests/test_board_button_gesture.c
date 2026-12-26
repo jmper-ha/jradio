@@ -87,12 +87,52 @@ static void test_a_held_button_repeats_faster_the_longer_it_is_held(void)
     assert(!board_button_repeat_update(NULL, true, 5U));
 }
 
+static board_input_action_t turn(board_button_gesture_t *gesture)
+{
+    return board_button_gesture_turn(gesture, BOARD_INPUT_ACTION_ENCODER_RIGHT,
+                                     BOARD_INPUT_ACTION_QUICK_MENU);
+}
+
+static void test_a_turn_while_pressed_opens_the_quick_panel_once(void)
+{
+    board_button_gesture_t gesture;
+    board_button_gesture_init(&gesture);
+
+    // Not pressed: a detent is a detent.
+    assert(turn(&gesture) == BOARD_INPUT_ACTION_ENCODER_RIGHT);
+    assert(encoder(&gesture, true, 5) == BOARD_INPUT_ACTION_NONE);
+    assert(turn(&gesture) == BOARD_INPUT_ACTION_QUICK_MENU);
+    // The rest of the turn moves nothing, and the press is spent.
+    assert(turn(&gesture) == BOARD_INPUT_ACTION_NONE);
+    assert(encoder(&gesture, true, 900) == BOARD_INPUT_ACTION_NONE);
+    assert(encoder(&gesture, false, 5) == BOARD_INPUT_ACTION_NONE);
+    // The next press is an ordinary one again.
+    assert(turn(&gesture) == BOARD_INPUT_ACTION_ENCODER_RIGHT);
+    assert(encoder(&gesture, true, 5) == BOARD_INPUT_ACTION_NONE);
+    assert(encoder(&gesture, false, 5) == BOARD_INPUT_ACTION_ENCODER_BUTTON);
+}
+
+static void test_a_turn_after_the_hold_is_an_ordinary_detent(void)
+{
+    board_button_gesture_t gesture;
+    board_button_gesture_init(&gesture);
+
+    assert(encoder(&gesture, true, 5) == BOARD_INPUT_ACTION_NONE);
+    assert(encoder(&gesture, true, 800) == BOARD_INPUT_ACTION_ENCODER_LONG);
+    assert(turn(&gesture) == BOARD_INPUT_ACTION_ENCODER_RIGHT);
+    assert(board_button_gesture_turn(NULL, BOARD_INPUT_ACTION_ENCODER_LEFT,
+                                     BOARD_INPUT_ACTION_QUICK_MENU) ==
+           BOARD_INPUT_ACTION_ENCODER_LEFT);
+}
+
 int main(void)
 {
     test_a_held_button_repeats_faster_the_longer_it_is_held();
     test_a_hold_reports_once_and_swallows_the_click();
     test_a_short_press_reports_on_release();
     test_each_button_reports_its_own_actions();
+    test_a_turn_while_pressed_opens_the_quick_panel_once();
+    test_a_turn_after_the_hold_is_an_ordinary_detent();
     puts("board_button_gesture tests passed");
     return 0;
 }

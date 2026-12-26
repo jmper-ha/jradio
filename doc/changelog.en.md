@@ -13,8 +13,9 @@ New:
   seconds and shows the performer, the title and the cover. In the
   settings ("Song recognition", the "Internet radio" group) - "Off",
   "Remote only" or "All the time". "All the time" names the songs of
-  stations that send no titles - right after each song ends - and of
-  files with no tags or no cover. The remote's "What's playing?" key asks
+  stations that send no titles - right after each song ends - of FM,
+  when the tuner's sound passes through the board, and of files with no
+  tags or no cover. The remote's "What's playing?" key asks
   in either mode, even when a title is already up; while the recognition
   runs, a note pulses in the middle of the screen -
   [more](usage.en.md#song-recognition). Not affiliated with Apple or

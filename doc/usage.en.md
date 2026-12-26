@@ -105,7 +105,7 @@ its code.
 | Sleep timer | The next step of the timer, round-robin (if the board can sleep - below) |
 | Info | The clock, large, for 5 seconds; a second press - the weather, a third - back. It does not wake the screensaver: over a dark screen the clock and the weather are lit at the screensaver's brightness and it goes dark again after; over the Clock screensaver the first press shows the weather straight away |
 | S/PDIF | Sound to the S/PDIF output and back to the DAC - the same as the switch in the settings (on a board with an S/PDIF output) |
-| What's playing? | Names the song by its sound - on internet radio and on files from the stick or the card, see [Song recognition](#song-recognition) |
+| What's playing? | Names the song by its sound - on internet radio, FM and on files from the stick or the card, see [Song recognition](#song-recognition) |
 | Like / Dislike | Rate the Yandex Music track |
 | 0-9 | An internet-radio station number |
 | Radio, USB, SD, Bluetooth, Yandex, Media server | Switch the source and carry on where it was left |
@@ -308,7 +308,15 @@ radio" group:
   - on a station that does send one - when no cover was found by the title;
   - on a file with no tags - its song takes the file name's place;
   - on a file with no cover (neither in its tags nor beside it) - looked up
-    by its tags first, then by its sound.
+    by its tags first, then by its sound;
+  - on FM - after 5 seconds on a frequency, then as on a station with no
+    titles. When the RDS radiotext names a song ("Performer - Song"), it is
+    looked up by that first.
+
+On FM the song takes the radiotext's place and its cover the preset's
+picture; a new frequency brings them back. This works only when the tuner's
+sound passes through the board (over I2S or through the PCM1808 ADC): a tuner
+wired straight to the DAC is not heard by the board.
 
 The "What's playing?" key works in both modes and always asks, even when a
 title and a cover are already up: if Shazam got it wrong, press again. While

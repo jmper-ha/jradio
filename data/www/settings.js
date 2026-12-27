@@ -66,6 +66,9 @@
   const backupFile = document.querySelector('#backup-file');
   const backupRestore = document.querySelector('#backup-restore');
   const deviceBrightness = document.querySelector('#device-brightness');
+  const ws2812Group = document.querySelector('#device-ws2812-group');
+  const ws2812Enabled = document.querySelector('#device-ws2812-enabled');
+  const ws2812Brightness = document.querySelector('#device-ws2812-brightness');
   const deviceIdleBrightness = document.querySelector('#device-idle-brightness');
   const deviceVolumeStep = document.querySelector('#device-volume-step');
   const deviceFmGain = document.querySelector('#device-fm-gain');
@@ -118,6 +121,11 @@
      row: document.querySelector('#device-weather-key-row')},
     {field: 'brightness', kind: 'number', node: deviceBrightness,
      output: document.querySelector('#device-brightness-value')},
+    {field: 'ws2812_enabled', kind: 'switch', node: ws2812Enabled,
+     row: ws2812Group},
+    {field: 'ws2812_brightness', kind: 'number', node: ws2812Brightness,
+     output: document.querySelector('#device-ws2812-brightness-value'),
+     row: document.querySelector('#device-ws2812-brightness-row')},
     /* Only on a board with a light sensor. While it is on, the slider above
        shows the level the sensor chose and cannot be moved. */
     {field: 'auto_brightness', kind: 'switch', node: document.querySelector('#device-auto-brightness'),

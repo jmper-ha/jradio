@@ -369,6 +369,9 @@ typedef struct {
      * UI's 10..90 window: this layer only refuses what the hardware cannot do,
      * so a value written by hand still reaches the panel. */
     unsigned char brightness;
+    /* External WS2812 strip: independent enable and 1..100% brightness. */
+    bool ws2812_enabled;
+    unsigned char ws2812_brightness;
     /* The backlight following the light sensor (ui_auto_backlight.h) instead
      * of `brightness`, which is kept underneath for when it is off. Switched
      * on the web settings page alone; off by default, and meaningless on a
@@ -510,6 +513,8 @@ bool device_settings_set_bt_speaker(device_settings_t *settings, const char *add
  * bug, and silently accepting it would hide it. */
 bool device_settings_set_volume(device_settings_t *settings, unsigned char volume);
 bool device_settings_set_brightness(device_settings_t *settings, unsigned char brightness);
+bool device_settings_set_ws2812_enabled(device_settings_t *settings, bool enabled);
+bool device_settings_set_ws2812_brightness(device_settings_t *settings, unsigned char brightness);
 /* set_volume/set_brightness written in the background (settings_csv_set_later):
  * for the screen, which saves them once a control has settled. */
 bool device_settings_save_volume_later(device_settings_t *settings, unsigned char volume);

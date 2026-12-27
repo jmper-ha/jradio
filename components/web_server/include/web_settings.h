@@ -49,6 +49,8 @@ typedef enum {
     WEB_SETTINGS_FIELD_FLIP_HORIZONTAL,
     WEB_SETTINGS_FIELD_INVERT_COLORS,
     WEB_SETTINGS_FIELD_BRIGHTNESS,
+    WEB_SETTINGS_FIELD_WS2812_ENABLED,
+    WEB_SETTINGS_FIELD_WS2812_BRIGHTNESS,
     WEB_SETTINGS_FIELD_VOLUME,
     WEB_SETTINGS_FIELD_TIMEZONE,
     WEB_SETTINGS_FIELD_NTP_SERVER,
@@ -185,6 +187,8 @@ typedef struct web_settings_view {
     uint8_t files_end;
     uint8_t volume;
     uint8_t brightness;
+    bool ws2812_enabled;
+    uint8_t ws2812_brightness;
     bool autoplay;
     bool yandex_music;
     bool dlna;
@@ -260,6 +264,7 @@ typedef struct web_settings_view {
     /* A light sensor in the wiring; filled by the same caller, which also
      * puts the level the sensor chose into `brightness` while it leads. */
     bool light_available;
+    bool ws2812_available;
     /* A button or a receiver that can wake the board from deep sleep: what
      * the power-cut switch needs before it can be offered. Filled by the
      * same caller. */

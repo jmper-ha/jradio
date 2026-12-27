@@ -279,6 +279,8 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
         .home_screen = DEVICE_HOME_SCREEN_TEXT,
         .volume = DEVICE_VOLUME_DEFAULT,
         .brightness = DEVICE_BRIGHTNESS_DEFAULT,
+        .ws2812_enabled = true,
+        .ws2812_brightness = 40,
         .volume_step = DEVICE_VOLUME_STEP_DEFAULT,
         .tone_bass = 0,
         .tone_treble = 0,
@@ -466,6 +468,16 @@ bool device_settings_init_at(device_settings_t *settings, const char *path)
     if (kept_in_nvs(settings) && settings_nvs_get_u8("brightness", &stored_brightness) &&
         stored_brightness > 0U && stored_brightness <= 100U) {
         settings->brightness = stored_brightness;
+    }
+    if (read_value(&csv, "ws2812_enabled", value, sizeof(value))) {
+        (void)parse_bool(value, &settings->ws2812_enabled);
+    }
+    if (read_value(&csv, "ws2812_brightness", value, sizeof(value))) {
+        char *end = NULL;
+        const long parsed = strtol(value, &end, 10);
+        if (end != NULL && *end == '\0' && parsed >= 1 && parsed <= 100) {
+            settings->ws2812_brightness = (unsigned char)parsed;
+        }
     }
     if (read_value(&csv, "volume_step", value, sizeof(value))) {
         char *end = NULL;
@@ -1103,6 +1115,26 @@ bool device_settings_set_brightness(device_settings_t *settings, unsigned char b
     snprintf(text, sizeof(text), "%u", (unsigned int)brightness);
     if (!save_value(settings, "brightness", text)) return false;
     settings->brightness = brightness;
+    return true;
+}
+
+bool device_settings_set_ws2812_enabled(device_settings_t *settings, bool enabled)
+{
+    if (settings == NULL) return false;
+    if (settings->ws2812_enabled == enabled) return true;
+    if (!save_value(settings, "ws2812_enabled", enabled ? "1" : "0")) return false;
+    settings->ws2812_enabled = enabled;
+    return true;
+}
+
+bool device_settings_set_ws2812_brightness(device_settings_t *settings, unsigned char brightness)
+{
+    if (settings == NULL || brightness < 1U || brightness > 100U) return false;
+    if (settings->ws2812_brightness == brightness) return true;
+    char text[8];
+    snprintf(text, sizeof(text), "%u", (unsigned int)brightness);
+    if (!save_value(settings, "ws2812_brightness", text)) return false;
+    settings->ws2812_brightness = brightness;
     return true;
 }
 

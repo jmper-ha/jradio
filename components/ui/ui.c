@@ -16,6 +16,7 @@
 #include "system_report.h"
 
 #include "board.h"
+#include "board_ws2812.h"
 #include "board_config.h"
 #include "board_display_profile.h"
 #include "board_light.h"
@@ -6186,6 +6187,7 @@ static void ui_update_yandex(void)
 
 static void ui_show_yandex(void)
 {
+    ws_mode(WS_GREEN);
     s_yandex_open = true;
     s_yandex_notice = NULL;
     ui_hide_yandex_rows();
@@ -6218,6 +6220,7 @@ static void ui_show_yandex(void)
 
 static void ui_close_yandex(void)
 {
+    ws_mode(WS_BASE);
     if (!s_yandex_open) return;
     /* Leaving the screen abandons an unfinished attempt rather than leaving a
      * task polling for a code nobody can see any more. */
@@ -6238,6 +6241,7 @@ static void ui_close_yandex(void)
  * the double click that opens a list has to pick between the two. */
 static void ui_open_source_list(audio_source_t source)
 {
+    ws_mode(WS_GREEN);
     if (source == AUDIO_SOURCE_YANDEX) {
         ui_show_yandex();
         return;
@@ -7111,6 +7115,7 @@ static bool ui_submit_player_command(const player_command_t *command)
 
 static void ui_load_source_screen(audio_source_t selected_source)
 {
+    ws_mode(WS_BASE);
     (void)ui_menu_select_source(&s_menu, selected_source);
     /* And the same for the other home screen. Leaving the player should land
      * on the icon it was started from, whoever started it - a press on the
@@ -7319,6 +7324,7 @@ static void ui_load_menu_screen(void)
 
 static void ui_show_menu(void)
 {
+    ws_mode(WS_YELLOW);
     ui_end_seek();
     ui_end_fm_tune(false);
     s_files_unavailable = false;
@@ -7521,6 +7527,7 @@ static void ui_request_files_reveal(void)
 
 static void ui_show_station_list(void)
 {
+    ws_mode(WS_GREEN);
     // Reachable from the poll loop as well as from a press, so the mode is
     // closed here rather than at each caller.
     ui_end_seek();
@@ -7542,6 +7549,7 @@ static void ui_show_station_list(void)
  * away and put the browser back, until the idle timeout undid that too. */
 static void ui_leave_station_list(void)
 {
+    ws_mode(WS_BASE);
     s_files_list_open_requested = false;
     s_files_unavailable = false;
     s_files_unavailable_source = AUDIO_SOURCE_NONE;
@@ -9087,6 +9095,7 @@ static void ui_volume_step(int step)
         board_audio_set_volume(s_muted_level);
     }
     const uint8_t volume = audio_volume_step(board_audio_volume(), step);
+    ws_volume(volume);
     board_audio_set_volume(volume);
     s_device_settings.volume = volume;
     s_volume_save_pending = true;
@@ -9586,6 +9595,7 @@ static void ui_handle_input(board_input_action_t action)
         } else if (action == BOARD_INPUT_ACTION_ENCODER_LEFT ||
                    action == BOARD_INPUT_ACTION_ENCODER_RIGHT) {
             if (station_list_handle_input(&s_yandex_list, action)) {
+                ws_scroll(action == BOARD_INPUT_ACTION_ENCODER_RIGHT ? 1 : -1);
                 ui_update_yandex();
             }
         } else if (action == BOARD_INPUT_ACTION_ENCODER_BUTTON) {
@@ -9678,7 +9688,7 @@ static void ui_handle_input(board_input_action_t action)
             ui_show_menu();
         } else if (action == BOARD_INPUT_ACTION_ENCODER_LEFT ||
                    action == BOARD_INPUT_ACTION_ENCODER_RIGHT) {
-            if (station_list_handle_input(&s_station_list, action)) ui_update_station_list();
+            if (station_list_handle_input(&s_station_list, action)) { ws_scroll(action == BOARD_INPUT_ACTION_ENCODER_RIGHT ? 1 : -1); ui_update_station_list(); }
         } else if (action == BOARD_INPUT_ACTION_ENCODER_BUTTON && ui_list_shows_dlna()) {
             size_t row;
             if (!station_list_get_selection(&s_station_list, &row)) return;
@@ -9982,6 +9992,11 @@ static void ui_handle_input(board_input_action_t action)
             ui_feed_model_move(&s_feed_model,
                                ui_feed_model_turn_step(action == BOARD_INPUT_ACTION_ENCODER_RIGHT,
                                                        s_device_settings.feed_reverse));
+            /* The feed is also a source chooser (WS_YELLOW), but it has its
+             * own input branch and never reaches ui_menu_handle_input().
+             * Drive the same yellow/white encoder pulse here as in the
+             * ordinary source menu. */
+            ws_scroll(action == BOARD_INPUT_ACTION_ENCODER_RIGHT ? 1 : -1);
             ui_update_feed_screen();
         } else if (action == BOARD_INPUT_ACTION_ENCODER_BUTTON) {
             const ui_feed_item_t item = ui_feed_model_selected(&s_feed_model);
@@ -10010,6 +10025,12 @@ static void ui_handle_input(board_input_action_t action)
         return;
     }
     if (ui_menu_handle_input(&s_menu, action)) {
+        // The source menu uses the yellow strip mode. Move its white highlight
+        // on every successful encoder step, just like the station/Yandex lists.
+        if (action == BOARD_INPUT_ACTION_ENCODER_LEFT ||
+            action == BOARD_INPUT_ACTION_ENCODER_RIGHT) {
+            ws_scroll(action == BOARD_INPUT_ACTION_ENCODER_RIGHT ? 1 : -1);
+        }
         // Clears the "insert a drive" notice as soon as the user moves on.
         ui_set_label_text_if_changed(s_menu_notice, "");
         ui_update_menu_highlight();
@@ -10362,6 +10383,7 @@ static void ui_update_minimal(const player_snapshot_t *snapshot)
 static void ui_sync_player_snapshot(const player_snapshot_t *snapshot)
 {
     if (snapshot == NULL) return;
+    ws_status(snapshot->wifi_connected, snapshot->playback_state == PLAYER_PLAYBACK_PLAYING);
     const ui_player_view_t old_view = ui_player_state_view(&s_player_ui);
     const audio_source_t old_source = ui_player_state_source(&s_player_ui);
     /* The home screens grey out the sources that need a network, and until now

@@ -93,7 +93,9 @@ const ids = [
   'bt-output-block', 'device-bt-output', 'bt-speakers', 'bt-speakers-empty',
   'bt-chosen', 'bt-chosen-name', 'bt-chosen-state', 'bt-scan',
   'device-brightness',
-  'device-brightness-value', 'device-flip-vertical', 'device-flip-horizontal', 'device-invert-colors',
+  'device-brightness-value', 'device-ws2812-group', 'device-ws2812-enabled',
+  'device-ws2812-brightness', 'device-ws2812-brightness-row',
+  'device-ws2812-brightness-value', 'device-flip-vertical', 'device-flip-horizontal', 'device-invert-colors',
   'device-volume-step', 'device-volume-step-value',
   'device-style', 'style-backdrop', 'style-dialog', 'style-restart', 'style-cancel',
   'device-theme', 'device-theme-reset', 'device-theme-reset-row',
@@ -222,8 +224,8 @@ let settingsReply = {
   min_theme: 'standard', min_theme_ground: '#0b0b0c', min_theme_text: '#f2f2ef',
   min_theme_artist: '#d8d8d4', min_theme_station: '#b8b8b4', min_theme_dim: '#9a9a96',
   min_theme_accent: '#ffb347', min_theme_spectrum: '#6a6a66',
-  brightness: 45, volume: 62,
-  available: {home_screen: true, yandex_music: false, dlna: true, bt_output: true},
+  brightness: 45, volume: 62, ws2812_enabled: true, ws2812_brightness: 40,
+  available: {home_screen: true, yandex_music: false, dlna: true, bt_output: true, ws2812: true},
   brightness_min: 10, brightness_max: 90, volume_step_min: 1, volume_step_max: 20,
   screensaver: 'clock', screensaver_seconds: 120, screensaver_brightness: 15,
   idle_brightness_min: 5, idle_brightness_max: 50,
@@ -889,6 +891,32 @@ function lastYandexTimer() {
                    {field: 'autoplay', value: true});
   assert.equal(elements['#device-status'].textContent, 'Сохранено');
   assert.equal(elements['#device-autoplay'].disabled, false);
+
+  // The external WS2812 strip is a separate setting: it is visible only on
+  // builds with the driver, and brightness remains adjustable while it is off.
+  assert.equal(elements['#device-ws2812-group'].hidden, false);
+  assert.equal(elements['#device-ws2812-enabled'].checked, true);
+  assert.equal(elements['#device-ws2812-brightness'].value, '40');
+  assert.equal(elements['#device-ws2812-brightness-row'].hidden, false);
+  elements['#device-ws2812-enabled'].checked = false;
+  elements['#device-ws2812-enabled'].emit('change');
+  await settle();
+  assert.deepEqual(
+    JSON.parse(fetchCalls.filter((call) => call.url === '/api/settings' && call.options &&
+                                           call.options.method === 'POST')
+      .at(-1).options.body),
+    {field: 'ws2812_enabled', value: false});
+  // The brightness slider posts one percentage after it is released.
+  elements['#device-ws2812-brightness'].value = '65';
+  elements['#device-ws2812-brightness'].emit('input');
+  assert.equal(elements['#device-ws2812-brightness-value'].textContent, '65');
+  elements['#device-ws2812-brightness'].emit('change');
+  await settle();
+  assert.deepEqual(
+    JSON.parse(fetchCalls.filter((call) => call.url === '/api/settings' && call.options &&
+                                           call.options.method === 'POST')
+      .at(-1).options.body),
+    {field: 'ws2812_brightness', value: 65});
 
   /* The sleep timer sits among the settings and is set like one, but it goes
      to its own endpoint: it is never written to the card, because what would

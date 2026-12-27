@@ -152,6 +152,16 @@ static void test_numbers_are_range_checked(void)
     assert(!parse_one("{\"field\":\"brightness\",\"value\":101}", &change));
     assert(!parse_one("{\"field\":\"brightness\",\"value\":-5}", &change));
 
+    assert(parse_one("{\"field\":\"ws2812_enabled\",\"value\":true}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_WS2812_ENABLED && change.value == 1);
+    assert(parse_one("{\"field\":\"ws2812_enabled\",\"value\":false}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_WS2812_ENABLED && change.value == 0);
+    assert(parse_one("{\"field\":\"ws2812_brightness\",\"value\":1}", &change));
+    assert(change.field == WEB_SETTINGS_FIELD_WS2812_BRIGHTNESS && change.value == 1);
+    assert(parse_one("{\"field\":\"ws2812_brightness\",\"value\":100}", &change));
+    assert(!parse_one("{\"field\":\"ws2812_brightness\",\"value\":0}", &change));
+    assert(!parse_one("{\"field\":\"ws2812_brightness\",\"value\":101}", &change));
+
     // The encoder's volume step: zero would be a knob that does nothing.
     assert(parse_one("{\"field\":\"volume_step\",\"value\":1}", &change));
     assert(change.field == WEB_SETTINGS_FIELD_VOLUME_STEP && change.value == 1);
@@ -251,6 +261,13 @@ static void test_apply_writes_through_to_the_file(void)
     const web_settings_change_t brightness = {WEB_SETTINGS_FIELD_BRIGHTNESS, 35, ""};
     assert(web_settings_apply(&settings, &brightness));
     assert(settings.brightness == 35);
+
+    const web_settings_change_t led_enabled = {WEB_SETTINGS_FIELD_WS2812_ENABLED, 0, ""};
+    assert(web_settings_apply(&settings, &led_enabled));
+    assert(!settings.ws2812_enabled);
+    const web_settings_change_t led_brightness = {WEB_SETTINGS_FIELD_WS2812_BRIGHTNESS, 65, ""};
+    assert(web_settings_apply(&settings, &led_brightness));
+    assert(settings.ws2812_brightness == 65);
 
     const web_settings_change_t step = {WEB_SETTINGS_FIELD_VOLUME_STEP, 3, ""};
     assert(web_settings_apply(&settings, &step));
@@ -422,6 +439,8 @@ static void test_apply_writes_through_to_the_file(void)
     device_settings_t reloaded;
     assert(device_settings_init_at(&reloaded, test_path));
     assert(reloaded.brightness == 35);
+    assert(!reloaded.ws2812_enabled);
+    assert(reloaded.ws2812_brightness == 65);
     assert(reloaded.volume_step == 3U);
     assert(reloaded.theme == DEVICE_THEME_CUSTOM);
     assert(reloaded.theme_colors[5] == 0x00FF00);
@@ -514,6 +533,8 @@ static void test_document_names_what_the_build_has(void)
     assert(strstr(document, "\"files_end\":\"stop\"") != NULL);
     assert(strstr(document, "\"volume\":42") != NULL);
     assert(strstr(document, "\"brightness\":50") != NULL);
+    assert(strstr(document, "\"ws2812_enabled\":true") != NULL);
+    assert(strstr(document, "\"ws2812_brightness\":40") != NULL);
     assert(strstr(document, "encoder_reverse") == NULL);
     assert(strstr(document, "\"volume_step\":5") != NULL);
     assert(strstr(document, "\"volume_step_min\":1") != NULL);
@@ -535,7 +556,7 @@ static void test_document_names_what_the_build_has(void)
     // A build without Yandex Music or a media server says so, so the page
     // drops those rows rather than offering switches behind which there is
     // nothing.
-    assert(strstr(document, "\"yandex_music\":false,\"dlna\":false,\"bt_output\":false,\"remote\":false,\"fm\":false,\"spdif\":false,\"light\":false,\"sleep\":false,\"sleep_at_power_on\":false}") != NULL);
+    assert(strstr(document, "\"yandex_music\":false,\"dlna\":false,\"bt_output\":false,\"remote\":false,\"fm\":false,\"spdif\":false,\"light\":false,\"ws2812\":true,\"sleep\":false,\"sleep_at_power_on\":false}") != NULL);
     /* The remote's part of the frame: no receiver, nothing armed, and a
        revision the page compares to know when to fetch the table. */
     assert(strstr(document, "\"remote_learning\":null,\"remote_revision\":0") != NULL);
@@ -640,6 +661,16 @@ static void test_view_comparison_notices_every_field(void)
     web_settings_view_t base;
     web_settings_make_view(&base, &settings, true, true, true, true);
     web_settings_view_t other = base;
+    other = base;
+    other.ws2812_enabled = !base.ws2812_enabled;
+    assert(!web_settings_view_equal(&base, &other));
+    other = base;
+    other.ws2812_brightness = (uint8_t)(base.ws2812_brightness == 100U ? 99U : base.ws2812_brightness + 1U);
+    assert(!web_settings_view_equal(&base, &other));
+    other = base;
+    other.ws2812_available = !base.ws2812_available;
+    assert(!web_settings_view_equal(&base, &other));
+    other = base;
     assert(web_settings_view_equal(&base, &other));
 
     other.volume = (uint8_t)(base.volume + 1U);

@@ -44,6 +44,7 @@
 #include "display/board_panel.h"
 #include "boot_splash.h"
 #include "board_options.h"
+#include "board_ws2812.h"
 #include "board_touch.h"
 #include "board_input.h"
 #include "ir_wake_stub.h"
@@ -3002,6 +3003,7 @@ esp_err_t board_init(bool flip_vertical, bool flip_horizontal, bool invert_color
 #ifdef BOARD_RGB_LED_OFF_GPIO
     board_rgb_led_off();
 #endif
+    ws_init();
     ESP_RETURN_ON_ERROR(board_input_init(), TAG, "configure input GPIOs failed");
     /* Not fatal: a receiver that will not come up costs the remote, not the
      * radio. The table is loaded before the receiver is listening, so the

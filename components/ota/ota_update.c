@@ -14,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "ota_www.h"
 #include "player_control.h"
+#include "board_ws2812.h"
 
 static const char *TAG = "ota";
 
@@ -67,6 +68,20 @@ static void set_state(ota_state_t state, const char *error)
     s_status.error = error;
     ++s_status.serial;
     portEXIT_CRITICAL(&s_lock);
+
+    /* The strip follows the OTA transaction: red while writing, green while
+     * waiting for the local confirmation, and red steady on failure. */
+    switch (state) {
+    case OTA_STATE_RECEIVING: ws_ota_state(WS_OTA_RECEIVING); break;
+    /* Green belongs to the explicit confirmation window: the image and web
+     * files are already written, and the radio is waiting for the encoder. */
+    case OTA_STATE_CONFIRM: ws_ota_state(WS_OTA_CONFIRM); break;
+    case OTA_STATE_FAILED: ws_ota_state(WS_OTA_FAILED); break;
+    /* Confirmation has been accepted. Do not keep the waiting indication
+     * running while the existing restart timer completes. */
+    case OTA_STATE_RESTARTING: ws_ota_state(WS_OTA_OFF); break;
+    default: ws_ota_state(WS_OTA_OFF); break;
+    }
 }
 
 void ota_update_get_status(ota_status_t *status)

@@ -12,6 +12,7 @@
 #include "board_touch.h"
 #include "ir_wake_stub.h"
 #include "board.h"
+#include "board_ws2812.h"
 #include "board_config.h"
 #include "board_features.h"
 #include "bt_link.h"
@@ -343,6 +344,9 @@ void app_main(void)
                                settings_read && boot_settings.flip_horizontal,
                                settings_read && boot_settings.invert_colors,
                                alarm_boot_pending()));
+    if (settings_read) {
+        ws_configure(boot_settings.ws2812_enabled, boot_settings.ws2812_brightness);
+    }
     /* Both may already be up: the alarm check above needs the network and the
      * clock before the board exists, and neither is started twice. */
     /* The time off the real-time clock, now the board - and its peripheral

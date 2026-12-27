@@ -7,6 +7,7 @@
 #include "cJSON.h"
 #include "device_timezone.h"
 #include "web_json.h"
+#include "board_options.h"
 
 /* Long enough for the largest request this accepts - two members, the wider of
  * which is a host name - with room to notice one that is too long rather than
@@ -66,6 +67,8 @@ static const field_descriptor_t k_fields[] = {
     {"flip_horizontal", WEB_SETTINGS_FIELD_FLIP_HORIZONTAL, {NULL}, false, false},
     {"invert_colors", WEB_SETTINGS_FIELD_INVERT_COLORS, {NULL}, false, false},
     {"brightness", WEB_SETTINGS_FIELD_BRIGHTNESS, {NULL}, true, false},
+    {"ws2812_enabled", WEB_SETTINGS_FIELD_WS2812_ENABLED, {NULL}, false, false},
+    {"ws2812_brightness", WEB_SETTINGS_FIELD_WS2812_BRIGHTNESS, {NULL}, true, false},
     {"volume", WEB_SETTINGS_FIELD_VOLUME, {NULL}, true, false},
     {"timezone", WEB_SETTINGS_FIELD_TIMEZONE, {NULL}, false, true},
     {"ntp_server", WEB_SETTINGS_FIELD_NTP_SERVER, {NULL}, false, true},
@@ -202,6 +205,8 @@ static bool parse_value(const field_descriptor_t *descriptor, const cJSON *value
             number > WEB_SETTINGS_IDLE_BRIGHTNESS_MAX) {
             return false;
         }
+    } else if (descriptor->field == WEB_SETTINGS_FIELD_WS2812_BRIGHTNESS) {
+        if (number < 1 || number > 100) return false;
     } else if (descriptor->field == WEB_SETTINGS_FIELD_SCREENSAVER_SECONDS) {
         /* Off the device's own list or nothing: a page offering 45 would be
          * offering a value the knob could never land on again. */
@@ -306,6 +311,10 @@ bool web_settings_apply(device_settings_t *settings,
         // The sensor's while it leads: the slider only shows its level then.
         if (settings->auto_brightness) return false;
         return device_settings_set_brightness(settings, (unsigned char)change->value);
+    case WEB_SETTINGS_FIELD_WS2812_ENABLED:
+        return device_settings_set_ws2812_enabled(settings, change->value != 0);
+    case WEB_SETTINGS_FIELD_WS2812_BRIGHTNESS:
+        return device_settings_set_ws2812_brightness(settings, (unsigned char)change->value);
     case WEB_SETTINGS_FIELD_VOLUME:
         return device_settings_set_volume(settings, (unsigned char)change->value);
     case WEB_SETTINGS_FIELD_TIMEZONE:
@@ -457,6 +466,8 @@ void web_settings_make_view(web_settings_view_t *view,
         .files_end = (uint8_t)settings->files_end,
         .volume = settings->volume,
         .brightness = settings->brightness,
+        .ws2812_enabled = settings->ws2812_enabled,
+        .ws2812_brightness = settings->ws2812_brightness,
         .autoplay = settings->autoplay,
         .yandex_music = settings->yandex_music,
         .dlna = settings->dlna,
@@ -499,6 +510,11 @@ void web_settings_make_view(web_settings_view_t *view,
         .fm_available = false,
         .spdif_available = false,
         .light_available = false,
+#if defined(WS2812_COUNT) && WS2812_COUNT > 0
+        .ws2812_available = true,
+#else
+        .ws2812_available = false,
+#endif
         .sleep_available = false,
         .remote_learning = -1,
         .remote_revision = 0U,
@@ -521,6 +537,8 @@ bool web_settings_view_equal(const web_settings_view_t *left,
            left->buffer_view == right->buffer_view && left->files_end == right->files_end &&
            left->volume == right->volume &&
            left->brightness == right->brightness &&
+           left->ws2812_enabled == right->ws2812_enabled &&
+           left->ws2812_brightness == right->ws2812_brightness &&
            left->autoplay == right->autoplay &&
            left->yandex_music == right->yandex_music &&
            left->dlna == right->dlna && left->bt_output == right->bt_output &&
@@ -566,6 +584,7 @@ bool web_settings_view_equal(const web_settings_view_t *left,
            left->fm_available == right->fm_available &&
            left->spdif_available == right->spdif_available &&
            left->light_available == right->light_available &&
+           left->ws2812_available == right->ws2812_available &&
            left->sleep_available == right->sleep_available &&
            left->sleep_at_power_on_available == right->sleep_at_power_on_available &&
            left->remote_learning == right->remote_learning &&
@@ -617,6 +636,10 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_literal(writer, view->invert_colors ? "true" : "false");
     web_json_literal(writer, ",\"brightness\":");
     web_json_format(writer, "%u", (unsigned)view->brightness);
+    web_json_literal(writer, ",\"ws2812_enabled\":");
+    web_json_literal(writer, view->ws2812_enabled ? "true" : "false");
+    web_json_literal(writer, ",\"ws2812_brightness\":");
+    web_json_format(writer, "%u", (unsigned)view->ws2812_brightness);
     web_json_literal(writer, ",\"volume_step\":");
     web_json_format(writer, "%u", (unsigned)view->volume_step);
     web_json_literal(writer, ",\"fm_gain\":");
@@ -718,6 +741,8 @@ static void write_body(web_json_writer_t *writer, const web_settings_view_t *vie
     web_json_literal(writer, view->spdif_available ? "true" : "false");
     web_json_literal(writer, ",\"light\":");
     web_json_literal(writer, view->light_available ? "true" : "false");
+    web_json_literal(writer, ",\"ws2812\":");
+    web_json_literal(writer, view->ws2812_available ? "true" : "false");
     web_json_literal(writer, ",\"sleep\":");
     web_json_literal(writer, view->sleep_available ? "true" : "false");
     web_json_literal(writer, ",\"sleep_at_power_on\":");

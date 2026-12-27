@@ -48,6 +48,7 @@ static void web_server_secure_zero(void *memory, size_t size)
 #include <sys/stat.h>
 #include <unistd.h>
 #include "board.h"
+#include "board_ws2812.h"
 #include "board_config.h"
 #include "board_parts.h"
 #include "board_features.h"
@@ -2034,6 +2035,11 @@ static esp_err_t web_server_settings_api_post(httpd_req_t *request)
      * switched on is what the page would show until somebody reloaded. The
      * UI task's own call a moment later finds nothing changed. */
     weather_apply(&s_settings_scratch);
+    if (change.field == WEB_SETTINGS_FIELD_WS2812_ENABLED) {
+        ws_set_enabled(s_settings_scratch.ws2812_enabled);
+    } else if (change.field == WEB_SETTINGS_FIELD_WS2812_BRIGHTNESS) {
+        ws_set_brightness(s_settings_scratch.ws2812_brightness);
+    }
     device_settings_mark_changed();
     return web_server_settings_api_get(request);
 }

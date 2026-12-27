@@ -397,6 +397,21 @@
                 </div>
               </div>
 
+              <div class="device-group" id="device-ws2812-group">
+                <h3 data-i18n="settings.group_led">LED-подсветка</h3>
+                <div class="device-row">
+                  <label for="device-ws2812-enabled" data-i18n="settings.led_enabled">Подсветка</label>
+                  <input id="device-ws2812-enabled" type="checkbox" data-field="ws2812_enabled">
+                </div>
+                <div class="device-row" id="device-ws2812-brightness-row">
+                  <label for="device-ws2812-brightness" data-i18n="settings.led_brightness">Яркость подсветки</label>
+                  <span class="device-slider">
+                    <input id="device-ws2812-brightness" type="range" min="1" max="100" step="1" data-field="ws2812_brightness">
+                    <output id="device-ws2812-brightness-value">40</output>
+                  </span>
+                </div>
+              </div>
+
               <div class="device-group">
                 <h3 data-i18n="settings.group_display">Экран</h3>
                 <div class="device-row">

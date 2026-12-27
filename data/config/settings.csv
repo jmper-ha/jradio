@@ -8,3 +8,5 @@ yandex_music,1
 dlna,1
 volume,44
 brightness,75
+ws2812_enabled,1
+ws2812_brightness,40
